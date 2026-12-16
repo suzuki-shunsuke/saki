@@ -197,3 +197,100 @@ esac`)
 		t.Errorf("PaneAgent() of a closed pane = %v, want pane_not_found", err)
 	}
 }
+
+func TestClientWorkspaceCommands(t *testing.T) {
+	t.Parallel()
+	// The shapes of the outputs of herdr 0.9.5, with fields this package doesn't use.
+	c := fakeHerdr(t, `case "$1 $2" in
+"workspace list") [ "$#" = 2 ] || exit 9
+  echo '{"id":"cli:workspace:list","result":{"type":"workspace_list","workspaces":[{"label":"aqua-registry-g2","number":1,"tab_count":24,"workspace_id":"w5","worktree":{"repo_name":"aqua-registry-g2"}},{"label":"ar2","workspace_id":"w6"}]}}' ;;
+"workspace create") [ "$*" = "workspace create --cwd /repo/saki --label ar2 --focus" ] || exit 9
+  echo '{"result":{"type":"workspace_created","workspace":{"workspace_id":"w7","label":"ar2"},"tab":{"tab_id":"w7:t1"},"root_pane":{"pane_id":"w7:p1"}}}' ;;
+"tab rename") [ "$#" = 4 ] && [ "$3" = w7:t1 ] && [ "$4" = "task foo bar" ] || exit 9 ;;
+"tab get") [ "$3" = w7:t1 ] || exit 9; echo '{"result":{"tab":{"label":"task foo","tab_id":"w7:t1"},"type":"tab_info"}}' ;;
+*) exit 9 ;;
+esac`)
+	ctx := t.Context()
+	ws, err := c.ListWorkspaces(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff([]Workspace{{WorkspaceID: "w5", Label: "aqua-registry-g2"}, {WorkspaceID: "w6", Label: "ar2"}}, ws); diff != "" {
+		t.Errorf("ListWorkspaces() (-want +got):\n%s", diff)
+	}
+	tab, pane, err := c.CreateWorkspace(ctx, "/repo/saki", "ar2")
+	if err != nil || tab != "w7:t1" || pane != "w7:p1" {
+		t.Errorf("CreateWorkspace() = %q, %q, %v", tab, pane, err)
+	}
+	if err := c.RenameTab(ctx, "w7:t1", "task foo bar"); err != nil {
+		t.Errorf("RenameTab() = %v", err)
+	}
+	if label, err := c.TabLabel(ctx, "w7:t1"); err != nil || label != "task foo" {
+		t.Errorf("TabLabel() = %q, %v", label, err)
+	}
+}
+
+func TestClientGetPane(t *testing.T) {
+	t.Parallel()
+	c := fakeHerdr(t, `[ "$*" = "pane get w5:pCY" ] || exit 9
+echo '{"result":{"pane":{"agent":"claude","focused":true,"pane_id":"w5:pCY","tab_id":"w5:t8N","workspace_id":"w5"}}}'`)
+	p, err := c.GetPane(t.Context(), "w5:pCY")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(&Pane{PaneID: "w5:pCY", TabID: "w5:t8N", WorkspaceID: "w5", Focused: true}, p); diff != "" {
+		t.Errorf("GetPane() (-want +got):\n%s", diff)
+	}
+}
+
+func TestClientMovePane(t *testing.T) {
+	t.Parallel()
+	moved := `echo '{"result":{"type":"pane_move","move_result":{"changed":true,"pane":{"pane_id":"w6:p2"}}}}'`
+	tests := []struct {
+		name    string
+		script  string
+		move    func(c *Client) error
+		wantErr bool
+	}{
+		{
+			name:   "new tab with focus",
+			script: `[ "$*" = "pane move w5:pCY --new-tab --workspace w6 --label task foo --focus" ] || exit 9; ` + moved,
+			move: func(c *Client) error {
+				return c.MovePaneToNewTab(t.Context(), "w5:pCY", "w6", "task foo", true)
+			},
+		},
+		{
+			name:   "new workspace without focus",
+			script: `[ "$*" = "pane move w5:pCY --new-workspace --label ar2 --tab-label task foo --no-focus" ] || exit 9; ` + moved,
+			move: func(c *Client) error {
+				return c.MovePaneToNewWorkspace(t.Context(), "w5:pCY", "ar2", "task foo", false)
+			},
+		},
+		{
+			// herdr reports a pane of a zoomed tab as unchanged rather than as an error.
+			name:    "zoomed tab",
+			script:  `echo '{"result":{"type":"pane_move","move_result":{"changed":false,"reason":"zoomed_tab"}}}'`,
+			wantErr: true,
+			move: func(c *Client) error {
+				return c.MovePaneToNewTab(t.Context(), "w5:pCY", "w6", "task foo", true)
+			},
+		},
+		{
+			name:    "herdr error",
+			script:  `echo '{"error":{"code":"workspace_not_found","message":"workspace w6 not found"}}' >&2; exit 1`,
+			wantErr: true,
+			move: func(c *Client) error {
+				return c.MovePaneToNewTab(t.Context(), "w5:pCY", "w6", "task foo", true)
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			err := tt.move(fakeHerdr(t, tt.script))
+			if (err != nil) != tt.wantErr {
+				t.Errorf("error = %v, want an error: %v", err, tt.wantErr)
+			}
+		})
+	}
+}

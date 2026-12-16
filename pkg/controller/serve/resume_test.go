@@ -339,14 +339,16 @@ func TestResumeAlreadyStarting(t *testing.T) {
 
 func TestResumeReview(t *testing.T) {
 	t.Parallel()
-	// A review of pr-review has the label of the form's review tab.
+	// A review of pr-review has the label of the form's review tab. No workspace is named
+	// after the repository, so one is created, and the session is resumed in its first tab, in
+	// the session's directory.
 	f := &fakeHerdr{agents: noPaneAgents()}
 	l := newResumeLauncher(t, f, "/work/first", "/work/last")
 	got := postFocusTask(t, newResumeHandler(t, f, l), "review_o_r_1")
 	if diff := cmp.Diff(focusResult{Result: "resumed", Message: "Resumed the session of review_o_r_1 in a new tab"}, got); diff != "" {
 		t.Errorf("response (-want +got):\n%s", diff)
 	}
-	wantCalls := []string{"tab list", "pane get w1:p1", "tab create w1 /work/last review O/R#1", "agent start w1:p9"}
+	wantCalls := []string{"tab list", "workspace list", "workspace create /work/last R", "tab rename w2:t1 review O/R#1", "agent start w2:p1"}
 	if diff := cmp.Diff(wantCalls, f.calls); diff != "" {
 		t.Errorf("calls (-want +got):\n%s", diff)
 	}

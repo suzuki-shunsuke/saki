@@ -49,7 +49,24 @@ herdr tab rename "$HERDR_TAB_ID" "task <task id>"
 ```
 
 - If `herdr` isn't found or returns an error, tell the human in a sentence and continue the task. Don't retry
-- If the task id changes later in this session, and the tab still has the label `task <old task id>` you gave it in this session, rename it to `task <new task id>`. Don't rename a tab you didn't rename in this session, even if its label is `task <old task id>`
+- If the task id changes later in this session, and the tab still has the label `task <old task id>` you gave it in this session, rename it to `task <new task id>`. Don't rename a tab you didn't rename in this session, even if its label is `task <old task id>`. If you have moved your pane (see "Moving the Pane to the Repository's Workspace"), use the id of its tab now, `result.pane.tab_id` of `herdr pane get "$HERDR_PANE_ID"`, instead of `HERDR_TAB_ID`
+
+#### Moving the Pane to the Repository's Workspace
+
+`saki serve` creates the tabs of a task's sessions in the herdr workspace named after the task's repository, so that the sessions of each repository are together.
+A session started from the new task form is in the workspace of `saki serve` instead, because the repository isn't known when it starts.
+Once it is, move your pane to the repository's workspace:
+
+```sh
+saki herdr move tasks/<task id>
+```
+
+- Only an agent that renamed its tab from `new task` in this session, as above, does this
+- Do it once, after renaming the tab: for a new task, after generating its task.yaml, or, if `repositories` is empty then, after you first write a repository to it in this session; for a task you found in tasks/ to resume, right after renaming the tab
+- Don't do it for a task you create for another task, as with the tab
+- The command decides the repository from task.yaml, and moves the pane to a new tab of the workspace, with the label of the tab, creating the workspace when there is none. It does nothing when the task has no repository or the pane is already there. It prints what it did
+- If `saki` isn't found or the command fails, tell the human in a sentence with its error and continue the task. Don't retry
+- After the pane is moved, `HERDR_TAB_ID` is the id of the closed tab: don't use it. `HERDR_PANE_ID` still works, so cleaning up a finished task closes the pane as usual
 
 ### Drafting a Task for Later
 

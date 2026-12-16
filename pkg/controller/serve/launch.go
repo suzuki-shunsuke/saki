@@ -7,12 +7,10 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/suzuki-shunsuke/saki/pkg/herdr"
@@ -80,8 +78,9 @@ const outsideHerdrMessage = "saki serve isn't running in a herdr pane"
 // review a pull request, to start a new session for a task, or to resume a task's session.
 type Launcher struct {
 	Herdr Herdr
-	// PaneID is the herdr pane saki serve runs in (HERDR_PANE_ID). The new tab is created
-	// in the workspace the pane belongs to at that time. Empty outside herdr.
+	// PaneID is the herdr pane saki serve runs in (HERDR_PANE_ID). A tab not about a
+	// repository is created in the workspace the pane belongs to at that time. Empty outside
+	// herdr.
 	PaneID string
 	// Dir is the current directory of saki serve, where Claude Code runs.
 	Dir string
@@ -101,6 +100,10 @@ type Launcher struct {
 	// mu makes looking for a review's tab and creating it one step, so that two requests
 	// for the same pull request at once make one tab.
 	mu sync.Mutex
+	// workspaceMu makes looking for a repository's workspace and creating it one step, so
+	// that two requests for the same repository at once make one workspace. It's taken inside
+	// mu, never the other way round.
+	workspaceMu sync.Mutex
 
 	// resumeMu guards resuming and resumedPanes.
 	resumeMu sync.Mutex
@@ -133,34 +136,9 @@ type launchJob struct {
 	// failurePrefix starts the message of a failure. Empty means "Failed to start Claude
 	// Code: ".
 	failurePrefix string
-}
-
-// pullRequestURLPattern matches the URL of a GitHub pull request, optionally followed by a
-// path, a query, or a fragment. The owner and the repository are limited to the characters
-// GitHub allows, because pr-review writes to tasks/review_<owner>_<repo>_<number>/. (?i) isn't
-// used: its Unicode case folding would let non-ASCII characters such as "ſ" through.
-var pullRequestURLPattern = regexp.MustCompile(`^https://github\.com/([A-Za-z0-9-]+)/([A-Za-z0-9._-]+)/pull/([0-9]+)(?:[/?#].*)?$`)
-
-// isSpace reports whether r is a space for the browser or for Go: JavaScript's trim and \s
-// count U+FEFF but not U+0085, and unicode.IsSpace the other way round. The browser's check
-// uses the same set, so that the button and the server agree.
-func isSpace(r rune) bool {
-	return unicode.IsSpace(r) || r == '\uFEFF'
-}
-
-// parsePullRequestURL returns the owner, the repository, and the number of text when it is
-// the URL of one pull request, with only spaces around it. Any Unicode space inside rejects
-// it, as the browser's check does (RE2's \s is ASCII only).
-func parsePullRequestURL(text string) (string, string, string, bool) {
-	s := strings.TrimFunc(text, isSpace)
-	if strings.ContainsFunc(s, isSpace) {
-		return "", "", "", false
-	}
-	m := pullRequestURLPattern.FindStringSubmatch(s)
-	if m == nil || m[2] == "." || m[2] == ".." {
-		return "", "", "", false
-	}
-	return m[1], m[2], m[3], true
+	// repo is the name of the repository the session is about, which names the workspace the
+	// tab is created in. Empty means saki serve's workspace.
+	repo string
 }
 
 // taskJob checks a task description and returns the job to create the task with dev-flow.
@@ -182,7 +160,7 @@ func taskJob(text string) (*launchJob, *focusResponse) {
 // reviewJob checks a pull request URL and returns the job to review it with pr-review. The
 // URL is built from its parts, so whatever followed the number isn't sent.
 func reviewJob(text string) (*launchJob, *focusResponse) {
-	owner, repo, number, ok := parsePullRequestURL(text)
+	owner, repo, number, ok := task.ParsePullRequestURL(text)
 	if !ok {
 		return nil, &focusResponse{Result: launchInvalidURL, Message: "The pull request URL is invalid"}
 	}
@@ -192,6 +170,7 @@ func reviewJob(text string) (*launchJob, *focusResponse) {
 		agentPrefix: "review",
 		prompt:      reviewPromptPrefix + "https://github.com/" + owner + "/" + repo + "/pull/" + number,
 		started:     "Started Claude Code to review the PR in a new tab",
+		repo:        repo,
 	}, nil
 }
 
@@ -212,6 +191,7 @@ func sessionJob(tasksDir string, t *task.Task) *launchJob {
 			" Work on the task in " + taskDir + " in this new session." +
 			appendSessionPrompt(taskDir),
 		started: startedSessionMessage(t.Dir),
+		repo:    taskRepo(t),
 	}
 }
 
@@ -227,6 +207,7 @@ func reviewSessionJob(taskDir string, t *task.Task) *launchJob {
 		reuseTab:    reuse,
 		agentPrefix: "session",
 		started:     startedSessionMessage(t.Dir),
+		repo:        taskRepo(t),
 	}
 	resume := " Resume the review in " + taskDir + " in this new session."
 	if prURL != "" {
@@ -244,7 +225,7 @@ func reviewSessionJob(taskDir string, t *task.Task) *launchJob {
 func sessionTab(t *task.Task) (string, bool, string) {
 	if t.Type == task.TypePRReview {
 		for _, u := range t.PullRequests {
-			owner, repo, number, ok := parsePullRequestURL(u)
+			owner, repo, number, ok := task.ParsePullRequestURL(u)
 			if !ok {
 				continue
 			}
@@ -253,6 +234,15 @@ func sessionTab(t *task.Task) (string, bool, string) {
 		}
 	}
 	return sessionTabPrefix + t.Dir, false, ""
+}
+
+// taskRepo returns the name of the repository the task t is about, or "" when it has none.
+func taskRepo(t *task.Task) string {
+	_, repo, ok := t.Repo()
+	if !ok {
+		return ""
+	}
+	return repo
 }
 
 // appendSessionPrompt asks the new session to add its own ID to the task's claude_sessions.
@@ -321,17 +311,48 @@ func (l *Launcher) openTab(ctx context.Context, logger *slog.Logger, job *launch
 			}
 		}
 	}
-	workspaceID, err := l.Herdr.PaneWorkspace(ctx, l.PaneID)
+	paneID, err := l.createTab(ctx, job)
 	if err != nil {
 		return "", l.failure(logger, job, err)
 	}
+	return paneID, nil
+}
+
+// createTab creates the job's tab and returns its pane. A job about a repository gets its tab
+// in the workspace named after the repository, which is created when there is none; the first
+// tab herdr creates with the workspace becomes the job's tab, so that no tab with only a shell
+// is left. Any other job gets its tab in the workspace of saki serve's pane.
+func (l *Launcher) createTab(ctx context.Context, job *launchJob) (string, error) {
 	cwd := job.cwd
 	if cwd == "" {
 		cwd = l.Dir
 	}
-	paneID, err := l.Herdr.CreateTab(ctx, workspaceID, cwd, job.tabLabel)
+	if job.repo == "" {
+		workspaceID, err := l.Herdr.PaneWorkspace(ctx, l.PaneID)
+		if err != nil {
+			return "", err //nolint:wrapcheck
+		}
+		return l.Herdr.CreateTab(ctx, workspaceID, cwd, job.tabLabel) //nolint:wrapcheck
+	}
+	// Held from looking for the workspace until it's created, so that two requests for the
+	// same repository at once make one workspace.
+	l.workspaceMu.Lock()
+	defer l.workspaceMu.Unlock()
+	workspaces, err := l.Herdr.ListWorkspaces(ctx)
 	if err != nil {
-		return "", l.failure(logger, job, err)
+		return "", err //nolint:wrapcheck
+	}
+	if w, ok := herdr.FindWorkspace(workspaces, job.repo); ok {
+		return l.Herdr.CreateTab(ctx, w.WorkspaceID, cwd, job.tabLabel) //nolint:wrapcheck
+	}
+	// The workspace's first pane starts in cwd, where Claude Code is started, so that a
+	// resumed session starts in its own directory.
+	tabID, paneID, err := l.Herdr.CreateWorkspace(ctx, cwd, job.repo)
+	if err != nil {
+		return "", err //nolint:wrapcheck
+	}
+	if err := l.Herdr.RenameTab(ctx, tabID, job.tabLabel); err != nil {
+		return "", err //nolint:wrapcheck
 	}
 	return paneID, nil
 }
