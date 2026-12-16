@@ -10,6 +10,7 @@ import (
 	"github.com/suzuki-shunsuke/cobra-util/cobrautil"
 	"github.com/suzuki-shunsuke/saki/pkg/cli/assignee"
 	"github.com/suzuki-shunsuke/saki/pkg/cli/flag"
+	"github.com/suzuki-shunsuke/saki/pkg/cli/herdr"
 	"github.com/suzuki-shunsuke/saki/pkg/cli/serve"
 	"github.com/suzuki-shunsuke/saki/pkg/cli/skill"
 	"github.com/suzuki-shunsuke/slog-util/slogutil"
@@ -30,8 +31,9 @@ func Run(ctx context.Context, logger *slogutil.Logger, env *cobrautil.Env) error
 // exists so that a test can run the real command tree, with its global flags and
 // environment variables, and check the values the commands receive.
 type actions struct {
-	serve    serve.Action
-	assignee assignee.Action
+	serve     serve.Action
+	assignee  assignee.Action
+	herdrMove herdr.MoveAction
 }
 
 // newCommand builds the command tree. It is separate from Run so that a test can
@@ -49,6 +51,7 @@ See https://github.com/suzuki-shunsuke/saki for details.`,
 		serve.New(logger, gFlags, env.Version, acts.serve),
 		skill.New(),
 		assignee.New(env.Getenv, acts.assignee),
+		herdr.New(env.Getenv, acts.herdrMove),
 	)
 	return cobrautil.Command(env, cmd, nil)
 }

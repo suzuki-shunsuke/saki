@@ -160,6 +160,16 @@ func modTime(d fs.DirEntry) (time.Time, bool) {
 	return info.ModTime(), true
 }
 
+// ReadTask reads the task.yaml of the task directory dir.
+func ReadTask(dir string) (*Task, error) {
+	t, err := readFile(filepath.Join(dir, FileName))
+	if err != nil {
+		return nil, err
+	}
+	t.Dir = filepath.Base(filepath.Clean(dir))
+	return t, nil
+}
+
 func readFile(path string) (*Task, error) {
 	info, err := os.Stat(path)
 	if err != nil {

@@ -114,12 +114,13 @@ func taskTabNotFoundCases() []taskTabCase {
 		},
 		{
 			// A review of pr-review isn't looked for by the tab task <task id>.
-			name:      "review",
-			task:      "review_o_r_1",
-			pane:      "w1:p1",
-			herdr:     &fakeHerdr{agents: taskTabAgents(), tabs: taskTabs()},
+			name: "review",
+			task: "review_o_r_1",
+			pane: "w1:p1",
+			// The repository's workspace exists, so the tab is created in it.
+			herdr:     &fakeHerdr{agents: taskTabAgents(), tabs: taskTabs(), workspaces: []herdr.Workspace{{WorkspaceID: "w1", Label: "saki"}, {WorkspaceID: "w3", Label: "r"}}},
 			want:      focusResult{Result: "resumed", Message: "Resumed the session of review_o_r_1 in a new tab"},
-			wantCalls: []string{"tab list", "pane get w1:p1", "tab create w1 /work/last review O/R#1", "agent start w1:p9"},
+			wantCalls: []string{"tab list", "workspace list", "tab create w3 /work/last review O/R#1", "agent start w1:p9"},
 		},
 		{
 			name:      "outside herdr",

@@ -120,6 +120,8 @@ func TestLaunchReview(t *testing.T) {
 		text   string
 		label  string
 		prompt string
+		// repo is the repository, which names the workspace.
+		repo string
 	}{
 		{
 			// What follows the number is dropped, and the owner and the repository are kept
@@ -128,19 +130,21 @@ func TestLaunchReview(t *testing.T) {
 			text:   "\n  https://github.com/AquaProj/Aqua/pull/1/files \n",
 			label:  "review AquaProj/Aqua#1",
 			prompt: reviewPromptPrefix + "https://github.com/AquaProj/Aqua/pull/1",
+			repo:   "Aqua",
 		},
-		{name: "fragment", text: "https://github.com/a/b/pull/12#discussion_r1", label: "review a/b#12", prompt: reviewPromptPrefix + "https://github.com/a/b/pull/12"},
-		{name: "query", text: "https://github.com/a/b/pull/12?w=1", label: "review a/b#12", prompt: reviewPromptPrefix + "https://github.com/a/b/pull/12"},
-		{name: "BOM and NEL around", text: "\uFEFF\u0085https://github.com/a/b/pull/12\u0085\uFEFF", label: "review a/b#12", prompt: reviewPromptPrefix + "https://github.com/a/b/pull/12"},
-		{name: "trailing slash", text: "https://github.com/a/b/pull/12/", label: "review a/b#12", prompt: reviewPromptPrefix + "https://github.com/a/b/pull/12"},
-		{name: "dot repository", text: "https://github.com/aquaproj/.github/pull/1", label: "review aquaproj/.github#1", prompt: reviewPromptPrefix + "https://github.com/aquaproj/.github/pull/1"},
-		{name: "repository with dots", text: "https://github.com/a/b.c_d-e/pull/3", label: "review a/b.c_d-e#3", prompt: reviewPromptPrefix + "https://github.com/a/b.c_d-e/pull/3"},
+		{name: "fragment", text: "https://github.com/a/b/pull/12#discussion_r1", label: "review a/b#12", prompt: reviewPromptPrefix + "https://github.com/a/b/pull/12", repo: "b"},
+		{name: "query", text: "https://github.com/a/b/pull/12?w=1", label: "review a/b#12", prompt: reviewPromptPrefix + "https://github.com/a/b/pull/12", repo: "b"},
+		{name: "BOM and NEL around", text: "\uFEFF\u0085https://github.com/a/b/pull/12\u0085\uFEFF", label: "review a/b#12", prompt: reviewPromptPrefix + "https://github.com/a/b/pull/12", repo: "b"},
+		{name: "trailing slash", text: "https://github.com/a/b/pull/12/", label: "review a/b#12", prompt: reviewPromptPrefix + "https://github.com/a/b/pull/12", repo: "b"},
+		{name: "dot repository", text: "https://github.com/aquaproj/.github/pull/1", label: "review aquaproj/.github#1", prompt: reviewPromptPrefix + "https://github.com/aquaproj/.github/pull/1", repo: ".github"},
+		{name: "repository with dots", text: "https://github.com/a/b.c_d-e/pull/3", label: "review a/b.c_d-e#3", prompt: reviewPromptPrefix + "https://github.com/a/b.c_d-e/pull/3", repo: "b.c_d-e"},
 		{
 			// A review has no length limit, because what follows the number isn't sent.
 			name:   "long",
 			text:   "https://github.com/a/b/pull/1/" + strings.Repeat("x", 10001),
 			label:  "review a/b#1",
 			prompt: reviewPromptPrefix + "https://github.com/a/b/pull/1",
+			repo:   "b",
 		},
 	}
 	for _, tt := range tests {
@@ -152,12 +156,14 @@ func TestLaunchReview(t *testing.T) {
 			if diff := cmp.Diff(want, got); diff != "" {
 				t.Errorf("response (-want +got):\n%s", diff)
 			}
-			// No tab of the pull request's review is found, so a tab is created.
+			// No tab of the pull request's review is found, so a tab is created. No workspace
+			// is named after the repository, so one is created, and its first tab is the review's.
 			wantCalls := []string{
 				"tab list",
-				"pane get w1:p1",
-				"tab create w1 /repo/saki " + tt.label,
-				"agent start w1:p9", "agent start w1:p9",
+				"workspace list",
+				"workspace create /repo/saki " + tt.repo,
+				"tab rename w2:t1 " + tt.label,
+				"agent start w2:p1", "agent start w2:p1",
 				"agent prompt",
 			}
 			if diff := cmp.Diff(wantCalls, f.calls); diff != "" {
@@ -225,7 +231,7 @@ func TestLaunchReviewExistingTab(t *testing.T) {
 			f := &fakeHerdr{tabs: tt.tabs}
 			got := postLaunchKind(t, newLauncher(f), tt.text, "review")
 			if tt.focus == "" {
-				if got.Result != "started" || !slices.ContainsFunc(f.calls, func(c string) bool { return strings.HasPrefix(c, "tab create ") }) {
+				if got.Result != "started" || !slices.ContainsFunc(f.calls, createsTab) {
 					t.Errorf("response = %+v, calls = %v, want a new tab", got, f.calls)
 				}
 				return
@@ -263,11 +269,16 @@ func TestLaunchReviewTabFailure(t *testing.T) {
 				t.Errorf("response (-want +got):\n%s", diff)
 			}
 			// A duplicate review is worse than nothing, so no tab is created.
-			if slices.ContainsFunc(tt.herdr.calls, func(c string) bool { return strings.HasPrefix(c, "tab create ") }) {
+			if slices.ContainsFunc(tt.herdr.calls, createsTab) {
 				t.Errorf("created a tab after failing: %v", tt.herdr.calls)
 			}
 		})
 	}
+}
+
+// createsTab reports whether the call of herdr creates a tab, alone or with a workspace.
+func createsTab(call string) bool {
+	return strings.HasPrefix(call, "tab create ") || strings.HasPrefix(call, "workspace create ")
 }
 
 // sendLaunch sends a launch request without failing the test, so that it can be called from
@@ -287,8 +298,12 @@ func sendLaunch(ctx context.Context, h http.Handler, body string) (focusResult, 
 
 func TestLaunchReviewAtOnce(t *testing.T) {
 	t.Parallel()
-	// The first request is held while creating its tab, and the second is sent meanwhile.
-	f := &fakeHerdr{tabListed: make(chan struct{}), createRelease: make(chan struct{})}
+	// The first request is held while creating its tab, and the second is sent meanwhile. The
+	// repository's workspace exists, so the tab is created in it.
+	f := &fakeHerdr{
+		tabListed: make(chan struct{}), createRelease: make(chan struct{}),
+		workspaces: []herdr.Workspace{{WorkspaceID: "w1", Label: "b"}},
+	}
 	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", emptyTasksDir(t), nil, nil, nil, newLauncher(f))
 	results := make(chan focusResult, 2)
 	send := func() {
@@ -680,7 +695,8 @@ func TestNewReview(t *testing.T) {
 			t.Parallel()
 			dir := emptyTasksDir(t)
 			writeTask(t, dir, "review_aquaproj_aqua_1234", "name: review_aquaproj_aqua_1234\ntype: pr-review\npull_requests:\n  - https://github.com/aquaproj/aqua/pull/1234\n")
-			f := &fakeHerdr{tabs: tt.tabs, startErrs: []error{busy()}}
+			// The repository's workspace exists, named in another case.
+			f := &fakeHerdr{tabs: tt.tabs, startErrs: []error{busy()}, workspaces: []herdr.Workspace{{WorkspaceID: "w1", Label: "saki"}, {WorkspaceID: "w3", Label: "Aqua"}}}
 			h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, f, nil, newLauncher(f))
 			got := postNew(t, h, "review_aquaproj_aqua_1234")
 			if tt.focus != "" {
@@ -699,8 +715,8 @@ func TestNewReview(t *testing.T) {
 			}
 			wantCalls := []string{
 				"tab list",
-				"pane get w1:p1",
-				"tab create w1 /repo/saki review aquaproj/aqua#1234",
+				"workspace list",
+				"tab create w3 /repo/saki review aquaproj/aqua#1234",
 				"agent start w1:p9", "agent start w1:p9",
 				"agent prompt",
 			}

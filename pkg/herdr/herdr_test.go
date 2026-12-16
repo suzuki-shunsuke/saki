@@ -72,3 +72,30 @@ func TestIsNotRunning(t *testing.T) {
 		t.Error("IsNotRunning() = true for agent_not_found")
 	}
 }
+
+func TestFindWorkspace(t *testing.T) {
+	t.Parallel()
+	workspaces := []herdr.Workspace{
+		{WorkspaceID: "w1", Label: "Kube"}, {WorkspaceID: "w2", Label: "AR2"}, {WorkspaceID: "w3", Label: "ar2"},
+	}
+	tests := []struct {
+		name  string
+		label string
+		want  string
+	}{
+		{name: "the first ignoring case", label: "ar2", want: "w2"},
+		{name: "none", label: "aqua", want: ""},
+		// Only ASCII letters ignore case: the Kelvin sign isn't "K".
+		{name: "Kelvin sign", label: "Kube", want: ""},
+		{name: "prefix", label: "ar", want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			w, ok := herdr.FindWorkspace(workspaces, tt.label)
+			if ok != (tt.want != "") || w.WorkspaceID != tt.want {
+				t.Errorf("FindWorkspace() = %+v, %v, want %q", w, ok, tt.want)
+			}
+		})
+	}
+}

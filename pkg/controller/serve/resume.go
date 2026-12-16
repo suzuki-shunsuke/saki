@@ -76,6 +76,7 @@ func (l *Launcher) resumeInTab(ctx context.Context, logger *slog.Logger, t *task
 		cwd:           dir,
 		args:          []string{"--resume", session},
 		failurePrefix: "Failed to resume the session: ",
+		repo:          taskRepo(t),
 	}
 	paneID, res := l.openTab(ctx, logger, job)
 	if res != nil {

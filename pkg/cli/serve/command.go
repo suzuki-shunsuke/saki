@@ -69,6 +69,16 @@ The form at the top of the page starts Claude Code in a new herdr tab. Claude Co
 told to run "saki skill show dev-flow" (or pr-review) and follow it, so saki needs to be
 in PATH there. saki serve needs to run in a herdr pane.
 
+The tab of a session about a repository is created in the herdr workspace named after the
+repository, so that the sessions of each repository are together: the repository of the
+pull request for a review, and the first of repositories in task.yaml for a task (for a
+review of pr-review, the repository of its pull request). The workspace is the first one
+whose name is the repository's name, ignoring the case of ASCII letters, and is created when
+there is none, starting in the directory of the session. Other tabs, such as the tab of the
+new task form, are created in the workspace of saki serve's pane. A session started from the
+new task form moves itself to the repository's workspace with "saki herdr move" once its
+task's repository is known.
+
 ` + skill.PermissionHelp + `
 
 $ saki serve

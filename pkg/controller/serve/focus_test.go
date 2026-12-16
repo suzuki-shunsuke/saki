@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -55,6 +56,59 @@ type fakeHerdr struct {
 	createRelease chan struct{}
 	// startRelease, if not nil, holds StartAgent until it's closed, after the call is recorded.
 	startRelease chan struct{}
+
+	// workspaces are the workspaces ListWorkspaces returns. CreateWorkspace adds the workspace
+	// it creates, as workspace wN with tab wN:t1 and pane wN:p1, N counting from 2.
+	workspaces         []herdr.Workspace
+	listWorkspacesErr  error
+	createWorkspaceErr error
+	renameErr          error
+	// workspaceListed, if not nil, is sent to when ListWorkspaces is called.
+	workspaceListed chan struct{}
+	// createWorkspaceRelease, if not nil, holds CreateWorkspace until it's closed, before the
+	// workspace is added.
+	createWorkspaceRelease chan struct{}
+}
+
+func (f *fakeHerdr) ListWorkspaces(context.Context) ([]herdr.Workspace, error) {
+	f.record("workspace list")
+	if f.workspaceListed != nil {
+		f.workspaceListed <- struct{}{}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.workspaces), f.listWorkspacesErr
+}
+
+func (f *fakeHerdr) CreateWorkspace(_ context.Context, cwd, label string) (string, string, error) {
+	f.record("workspace create " + cwd + " " + label)
+	if f.createWorkspaceRelease != nil {
+		<-f.createWorkspaceRelease
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.createWorkspaceErr != nil {
+		return "", "", f.createWorkspaceErr
+	}
+	id := fmt.Sprintf("w%d", len(f.workspaces)+2)
+	f.workspaces = append(f.workspaces, herdr.Workspace{WorkspaceID: id, Label: label})
+	f.tabs = append(f.tabs, herdr.Tab{TabID: id + ":t1", WorkspaceID: id})
+	return id + ":t1", id + ":p1", nil
+}
+
+func (f *fakeHerdr) RenameTab(_ context.Context, tabID, label string) error {
+	f.record("tab rename " + tabID + " " + label)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.renameErr != nil {
+		return f.renameErr
+	}
+	for i := range f.tabs {
+		if f.tabs[i].TabID == tabID {
+			f.tabs[i].Label = label
+		}
+	}
+	return nil
 }
 
 func (f *fakeHerdr) PaneWorkspace(_ context.Context, paneID string) (string, error) {

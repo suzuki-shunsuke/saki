@@ -27,6 +27,15 @@ type Herdr interface {
 	Prompt(ctx context.Context, name, text string) error
 	ListTabs(ctx context.Context) ([]herdr.Tab, error)
 	FocusTab(ctx context.Context, tabID string) error
+	Workspaces
+}
+
+// Workspaces finds and creates the workspace of a repository, where the tabs of the sessions
+// about the repository are created.
+type Workspaces interface {
+	ListWorkspaces(ctx context.Context) ([]herdr.Workspace, error)
+	CreateWorkspace(ctx context.Context, cwd, label string) (string, string, error)
+	RenameTab(ctx context.Context, tabID, label string) error
 }
 
 // The results of an open request, besides those of resuming a session and starting a new one.

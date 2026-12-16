@@ -54,6 +54,24 @@ type Tab struct {
 	WorkspaceID string
 }
 
+// Workspace is a herdr workspace.
+type Workspace struct {
+	WorkspaceID string
+	// Label is the name herdr shows: the name a human or saki gave it, or else the name herdr
+	// derives from the directory of its first pane.
+	Label string
+}
+
+// Pane is where a herdr pane is.
+type Pane struct {
+	PaneID      string
+	TabID       string
+	WorkspaceID string
+	// Focused is true when the pane is the one in front in herdr: its workspace, its tab, and
+	// the pane in the tab are all active.
+	Focused bool
+}
+
 // Error is an error herdr returned.
 type Error struct {
 	Code    string
@@ -124,6 +142,135 @@ func (c *Client) PaneWorkspace(ctx context.Context, paneID string) (string, erro
 		return "", errNoWorkspace
 	}
 	return v.Result.Pane.WorkspaceID, nil
+}
+
+// ListWorkspaces returns the workspaces, in herdr's order.
+func (c *Client) ListWorkspaces(ctx context.Context) ([]Workspace, error) {
+	out, err := c.run(ctx, timeout, "workspace", "list")
+	if err != nil {
+		return nil, err
+	}
+	return ParseWorkspaces(out)
+}
+
+// FindWorkspace returns the first workspace whose label is label, ignoring the case of ASCII
+// letters, as GitHub does for the names of repositories. strings.EqualFold isn't used: its
+// Unicode case folding would match the Kelvin sign with "k".
+func FindWorkspace(workspaces []Workspace, label string) (Workspace, bool) {
+	for _, w := range workspaces {
+		if equalFoldASCII(w.Label, label) {
+			return w, true
+		}
+	}
+	return Workspace{}, false
+}
+
+func equalFoldASCII(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range len(a) {
+		if lowerASCII(a[i]) != lowerASCII(b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func lowerASCII(b byte) byte {
+	if 'A' <= b && b <= 'Z' {
+		return b + 'a' - 'A'
+	}
+	return b
+}
+
+// CreateWorkspace creates a workspace labeled label, whose first tab has a shell in cwd, brings
+// it to the front, and returns the first tab and its pane.
+func (c *Client) CreateWorkspace(ctx context.Context, cwd, label string) (string, string, error) {
+	out, err := c.run(ctx, timeout, "workspace", "create", "--cwd", cwd, "--label", label, "--focus")
+	if err != nil {
+		return "", "", err
+	}
+	var v struct {
+		Result struct {
+			Tab struct {
+				TabID string `json:"tab_id"`
+			} `json:"tab"`
+			RootPane struct {
+				PaneID string `json:"pane_id"`
+			} `json:"root_pane"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(out, &v); err != nil {
+		return "", "", fmt.Errorf("parse the output of herdr workspace create: %w", err)
+	}
+	if v.Result.Tab.TabID == "" || v.Result.RootPane.PaneID == "" {
+		return "", "", errNoWorkspaceTab
+	}
+	return v.Result.Tab.TabID, v.Result.RootPane.PaneID, nil
+}
+
+// RenameTab sets the label of the tab.
+func (c *Client) RenameTab(ctx context.Context, tabID, label string) error {
+	_, err := c.run(ctx, timeout, "tab", "rename", tabID, label)
+	return err
+}
+
+// TabLabel returns the label of the tab.
+func (c *Client) TabLabel(ctx context.Context, tabID string) (string, error) {
+	out, err := c.run(ctx, timeout, "tab", "get", tabID)
+	if err != nil {
+		return "", err
+	}
+	var v struct {
+		Result struct {
+			Tab struct {
+				Label string `json:"label"`
+			} `json:"tab"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(out, &v); err != nil {
+		return "", fmt.Errorf("parse the output of herdr tab get: %w", err)
+	}
+	return v.Result.Tab.Label, nil
+}
+
+// GetPane returns where the pane is.
+func (c *Client) GetPane(ctx context.Context, paneID string) (*Pane, error) {
+	out, err := c.run(ctx, timeout, "pane", "get", paneID)
+	if err != nil {
+		return nil, err
+	}
+	var v struct {
+		Result struct {
+			Pane struct {
+				PaneID      string `json:"pane_id"`
+				TabID       string `json:"tab_id"`
+				WorkspaceID string `json:"workspace_id"`
+				Focused     bool   `json:"focused"`
+			} `json:"pane"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(out, &v); err != nil {
+		return nil, fmt.Errorf("parse the output of herdr pane get: %w", err)
+	}
+	p := v.Result.Pane
+	if p.WorkspaceID == "" || p.TabID == "" {
+		return nil, errNoWorkspace
+	}
+	return &Pane{PaneID: p.PaneID, TabID: p.TabID, WorkspaceID: p.WorkspaceID, Focused: p.Focused}, nil
+}
+
+// MovePaneToNewTab moves the pane to a new tab labeled label in the workspace. With focus, the
+// tab is brought to the front.
+func (c *Client) MovePaneToNewTab(ctx context.Context, paneID, workspaceID, label string, focus bool) error {
+	return c.movePane(ctx, paneID, focus, "--new-tab", "--workspace", workspaceID, "--label", label)
+}
+
+// MovePaneToNewWorkspace moves the pane to a new workspace labeled label, whose only tab is
+// labeled tabLabel. No shell is started. With focus, the workspace is brought to the front.
+func (c *Client) MovePaneToNewWorkspace(ctx context.Context, paneID, label, tabLabel string, focus bool) error {
+	return c.movePane(ctx, paneID, focus, "--new-workspace", "--label", label, "--tab-label", tabLabel)
 }
 
 // CreateTab creates a tab in the workspace, brings it to the front, and returns its pane.
@@ -199,9 +346,40 @@ func (c *Client) Prompt(ctx context.Context, name, text string) error {
 	return err
 }
 
+func (c *Client) movePane(ctx context.Context, paneID string, focus bool, dest ...string) error {
+	focusFlag := "--no-focus"
+	if focus {
+		focusFlag = "--focus"
+	}
+	args := append(append([]string{"pane", "move", paneID}, dest...), focusFlag)
+	out, err := c.run(ctx, timeout, args...)
+	if err != nil {
+		return err
+	}
+	var v struct {
+		Result struct {
+			MoveResult struct {
+				Changed bool   `json:"changed"`
+				Reason  string `json:"reason"`
+			} `json:"move_result"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(out, &v); err != nil {
+		return fmt.Errorf("parse the output of herdr pane move: %w", err)
+	}
+	if !v.Result.MoveResult.Changed {
+		// herdr doesn't move a pane of a zoomed tab, and reports it as a success.
+		return fmt.Errorf("herdr didn't move the pane (reason: %s): %w", v.Result.MoveResult.Reason, errNotMoved)
+	}
+	return nil
+}
+
 var (
 	errNoWorkspace = errors.New("herdr pane get returned no workspace")
 	errNoPane      = errors.New("herdr tab create returned no pane")
+	// errNoWorkspaceTab is returned when herdr workspace create returns no tab or pane.
+	errNoWorkspaceTab = errors.New("herdr workspace create returned no tab or pane")
+	errNotMoved       = errors.New("the pane wasn't moved")
 )
 
 // run runs herdr without a shell. When herdr fails, it reads the error herdr writes to the
@@ -287,6 +465,26 @@ func ParseTabs(b []byte) ([]Tab, error) {
 		tabs = append(tabs, Tab{TabID: t.TabID, Label: t.Label, WorkspaceID: t.WorkspaceID})
 	}
 	return tabs, nil
+}
+
+// ParseWorkspaces parses the output of "herdr workspace list".
+func ParseWorkspaces(b []byte) ([]Workspace, error) {
+	var v struct {
+		Result struct {
+			Workspaces []struct {
+				WorkspaceID string `json:"workspace_id"`
+				Label       string `json:"label"`
+			} `json:"workspaces"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		return nil, fmt.Errorf("parse the output of herdr workspace list: %w", err)
+	}
+	workspaces := make([]Workspace, 0, len(v.Result.Workspaces))
+	for _, w := range v.Result.Workspaces {
+		workspaces = append(workspaces, Workspace{WorkspaceID: w.WorkspaceID, Label: w.Label})
+	}
+	return workspaces, nil
 }
 
 // IsNotRunning reports whether the error means herdr's server isn't running.

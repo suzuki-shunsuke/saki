@@ -143,6 +143,7 @@ func TestSessionJobReview(t *testing.T) {
 				agentPrefix: "session",
 				prompt:      prefix + "Resume the review of https://github.com/O/R/pull/1 in tasks/review_o_r_1 in this new session." + appendSession,
 				started:     "Started a new Claude Code session for review_o_r_1 in a new tab",
+				repo:        "R",
 			},
 		},
 		{
@@ -154,6 +155,7 @@ func TestSessionJobReview(t *testing.T) {
 				agentPrefix: "session",
 				prompt:      prefix + "Resume the review of https://github.com/o/r/pull/3 in tasks/review_o_r_1 in this new session." + appendSession,
 				started:     "Started a new Claude Code session for review_o_r_1 in a new tab",
+				repo:        "r",
 			},
 		},
 		{
