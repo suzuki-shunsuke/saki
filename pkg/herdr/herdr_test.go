@@ -11,18 +11,18 @@ func TestParseAgents(t *testing.T) {
 	t.Parallel()
 	// The shape of "herdr agent list" of herdr 0.9.5, with fields this package doesn't use.
 	out := []byte(`{"id":"cli:agent:list","result":{"agents":[
-{"agent":"claude","agent_session":{"agent":"claude","kind":"id","source":"herdr:claude","value":"24cc98bb-02b3-404f-8de0-1e7172270b06"},"agent_status":"idle","pane_id":"w5:p50"},
-{"agent":"claude","agent_status":"idle","pane_id":"w5:p5G"},
-{"agent":"saki","agent_session":null,"pane_id":"w5:p61"}
+{"agent":"claude","agent_session":{"agent":"claude","kind":"id","source":"herdr:claude","value":"24cc98bb-02b3-404f-8de0-1e7172270b06"},"agent_status":"idle","pane_id":"w5:p50","tab_id":"w5:t1"},
+{"agent":"claude","agent_status":"idle","pane_id":"w5:p5G","tab_id":"w5:t2"},
+{"agent":"saki","agent_session":null,"pane_id":"w5:p61","tab_id":"w5:t3"}
 ]}}`)
 	got, err := herdr.ParseAgents(out)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []herdr.Agent{
-		{PaneID: "w5:p50", Kind: "claude", SessionID: "24cc98bb-02b3-404f-8de0-1e7172270b06"},
-		{PaneID: "w5:p5G", Kind: "claude"},
-		{PaneID: "w5:p61", Kind: "saki"},
+		{PaneID: "w5:p50", Kind: "claude", SessionID: "24cc98bb-02b3-404f-8de0-1e7172270b06", TabID: "w5:t1"},
+		{PaneID: "w5:p5G", Kind: "claude", TabID: "w5:t2"},
+		{PaneID: "w5:p61", Kind: "saki", TabID: "w5:t3"},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("ParseAgents() (-want +got):\n%s", diff)

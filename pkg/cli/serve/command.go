@@ -53,11 +53,14 @@ to task.yaml show up on reload.
 It stops on SIGINT (Ctrl-C) or SIGTERM.
 
 A task's open button focuses the herdr pane where Claude Code runs the task's session, the
-one written last in claude_sessions among those with a pane. If no session has a pane, it
-resumes the session written last (claude --resume) in a new herdr tab, in the directory the
-session was last working in. If the task has no session, it starts a new one as the new
-button does. This needs herdr's Claude Code integration (herdr integration install claude),
-which tells herdr the session of each pane.
+one written last in claude_sessions among those with a pane. This needs herdr's Claude Code
+integration (herdr integration install claude), which tells herdr the session of each pane.
+If no session has a pane, it focuses the pane where saki serve resumed the session written
+last before, or else a Claude Code pane whose session herdr doesn't know in the tab labeled
+"task <task id>", the label saki gives the tab of a task's session (except a review of
+pr-review). Otherwise it resumes the session written last (claude --resume) in a new herdr
+tab, in the directory the session was last working in. If the task has no session, it
+starts a new one as the new button does.
 
 A task's new button starts a new Claude Code session for the task in a new herdr tab, even
 if the task already has a session.
