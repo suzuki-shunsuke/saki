@@ -39,6 +39,9 @@ const (
 	focusUnknownTask = "unknown_task"
 )
 
+// claudeAgent is the kind of the agent herdr gives Claude Code.
+const claudeAgent = "claude"
+
 // herdrNotRunningMessage is shown when herdr's server isn't running.
 const herdrNotRunningMessage = "herdr isn't running"
 
@@ -60,10 +63,12 @@ type focusResponse struct {
 
 // openTask opens the task's Claude Code session, when its open button is clicked. It focuses
 // the herdr pane of the session: of the sessions with a pane, the one written last in
-// claude_sessions wins. When no session has a pane, l resumes the session written last in a
-// new tab; without l, it's reported as not found. When the task has no session, l starts a
-// new one as the new button does; without l, it's reported as no session. dir is the task's
-// directory name.
+// claude_sessions wins. When no session has a pane, it focuses the pane l resumed the session
+// written last in before, or a pane in the task's tab (see focusTaskTab), and otherwise l
+// resumes the session written last in a new tab; without l, only the task's tab is looked
+// for, and it's reported as not found. When the task has no session, l starts a new one as
+// the new button does; without l, it's reported as no session. dir is the task's directory
+// name.
 func openTask(ctx context.Context, logger *slog.Logger, h Herdr, l *Launcher, tasksDir, dir string) *focusResponse {
 	t := findTask(tasksDir, dir)
 	if t == nil {
@@ -87,7 +92,7 @@ func openTask(ctx context.Context, logger *slog.Logger, h Herdr, l *Launcher, ta
 	}
 	paneID := findPane(agents, sessions)
 	if paneID == "" {
-		return resumeTask(ctx, logger, l, t, sessions[len(sessions)-1])
+		return resumeTask(ctx, logger, h, l, t, sessions[len(sessions)-1], agents)
 	}
 	if err := h.Focus(ctx, paneID); err != nil {
 		return herdrFailure(logger, err)
@@ -95,15 +100,18 @@ func openTask(ctx context.Context, logger *slog.Logger, h Herdr, l *Launcher, ta
 	return &focusResponse{Result: focusFocused, Message: "Focused the pane of " + dir}
 }
 
-// resumeTask resumes the session of the task t with l, or reports that no pane was found
-// without l.
-func resumeTask(ctx context.Context, logger *slog.Logger, l *Launcher, t *task.Task, session string) *focusResponse {
+// resumeTask resumes the session of the task t with l. Without l, it focuses a pane in the
+// task's tab, or reports that no pane was found. agents are the agents herdr listed.
+func resumeTask(ctx context.Context, logger *slog.Logger, h Herdr, l *Launcher, t *task.Task, session string, agents []herdr.Agent) *focusResponse {
 	if l == nil {
+		if res := focusTaskTab(ctx, logger, h, agents, t); res != nil {
+			return res
+		}
 		return &focusResponse{Result: focusNotFound, Message: "No herdr pane for the sessions of " + t.Dir}
 	}
 	// As with a launch, resuming goes on even if the browser goes away, because stopping
 	// halfway would leave a tab without Claude Code.
-	res := l.resume(context.WithoutCancel(ctx), logger, t, session)
+	res := l.resume(context.WithoutCancel(ctx), logger, t, session, agents)
 	if res.Result != launchError {
 		logger.Info("resume the Claude Code session of the task", "task", t.Dir, "result", res.Result, "message", res.Message)
 	}
@@ -125,12 +133,63 @@ func findTask(tasksDir, dir string) *task.Task {
 	return nil
 }
 
+// focusTaskTab focuses a Claude Code pane in the tab saki gives the task's sessions, "task
+// <task id>", when herdr doesn't know the session of the pane. It finds the pane of a
+// session started by the new button or the open button without herdr's Claude Code
+// integration, which tells herdr the session of each pane. A pane whose session herdr knows
+// runs another session, so it isn't focused. A review of pr-review isn't looked for. It
+// returns nil when no pane is found, without listing the tabs when no Claude Code pane has
+// an unknown session. agents are the agents herdr listed.
+func focusTaskTab(ctx context.Context, logger *slog.Logger, h Herdr, agents []herdr.Agent, t *task.Task) *focusResponse {
+	if t.Type == task.TypePRReview || !slices.ContainsFunc(agents, isUnknownClaude) {
+		return nil
+	}
+	tabs, err := h.ListTabs(ctx)
+	if err != nil {
+		return herdrFailure(logger, err)
+	}
+	label := sessionTabPrefix + t.Dir
+	tabIDs := map[string]struct{}{}
+	for _, tab := range tabs {
+		if tab.Label == label {
+			tabIDs[tab.TabID] = struct{}{}
+		}
+	}
+	paneID := findTabPane(agents, tabIDs)
+	if paneID == "" {
+		return nil
+	}
+	if err := h.Focus(ctx, paneID); err != nil {
+		return herdrFailure(logger, err)
+	}
+	return &focusResponse{Result: focusFocused, Message: "Focused the pane in the tab " + label}
+}
+
+// isUnknownClaude reports whether the agent is Claude Code whose session herdr doesn't know.
+func isUnknownClaude(a herdr.Agent) bool {
+	return a.Kind == claudeAgent && a.SessionID == ""
+}
+
+// findTabPane returns the first Claude Code pane in one of the tabs whose session herdr
+// doesn't know, or "".
+func findTabPane(agents []herdr.Agent, tabIDs map[string]struct{}) string {
+	for _, a := range agents {
+		if !isUnknownClaude(a) {
+			continue
+		}
+		if _, ok := tabIDs[a.TabID]; ok {
+			return a.PaneID
+		}
+	}
+	return ""
+}
+
 // findPane returns the pane of the session written last that has a Claude Code pane, or
 // "". When panes share a session ID, the first one herdr lists wins.
 func findPane(agents []herdr.Agent, sessions []string) string {
 	panes := make(map[string]string, len(agents))
 	for _, a := range agents {
-		if a.Kind != "claude" || a.SessionID == "" {
+		if a.Kind != claudeAgent || a.SessionID == "" {
 			continue
 		}
 		if _, ok := panes[a.SessionID]; !ok {

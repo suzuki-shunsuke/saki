@@ -25,8 +25,22 @@ const (
 )
 
 // resume starts Claude Code resuming the session in a new tab, because no pane of the task
-// t's sessions was found. session is the session written last in claude_sessions.
-func (l *Launcher) resume(ctx context.Context, logger *slog.Logger, t *task.Task, session string) *focusResponse {
+// t's sessions was found. Before that, it focuses the pane it resumed the session in before,
+// or a pane in the task's tab (see focusTaskTab). session is the session written last in
+// claude_sessions, and agents are the agents herdr listed.
+func (l *Launcher) resume(ctx context.Context, logger *slog.Logger, t *task.Task, session string, agents []herdr.Agent) *focusResponse {
+	// Marked before looking for a pane, so that a click while the session is being resumed,
+	// when herdr doesn't see Claude Code in its pane yet, doesn't forget the pane.
+	if !l.startResuming(session) {
+		return &focusResponse{Result: resumeAlreadyStarting, Message: "The session of " + t.Dir + " is already starting"}
+	}
+	defer l.endResuming(session)
+	if res := l.focusResumedPane(ctx, logger, t, session); res != nil {
+		return res
+	}
+	if res := focusTaskTab(ctx, logger, l.Herdr, agents, t); res != nil {
+		return res
+	}
 	if l.PaneID == "" {
 		return &focusResponse{Result: launchOutsideHerdr, Message: outsideHerdrMessage}
 	}
@@ -34,19 +48,11 @@ func (l *Launcher) resume(ctx context.Context, logger *slog.Logger, t *task.Task
 		// The ID is typed into a shell by herdr, so only a UUID is passed.
 		return &focusResponse{Result: resumeInvalidSession, Message: "The session ID of " + t.Dir + " is invalid: " + session}
 	}
-	if !l.startResuming(session) {
-		return &focusResponse{Result: resumeAlreadyStarting, Message: "The session of " + t.Dir + " is already starting"}
-	}
-	defer l.endResuming(session)
 	return l.resumeInTab(ctx, logger, t, session)
 }
 
-// resumeInTab resumes the session, which no other request is resuming, in a new tab, or
-// focuses the tab it was resumed in before.
+// resumeInTab resumes the session, which no other request is resuming, in a new tab.
 func (l *Launcher) resumeInTab(ctx context.Context, logger *slog.Logger, t *task.Task, session string) *focusResponse {
-	if res := l.focusResumedPane(ctx, logger, t, session); res != nil {
-		return res
-	}
 	record, err := claudesession.Find(l.ConfigDir, session)
 	if err != nil {
 		if errors.Is(err, claudesession.ErrNotFound) {
@@ -147,7 +153,7 @@ func (l *Launcher) focusResumedPane(ctx context.Context, logger *slog.Logger, t 
 	if err != nil {
 		return l.resumedPaneFailure(logger, err)
 	}
-	if agent.Kind != "claude" || (agent.SessionID != "" && agent.SessionID != session) {
+	if agent.Kind != claudeAgent || (agent.SessionID != "" && agent.SessionID != session) {
 		l.forgetPane(session)
 		return nil
 	}

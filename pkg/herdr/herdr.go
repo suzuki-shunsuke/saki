@@ -43,6 +43,8 @@ type Agent struct {
 	Kind string
 	// SessionID is the agent's session ID, empty unless an integration reported it.
 	SessionID string
+	// TabID is the tab the agent's pane belongs to.
+	TabID string
 }
 
 // Tab is a herdr tab.
@@ -244,6 +246,7 @@ func ParseAgents(b []byte) ([]Agent, error) {
 		Result struct {
 			Agents []struct {
 				PaneID       string `json:"pane_id"`
+				TabID        string `json:"tab_id"`
 				Agent        string `json:"agent"`
 				AgentSession *struct {
 					Value string `json:"value"`
@@ -256,7 +259,7 @@ func ParseAgents(b []byte) ([]Agent, error) {
 	}
 	agents := make([]Agent, 0, len(v.Result.Agents))
 	for _, a := range v.Result.Agents {
-		agent := Agent{PaneID: a.PaneID, Kind: a.Agent}
+		agent := Agent{PaneID: a.PaneID, Kind: a.Agent, TabID: a.TabID}
 		if a.AgentSession != nil {
 			agent.SessionID = a.AgentSession.Value
 		}
