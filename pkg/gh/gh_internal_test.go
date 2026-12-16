@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -11,7 +12,12 @@ import (
 func fakeGH(t *testing.T, script string) *Client {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "gh")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script), 0o700); err != nil { //nolint:gosec
+	// Hold ForkLock while the file is open for writing, so that a child forked by a parallel test
+	// doesn't inherit the fd and make exec fail with ETXTBSY.
+	syscall.ForkLock.RLock()
+	err := os.WriteFile(path, []byte("#!/bin/sh\n"+script), 0o700) //nolint:gosec
+	syscall.ForkLock.RUnlock()
+	if err != nil {
 		t.Fatal(err)
 	}
 	return &Client{command: path}
