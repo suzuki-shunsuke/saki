@@ -61,6 +61,7 @@ Once it is, move your pane to the repository's workspace:
 saki herdr move tasks/<task id>
 ```
 
+- `tasks/<task id>` is relative to the directory holding tasks/, where the session started. If you have moved to another directory, such as a worktree, give the task directory's absolute path
 - Only an agent that renamed its tab from `new task` in this session, as above, does this
 - Do it once, after renaming the tab: for a new task, after generating its task.yaml, or, if `repositories` is empty then, after you first write a repository to it in this session; for a task you found in tasks/ to resume, right after renaming the tab
 - Don't do it for a task you create for another task, as with the tab
