@@ -53,6 +53,8 @@ type fakeHerdr struct {
 	tabListed chan struct{}
 	// createRelease, if not nil, holds CreateTab until it's closed, before the tab is added.
 	createRelease chan struct{}
+	// startRelease, if not nil, holds StartAgent until it's closed, after the call is recorded.
+	startRelease chan struct{}
 }
 
 func (f *fakeHerdr) PaneWorkspace(_ context.Context, paneID string) (string, error) {
@@ -90,6 +92,9 @@ func (f *fakeHerdr) FocusTab(_ context.Context, tabID string) error {
 
 func (f *fakeHerdr) StartAgent(_ context.Context, name, paneID string, _ time.Duration, args ...string) error {
 	f.record("agent start " + paneID)
+	if f.startRelease != nil {
+		<-f.startRelease
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.agent = name

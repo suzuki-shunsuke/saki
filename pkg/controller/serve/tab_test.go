@@ -246,17 +246,16 @@ func TestOpenTaskTabAfterResumedPane(t *testing.T) {
 	checkFocusedResumedPane(t, f, postFocusTask(t, h, "one"))
 }
 
-// TestOpenTaskTabWhileResuming clicks while the session is being resumed, before herdr sees
-// Claude Code in the new pane: the pane isn't forgotten, and is focused once the resume has
-// finished.
+// TestOpenTaskTabWhileResuming clicks while the session is being resumed, after saki serve
+// remembered the new pane but before herdr sees Claude Code in it: the pane isn't forgotten,
+// and is focused once the resume has finished.
 func TestOpenTaskTabWhileResuming(t *testing.T) {
 	t.Parallel()
 	release := make(chan struct{})
 	f := &fakeHerdr{
-		agents:        taskTabAgents()[:3],
-		tabs:          taskTabs(),
-		createRelease: release,
-		paneAgents:    map[string]*herdr.Agent{"w1:p9": {PaneID: "w1:p9"}},
+		agents:       taskTabAgents()[:3],
+		tabs:         taskTabs(),
+		startRelease: release,
 	}
 	l := newResumeLauncher(t, f, "/work/first", "/work/last")
 	h := newResumeHandler(t, f, l)
@@ -265,19 +264,24 @@ func TestOpenTaskTabWhileResuming(t *testing.T) {
 	wg.Go(func() {
 		first = postFocusTask(t, h, "one")
 	})
+	// Wait until the first click is starting Claude Code, after the pane is remembered.
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		f.mu.Lock()
-		creating := slices.Contains(f.calls, "tab create w1 /work/last task one")
+		starting := slices.Contains(f.calls, "agent start w1:p9")
 		f.mu.Unlock()
-		if creating {
+		if starting {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("the first click didn't create a tab")
+			t.Fatal("the first click didn't start Claude Code")
 		}
 		time.Sleep(time.Millisecond)
 	}
+	// herdr doesn't see Claude Code in the pane yet.
+	f.mu.Lock()
+	f.paneAgents = map[string]*herdr.Agent{"w1:p9": {PaneID: "w1:p9"}}
+	f.mu.Unlock()
 	got := postFocusTask(t, h, "one")
 	if diff := cmp.Diff(focusResult{Result: "already_starting", Message: "The session of one is already starting"}, got); diff != "" {
 		t.Errorf("second click (-want +got):\n%s", diff)
