@@ -34,6 +34,8 @@ const (
 	CodePaneNotFound = "pane_not_found"
 	// CodeAgentBlocked means the agent is waiting at a dialog, so a prompt wasn't sent.
 	CodeAgentBlocked = "agent_blocked"
+	// CodeAgentNotFound means no agent runs in the target, e.g. its pane was closed.
+	CodeAgentNotFound = "agent_not_found"
 )
 
 // Agent is a coding agent herdr recognizes in a pane.
@@ -340,9 +342,10 @@ func (c *Client) PaneAgent(ctx context.Context, paneID string) (*Agent, error) {
 	return agent, nil
 }
 
-// Prompt submits the text to the agent. The text is one argument, without a shell.
-func (c *Client) Prompt(ctx context.Context, name, text string) error {
-	_, err := c.run(ctx, timeout, "agent", "prompt", name, text)
+// Prompt submits the text to the agent. target is the agent's name or the ID of the pane it
+// runs in. The text is one argument, without a shell.
+func (c *Client) Prompt(ctx context.Context, target, text string) error {
+	_, err := c.run(ctx, timeout, "agent", "prompt", target, text)
 	return err
 }
 

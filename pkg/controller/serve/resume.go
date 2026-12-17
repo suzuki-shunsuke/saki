@@ -142,26 +142,41 @@ func (l *Launcher) isDir(path string) bool {
 // fails otherwise, the pane is kept and the failure is returned: the session may still be
 // starting there, and resuming it again would attach two Claude Code to it.
 func (l *Launcher) focusResumedPane(ctx context.Context, logger *slog.Logger, t *task.Task, session string) *focusResponse {
-	paneID := l.resumedPane(session)
-	if paneID == "" {
-		return nil
-	}
-	agent, err := l.Herdr.PaneAgent(ctx, paneID)
-	if herdr.HasCode(err, herdr.CodePaneNotFound) {
-		l.forgetPane(session)
-		return nil
-	}
+	paneID, err := l.liveResumedPane(ctx, session)
 	if err != nil {
 		return l.resumedPaneFailure(logger, err)
 	}
-	if agent.Kind != claudeAgent || (agent.SessionID != "" && agent.SessionID != session) {
-		l.forgetPane(session)
+	if paneID == "" {
 		return nil
 	}
 	if err := l.Herdr.Focus(ctx, paneID); err != nil {
 		return l.resumedPaneFailure(logger, err)
 	}
 	return &focusResponse{Result: resumeFocusedResumed, Message: "Focused the tab where the session of " + t.Dir + " was resumed"}
+}
+
+// liveResumedPane returns the pane l resumed the session in, while Claude Code there still
+// runs the session or one herdr doesn't know, or "". When the pane is closed or isn't the
+// session's any more, it forgets the pane. When herdr fails otherwise, the pane is kept and
+// the error is returned.
+func (l *Launcher) liveResumedPane(ctx context.Context, session string) (string, error) {
+	paneID := l.resumedPane(session)
+	if paneID == "" {
+		return "", nil
+	}
+	agent, err := l.Herdr.PaneAgent(ctx, paneID)
+	if herdr.HasCode(err, herdr.CodePaneNotFound) {
+		l.forgetPane(session)
+		return "", nil
+	}
+	if err != nil {
+		return "", err //nolint:wrapcheck
+	}
+	if agent.Kind != claudeAgent || (agent.SessionID != "" && agent.SessionID != session) {
+		l.forgetPane(session)
+		return "", nil
+	}
+	return paneID, nil
 }
 
 // startResuming marks the session being resumed, and returns false if it already is.

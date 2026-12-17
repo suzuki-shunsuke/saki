@@ -37,6 +37,10 @@ type fakeHerdr struct {
 	calls     []string
 	starts    int
 	prompted  string
+	// prompts are the prompts sent, as "<target>: <text>", and promptErrs the errors Prompt
+	// returns by target, before promptErr.
+	prompts    []string
+	promptErrs map[string]error
 	// agent is the name of the last agent started, and args its arguments.
 	agent string
 	args  []string
@@ -163,11 +167,15 @@ func (f *fakeHerdr) StartAgent(_ context.Context, name, paneID string, _ time.Du
 	return nil
 }
 
-func (f *fakeHerdr) Prompt(_ context.Context, _, text string) error {
+func (f *fakeHerdr) Prompt(_ context.Context, target, text string) error {
 	f.record("agent prompt")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.prompted = text
+	f.prompts = append(f.prompts, target+": "+text)
+	if err, ok := f.promptErrs[target]; ok {
+		return err
+	}
 	return f.promptErr
 }
 

@@ -29,23 +29,8 @@ type Args struct {
 // Action runs the serve command with the parsed flag values.
 type Action func(ctx context.Context, args *Args) error
 
-// New creates the serve command. action replaces what the command does, so that a
-// test can check the parsed flag values without starting the server; nil runs the
-// server.
-func New(logger *slogutil.Logger, gFlags *flag.GlobalFlags, version string, action Action) *cobra.Command {
-	args := &Args{
-		GlobalFlags: gFlags,
-		Version:     version,
-	}
-	if action == nil {
-		action = func(ctx context.Context, args *Args) error {
-			return run(ctx, logger, args)
-		}
-	}
-	cmd := &cobra.Command{
-		Use:   "serve",
-		Short: "Start a web server listing the tasks",
-		Long: `Start a web server listing the tasks.
+// longHelp is the description of the serve command.
+const longHelp = `Start a web server listing the tasks.
 
 It serves a page listing the tasks on 127.0.0.1. Every time the page is opened, it reads
 task.yaml of every directory under the tasks directory of the current directory, so changes
@@ -69,6 +54,12 @@ The form at the top of the page starts Claude Code in a new herdr tab. Claude Co
 told to run "saki skill show dev-flow" (or pr-review) and follow it, so saki needs to be
 in PATH there. saki serve needs to run in a herdr pane.
 
+"notify <URL>" in the form tells the running Claude Code sessions of the tasks with the
+pull request of the URL in pull_requests of an event of it: updated for the URL of the pull
+request, and comment, review, or review comment for the URL of one (#issuecomment-<id>,
+#pullrequestreview-<id>, #discussion_r<id>). Each session gets the prompt once, and follows
+"When Notified of a Pull Request Event" of its flow. A session not running isn't resumed.
+
 The tab of a session about a repository is created in the herdr workspace named after the
 repository, so that the sessions of each repository are together: the repository of the
 pull request for a review, and the first of repositories in task.yaml for a task (for a
@@ -82,8 +73,26 @@ task's repository is known.
 ` + skill.PermissionHelp + `
 
 $ saki serve
-$ saki serve --port 3000`,
-		Args: cobra.NoArgs,
+$ saki serve --port 3000`
+
+// New creates the serve command. action replaces what the command does, so that a
+// test can check the parsed flag values without starting the server; nil runs the
+// server.
+func New(logger *slogutil.Logger, gFlags *flag.GlobalFlags, version string, action Action) *cobra.Command {
+	args := &Args{
+		GlobalFlags: gFlags,
+		Version:     version,
+	}
+	if action == nil {
+		action = func(ctx context.Context, args *Args) error {
+			return run(ctx, logger, args)
+		}
+	}
+	cmd := &cobra.Command{
+		Use:   "serve",
+		Short: "Start a web server listing the tasks",
+		Long:  longHelp,
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return action(cmd.Context(), args)
 		},

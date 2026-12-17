@@ -199,7 +199,7 @@ func NewHandler(logger *slog.Logger, version, tasksDir string, initialFailures [
 		serveMo(w, r, logger, m, tasksDir)
 	})
 	mux.HandleFunc("POST /launch", func(w http.ResponseWriter, r *http.Request) {
-		serveLaunch(w, r, logger, l)
+		serveLaunch(w, r, logger, l, tasksDir)
 	})
 	mux.HandleFunc("POST /new", func(w http.ResponseWriter, r *http.Request) {
 		serveNew(w, r, logger, l, tasksDir)

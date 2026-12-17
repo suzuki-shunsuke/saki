@@ -241,7 +241,7 @@ pull_requests: [https://github.com/suzuki-shunsuke/saki/pull/105, https://github
 		`<span id="search-count" aria-live="polite"></span>`,
 		`<p id="no-match" hidden>No tasks match.</p>`,
 		// The form to start Claude Code for a new task.
-		`<textarea id="launch-text" rows="4" placeholder="Describe a task to create with dev-flow, or paste a pull request URL to review"`,
+		`<textarea id="launch-text" rows="4" placeholder="Describe a task to create with dev-flow, paste a pull request URL to review, or &quot;notify &lt;URL&gt;&quot; to notify the sessions of the pull request"`,
 		`<button type="submit" id="launch-button" disabled>Create task</button>`,
 		// The pager and the choices of the page size.
 		`<button type="button" id="page-prev">Prev</button>`,
