@@ -207,12 +207,10 @@ In every case, record in details.md the event, the `status` when it came, and wh
         - `in-review` or `done`: follow "When the Pull Request Is Updated"
         - `doing` (steps 1-4): move to the new head as "Starting the Flow" says, and continue from the step where the review was
 - `comment`, `review`, `review comment`
-    - Read the comment or the review of the URL with `gh`, and record it in details.md
-    - If it bears on Review Findings (the author's answer, a statement that a finding will be fixed, and so on), reflect it in the finding's status or text
-    - `in-review`: tell the human what was posted and how the documents changed (step 5)
-    - `doing`: reflect it in the step that follows
-    - `done`: keep `status` at `done`; tell the human what was posted, and ask whether to redo the review
     - `pending` or `cancel`: do nothing; tell the human it was posted, and ask whether to resume the review
+    - Otherwise, read the comment or the review of the URL with `gh`, and record it in details.md. Then:
+        - `in-review` or `doing`: if it bears on Review Findings (the author's answer, a statement that a finding will be fixed, and so on), reflect it in the finding's status or text. In `in-review`, tell the human what was posted and how the documents changed (step 5); in `doing`, reflect it in the step that follows
+        - `done`: keep `status` at `done` and leave the documents as they are; tell the human what was posted, and ask whether to redo the review
     - Post to GitHub only as step 6 says, after the human's approval
 
 ## Cleaning Up a Finished Review
