@@ -462,13 +462,17 @@ func (l *Launcher) retryInterval() time.Duration {
 }
 
 // serveLaunch handles POST /launch.
-func serveLaunch(w http.ResponseWriter, r *http.Request, logger *slog.Logger, l *Launcher) {
+func serveLaunch(w http.ResponseWriter, r *http.Request, logger *slog.Logger, l *Launcher, tasksDir string) {
 	if !isLocalJSONRequest(r) {
 		http.Error(w, "forbidden request", http.StatusForbidden)
 		return
 	}
 	req := &launchRequest{}
 	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxLaunchRequestSize)).Decode(req)
+	if err == nil && req.Kind == launchKindNotify {
+		writeJSON(w, logger, http.StatusOK, serveNotify(r.Context(), logger, l, tasksDir, req.Text))
+		return
+	}
 	var job *launchJob
 	var res *focusResponse
 	known := false
@@ -493,6 +497,20 @@ func serveLaunch(w http.ResponseWriter, r *http.Request, logger *slog.Logger, l 
 		logger.Info("start Claude Code in a new herdr tab", "result", res.Result, "message", res.Message)
 	}
 	writeJSON(w, logger, http.StatusOK, res)
+}
+
+// serveNotify notifies the sessions of the tasks of a pull request of the event of text,
+// "notify <URL>". As with a launch, notifying goes on even if the browser goes away.
+func serveNotify(ctx context.Context, logger *slog.Logger, l *Launcher, tasksDir, text string) *focusResponse {
+	ev, ok := parseNotifyText(text)
+	if !ok {
+		return &focusResponse{Result: notifyInvalidURL, Message: "The URL to notify is invalid"}
+	}
+	res := l.notify(context.WithoutCancel(ctx), logger, tasksDir, ev)
+	if res.Result != launchError {
+		logger.Info("notify the sessions of the pull request's tasks", "pull_request", ev.label(), "event", ev.kind, "result", res.Result, "message", res.Message)
+	}
+	return res
 }
 
 // serveNew handles POST /new, which starts a new Claude Code session for a task in a new

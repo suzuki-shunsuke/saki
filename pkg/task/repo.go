@@ -16,10 +16,10 @@ var pullRequestURLPattern = regexp.MustCompile(`^https://github\.com/([A-Za-z0-9
 // task.yaml, optionally followed by ".git" and "/".
 var repositoryURLPattern = regexp.MustCompile(`^https://github\.com/([A-Za-z0-9-]+)/([A-Za-z0-9._-]+?)(?:\.git)?/?$`)
 
-// isSpace reports whether r is a space for the browser or for Go: JavaScript's trim and \s
+// IsSpace reports whether r is a space for the browser or for Go: JavaScript's trim and \s
 // count U+FEFF but not U+0085, and unicode.IsSpace the other way round. The browser's check
 // of saki serve uses the same set, so that its button and the server agree.
-func isSpace(r rune) bool {
+func IsSpace(r rune) bool {
 	return unicode.IsSpace(r) || r == '\uFEFF'
 }
 
@@ -27,8 +27,8 @@ func isSpace(r rune) bool {
 // the URL of one pull request, with only spaces around it. Any Unicode space inside rejects
 // it, as the browser's check of saki serve does (RE2's \s is ASCII only).
 func ParsePullRequestURL(text string) (string, string, string, bool) {
-	s := strings.TrimFunc(text, isSpace)
-	if strings.ContainsFunc(s, isSpace) {
+	s := strings.TrimFunc(text, IsSpace)
+	if strings.ContainsFunc(s, IsSpace) {
 		return "", "", "", false
 	}
 	m := pullRequestURLPattern.FindStringSubmatch(s)

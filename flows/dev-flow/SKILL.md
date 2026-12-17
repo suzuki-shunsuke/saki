@@ -117,7 +117,7 @@ Normally the flow starts before the pull request is created, but sometimes desig
 This only covers pull requests you (a human or an agent) created and will fix and manage with this flow from now on. If asked to review a pull request created by someone else, follow the pr-review flow (`saki skill show pr-review`) instead of this flow.
 In that case too, generate documents from the pull request and bring it into the flow, so that the human can understand the pull request and review and fix it properly.
 
-1. Write Background / What / Why / Scope / Out of Scope / Behaviour / Implementation Plan / PR Explanation from the pull request's contents. Once the task id is decided, name the herdr tab after the task (see "Naming the herdr Tab")
+1. Write Background / What / Why / Scope / Out of Scope / Behaviour / Implementation Plan / PR Explanation from the pull request's contents, and add the pull request's URL to `pull_requests` in task.yaml. Once the task id is decided, name the herdr tab after the task (see "Naming the herdr Tab")
 1. Get the human's approval of Background / What / Why / Scope / Out of Scope and Behaviour, showing the task id with them (see "Task ID"). If the pull request contains out-of-scope changes, point them out at this time
 1. Join step 3 of Steps at the pull request review. If the code changes during review, rewrite the PR Explanation at the end
 
@@ -211,6 +211,7 @@ Don't change anything outside tasks/, such as the branch, the worktree, or the p
 | When a Pull Request Already Exists: writing the documents | `detail-design` | Writing the overview and the specification from the pull request ("Write the overview and the detailed design from the pull request") |
 | When a Pull Request Already Exists: waiting for the human's approval | `detail-design` | Approving the overview and Behaviour ("Approve the overview and the detailed design") |
 | When a Pull Request Already Exists: after the approval, joining step 3 at the pull request review | `doing` | Reviewing the pull request ("Review the pull request") |
+| When Notified of a Pull Request Event: handling an update, a comment, or a review of the pull request, from step 4 | `doing` | Handling the event ("Follow the update of the pull request", "Address the review comment") |
 | A parent task split into sub tasks, while the sub tasks progress | unchanged | The sub tasks left to do ("Proceed with sub tasks X and Y") |
 | Not started yet (including drafts, see "Drafting a Task for Later") | `backlog` / `todo` | Designing the overview, or writing the investigation's direction for an investigation task |
 | Stopped | `pending` | Why it stopped and what is needed to resume ("Wait for the release of X, then resume") |
@@ -242,7 +243,7 @@ type: implementation
 # todo - doing this week but not started
 # overview-design - designing the overview. Includes waiting for human approval (step 1 of Steps, step 1 of investigation tasks)
 # detail-design - designing the details. Includes waiting for human approval (step 2 of Steps)
-# doing - the AI is autonomously implementing or investigating (step 3 of Steps, step 2 of investigation tasks)
+# doing - the AI is autonomously implementing or investigating (step 3 of Steps, step 2 of investigation tasks, and handling an event of the pull request from step 4, see "When Notified of a Pull Request Event")
 # in-review - waiting for the human's final decision. Pull request review and merge decision, or approval of the conclusion for investigation tasks (step 4 of Steps, step 3 of investigation tasks)
 # pending - stopped because a blocker was found or the priority dropped
 # cancel - decided not to do it
@@ -335,7 +336,7 @@ Unverified claims make the reviewer verify and correct them, which adds review r
 ### 3. Proceed Autonomously (AI Runs)
 
 1. Implement
-1. Create the pull request
+1. Create the pull request, and add its URL to `pull_requests` in task.yaml at once. `saki serve` finds the sessions to notify of the pull request's events by `pull_requests` (see "When Notified of a Pull Request Event")
 1. Have an agent review the pull request, and repeat until it converges
 1. Write the PR Explanation (see "PR Explanation Format"). It is a document for humans, so write it against the code as it stands after review has finished changing it
 
@@ -357,6 +358,28 @@ At this stage, follow these rules.
     - In the original task's Follow-ups, write the task id next to each item
 1. The human merges
 1. Once the task is `done` and nothing is left for the human, clean it up (see "Cleaning Up a Finished Task")
+
+## When Notified of a Pull Request Event
+
+Follow this when told of an event of a pull request in `pull_requests` of the task: by a prompt from `saki serve` (`saki serve: pull request event: <event> <URL>. ...`), sent when the human pastes `notify <URL>` into its form, or by the human.
+The events are `updated` (commits were added; the URL is the pull request's), `comment`, `review`, and `review comment` (the URL is the comment's or the review's).
+In every case, record in details.md the event, the `status` when it came, and what you did.
+
+- Investigation task (`type: investigation`): don't change `status`. Record the event in details.md: the new commits for `updated`, and the contents read with `gh` for the others. If it bears on the Findings or the Conclusion, tell the human and ask whether to reflect it; otherwise just tell the human it was recorded
+- `detail-design` (bringing an existing pull request into the flow, see "When a Pull Request Already Exists"): don't compare heads. Revise the documents being written to match the pull request's current head, comment, or review
+- Step 3 (`doing`) and step 4 (`in-review`) of Steps
+    - `updated`
+        - First compare the pull request's current head with the head the PR Explanation describes (`head:` in pr-explanation.md), or with the worktree's head when there is no PR Explanation yet. If they are the same, don't change `status`; tell the human there is no new commit, and stop
+        - In step 3: bring the new commits into the worktree (e.g. `git pull`) and go on. The agent review and the PR Explanation that follow are done against the new head
+        - In step 4: set `status` to `doing`. Check the diff from the head the PR Explanation describes to the new head, have an agent review the diff under the same rules as step 3, rewrite the PR Explanation against the new head, and set `status` back to `in-review`
+    - `comment`, `review`, `review comment`
+        - Read the comment or the review of the URL with `gh`
+        - Handle it as the review comments of step 3: fix it if it is within Scope, write it in Follow-ups if it is out of scope, and ask the human if an approved section needs to change. Record in details.md whether it was accepted and why
+        - Post replies or comments to GitHub only when the human tells you to
+        - In step 4, to change the code, set `status` to `doing` as for `updated`, have an agent review the change under the same rules as step 3, rewrite the PR Explanation, and set `status` back to `in-review`
+- Any other `status` (`done`, `cancel`, `pending`, and so on): do nothing; tell the human the event came, and ask whether to go on
+
+Update the Next Action along with `status` (see "The Head of the Task Document").
 
 ## Investigation Tasks
 

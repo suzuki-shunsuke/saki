@@ -193,6 +193,26 @@ Write improvement ideas outside the pull request's purpose in Follow-ups, not in
 1. Update Reviewed Head to the new head, and record what changed and that the update finished in details.md
 1. Resume from step 5 of Steps
 
+## When Notified of a Pull Request Event
+
+Follow this when told of an event of the pull request under review: by a prompt from `saki serve` (`saki serve: pull request event: <event> <URL>. ...`), sent when the human pastes `notify <URL>` into its form, or by the human.
+The events are `updated` (commits were added; the URL is the pull request's), `comment`, `review`, and `review comment` (the URL is the comment's or the review's).
+In every case, record in details.md the event, the `status` when it came, and what you did.
+
+- `updated`
+    - `pending` or `cancel`: do nothing; tell the human the pull request was updated, and ask whether to resume the review
+    - If review.md has no Reviewed Head yet (step 1 hasn't finished), don't compare: continue step 1, which takes the current head (see "Starting the Flow")
+    - If "When the Pull Request Is Updated" is in progress (details.md records that it started but not that it finished): compare the pull request's current head with the new head recorded when it started, not with the Reviewed Head. If they are the same (the same push notified again), go on with it. Otherwise, follow "When the Pull Request Is Updated" again from the beginning, with the diff from the Reviewed Head to the current head
+    - Otherwise, compare the pull request's current head with the Reviewed Head. If they are the same, don't change `status`; tell the human there is no new commit, and stop. If not:
+        - `in-review` or `done`: follow "When the Pull Request Is Updated"
+        - `doing` (steps 1-4): move to the new head as "Starting the Flow" says, and continue from the step where the review was
+- `comment`, `review`, `review comment`
+    - `pending` or `cancel`: do nothing; tell the human it was posted, and ask whether to resume the review
+    - Otherwise, read the comment or the review of the URL with `gh`, and record it in details.md. Then:
+        - `in-review` or `doing`: if it bears on Review Findings (the author's answer, a statement that a finding will be fixed, and so on), reflect it in the finding's status or text. In `in-review`, tell the human what was posted and how the documents changed (step 5); in `doing`, reflect it in the step that follows
+        - `done`: keep `status` at `done` and leave the documents as they are; tell the human what was posted, and ask whether to redo the review
+    - Post to GitHub only as step 6 says, after the human's approval
+
 ## Cleaning Up a Finished Review
 
 When a review is finished, remove its worktrees and close the herdr pane the session runs in, so that finished reviews don't pile up as panes and tabs in herdr and as worktrees on disk.

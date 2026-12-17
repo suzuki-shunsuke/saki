@@ -24,7 +24,7 @@ type Herdr interface {
 	CreateTab(ctx context.Context, workspaceID, cwd, label string) (string, error)
 	StartAgent(ctx context.Context, name, paneID string, wait time.Duration, args ...string) error
 	PaneAgent(ctx context.Context, paneID string) (*herdr.Agent, error)
-	Prompt(ctx context.Context, name, text string) error
+	Prompt(ctx context.Context, target, text string) error
 	ListTabs(ctx context.Context) ([]herdr.Tab, error)
 	FocusTab(ctx context.Context, tabID string) error
 	Workspaces
@@ -150,21 +150,14 @@ func findTask(tasksDir, dir string) *task.Task {
 // returns nil when no pane is found, without listing the tabs when no Claude Code pane has
 // an unknown session. agents are the agents herdr listed.
 func focusTaskTab(ctx context.Context, logger *slog.Logger, h Herdr, agents []herdr.Agent, t *task.Task) *focusResponse {
-	if t.Type == task.TypePRReview || !slices.ContainsFunc(agents, isUnknownClaude) {
+	if t.Type == task.TypePRReview {
 		return nil
 	}
-	tabs, err := h.ListTabs(ctx)
+	label := sessionTabPrefix + t.Dir
+	paneID, err := findLabeledTabPane(ctx, h, agents, func(l string) bool { return l == label })
 	if err != nil {
 		return herdrFailure(logger, err)
 	}
-	label := sessionTabPrefix + t.Dir
-	tabIDs := map[string]struct{}{}
-	for _, tab := range tabs {
-		if tab.Label == label {
-			tabIDs[tab.TabID] = struct{}{}
-		}
-	}
-	paneID := findTabPane(agents, tabIDs)
 	if paneID == "" {
 		return nil
 	}
@@ -172,6 +165,26 @@ func focusTaskTab(ctx context.Context, logger *slog.Logger, h Herdr, agents []he
 		return herdrFailure(logger, err)
 	}
 	return &focusResponse{Result: focusFocused, Message: "Focused the pane in the tab " + label}
+}
+
+// findLabeledTabPane returns the first Claude Code pane whose session herdr doesn't know in a
+// tab whose label match accepts, or "". The tabs aren't listed when no Claude Code pane has
+// an unknown session. agents are the agents herdr listed.
+func findLabeledTabPane(ctx context.Context, h Herdr, agents []herdr.Agent, match func(label string) bool) (string, error) {
+	if !slices.ContainsFunc(agents, isUnknownClaude) {
+		return "", nil
+	}
+	tabs, err := h.ListTabs(ctx)
+	if err != nil {
+		return "", err //nolint:wrapcheck
+	}
+	tabIDs := map[string]struct{}{}
+	for _, tab := range tabs {
+		if match(tab.Label) {
+			tabIDs[tab.TabID] = struct{}{}
+		}
+	}
+	return findTabPane(agents, tabIDs), nil
 }
 
 // isUnknownClaude reports whether the agent is Claude Code whose session herdr doesn't know.
