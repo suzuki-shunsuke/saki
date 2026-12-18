@@ -21,7 +21,7 @@ The tests of `pkg/controller/serve` include browser tests, which check the JavaS
 They run with `go test ./...` like the other tests, and need Google Chrome or Chromium.
 
 - Where Chrome is looked for
-  - Linux: `google-chrome` in `PATH` first, then `chromium`, `headless_shell`, and the other names [chromedp](https://github.com/chromedp/chromedp) looks for in `PATH`, and `/usr/bin/google-chrome`
+  - Linux: `google-chrome` in `PATH` first, then the names and paths that [chromedp](https://github.com/chromedp/chromedp) looks for, such as `headless_shell` and `chromium` in `PATH` and `/usr/bin/google-chrome`
   - macOS: Google Chrome.app or Chromium.app in `/Applications`, then `google-chrome` in `PATH`. The `chromium` command of Homebrew isn't looked for
 - When Chrome isn't found, the browser tests are skipped, unless the environment variable `CI` is set (GitHub Actions sets it), where they fail
 - When Chrome is found but doesn't start, the browser tests fail

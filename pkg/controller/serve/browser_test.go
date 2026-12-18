@@ -12,7 +12,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -579,10 +578,11 @@ func TestBrowserSavedQueries(t *testing.T) { //nolint:maintidx,funlen // one sce
 		p.answer(promptAnswer("doing"))
 		p.click("save-query")
 		checkDialogs(t, "another case", p, []dialog{namePrompt("")})
-		s := p.state()
-		if len(s.Options) != 3 || !strings.Contains(*s.Stored, `"name":"doing"`) || !strings.Contains(*s.Stored, `"name":"Doing"`) {
-			t.Errorf("another case: want both Doing and doing, got options %v, stored %v", s.Options, *s.Stored)
-		}
+		checkState(t, "another case", p.state(), map[string]any{
+			"options":  []string{heading, "Doing=Doing", "doing=doing"},
+			"stored":   storedJSON("Doing", "tag:all", "doing", "status:done"),
+			"selected": "doing",
+		})
 	})
 
 	t.Run("order and several names", func(t *testing.T) {
