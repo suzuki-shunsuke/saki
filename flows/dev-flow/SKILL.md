@@ -91,7 +91,7 @@ In the original task's session (for a child project, follow "Nested Projects" in
     - Create details.md, and record how the task came about (which task and which Next Task or Follow-up it came from, what the human said or decided about it) and what you ran to verify the claims you wrote (see "Verify Before Writing")
     - Don't write Behaviour and the sections after it (Findings and after for an investigation task)
 1. Write the Next Action as the first work of step 1 for its `type`, saying that an unreviewed draft exists (e.g. "Write the overview (an unreviewed draft exists)", or "Write the investigation's direction (an unreviewed draft exists)" for an investigation task)
-1. Don't have an agent review the draft, don't ask the human to approve it, and don't open a pane for it. "Work on each task in its own herdr pane" is about starting work on a task, and creating a draft is not starting it. Leave the herdr tab alone (see "Naming the herdr Tab")
+1. Don't ask the human to approve the draft, and don't open a pane for it. "Work on each task in its own herdr pane" is about starting work on a task, and creating a draft is not starting it. Leave the herdr tab alone (see "Naming the herdr Tab")
 1. Tell the human the ids of the tasks you created, and that each is started by opening its session from `saki serve`
 
 Then the original task continues its own flow: an investigation task is set to `done`, and a task in step 4 continues to the merge.
@@ -203,15 +203,15 @@ Don't change anything outside tasks/, such as the branch, the worktree, or the p
 
 | Stage | `status` | What the Next Action conveys (example) |
 |-------|----------|-----------------------------------------|
-| Step 1 of Steps: writing the overview and the agent review | `overview-design` | Designing the overview ("Write the overview") |
+| Step 1 of Steps: writing the overview | `overview-design` | Designing the overview ("Write the overview") |
 | Step 1 of Steps: waiting for the human's approval | `overview-design` | Approving the overview ("Approve the overview") |
-| Step 2 of Steps: writing the specification and the agent review | `detail-design` | Designing the details ("Write the detailed design") |
+| Step 2 of Steps: checking the premise, writing the specification, and the agent review | `detail-design` | Designing the details ("Write the detailed design") |
 | Step 2 of Steps: waiting for the human's approval | `detail-design` | Approving Behaviour ("Approve the detailed design") |
 | Step 3 of Steps: implementing, creating the pull request, the agent review, and the PR Explanation | `doing` | Implementing ("Implement") |
 | Step 4 of Steps: waiting for the human's decision | `in-review` | Deciding on and merging the pull request ("Decide on and merge the pull request"). If there are Follow-ups, also list deciding which of them become tasks ("Decide which Follow-ups become tasks") |
-| Step 1 of investigation tasks: writing the investigation's direction and the agent review | `overview-design` | Writing the investigation's direction ("Write the investigation's direction") |
+| Step 1 of investigation tasks: writing the investigation's direction | `overview-design` | Writing the investigation's direction ("Write the investigation's direction") |
 | Step 1 of investigation tasks: waiting for the human's approval | `overview-design` | Approving the investigation's direction ("Approve the investigation's direction") |
-| Step 2 of investigation tasks: investigating and the agent review | `doing` | Investigating ("Investigate") |
+| Step 2 of investigation tasks: checking the premise, investigating, and the agent review | `doing` | Investigating ("Investigate") |
 | Step 3 of investigation tasks: waiting for the human's approval | `in-review` | Approving the conclusion ("Approve the conclusion"). If there are Follow-ups, also list deciding which of them become tasks ("Decide which Follow-ups become tasks") |
 | When a Pull Request Already Exists: writing the documents | `detail-design` | Writing the overview and the specification from the pull request ("Write the overview and the detailed design from the pull request") |
 | When a Pull Request Already Exists: waiting for the human's approval | `detail-design` | Approving the overview and Behaviour ("Approve the overview and the detailed design") |
@@ -296,8 +296,8 @@ pull_requests:
 1. Write Background / What / Why / Scope / Out of Scope
     - This stage confirms that the problem being solved and the direction are right before thinking about details
     - See "Writing the Overview" for how to write it
-1. If there are blocking Open Questions, ask the human before the agent review (see "Blocking Open Questions")
-1. Have an agent review it, and repeat until it converges (see "Review Rules")
+    - Don't have an agent review it. The overview is for making sure the human and the agent agree on what to do, and the human's review is enough for that. Repeating an agent review until it converges costs time and tokens for little gain at this stage
+1. If there are blocking Open Questions, ask the human before asking for the approval (see "Blocking Open Questions")
 1. Get the human's approval of Background / What / Why / Scope / Out of Scope, showing the task id with them (see "Task ID"). This becomes the basis for every later decision
 
 #### Blocking Open Questions
@@ -307,12 +307,12 @@ Split Open Questions into two kinds.
 - Blocking: questions whose answer changes the document under review. In step 1 that is the direction in What / Scope / Out of Scope (e.g. "automatic or an explicit setting?", "fall back or fail?"); in step 2 it is Behaviour
 - Non-blocking: everything else. In step 1, questions that only change Behaviour (edge cases, exact failure conditions, which command or message) are non-blocking: write them down for step 2 instead of deciding them in the overview
 
-Ask the human blocking questions as soon as they appear, regardless of how many there are, and do not enter or continue the agent review loop while any remain.
+Ask the human blocking questions as soon as they appear, regardless of how many there are. In step 1, don't ask for the approval while any remain. In step 2, don't enter or continue the agent review loop while any remain.
 Reviewing a document with undecided directions makes the reviewer and the writer work out the consequences of every branch, which bloats the document with "if A ... if B ..." and produces rework once the answer comes.
 
 1. Ask with the options and their trade-offs (use AskUserQuestion when available)
 1. Reflect the answers in the body, record the decisions and their reasons in details.md, and remove the answered questions from Open Questions
-1. If a review raises a new blocking question, stop the loop there and ask, then resume
+1. If a review in step 2 raises a new blocking question, stop the loop there and ask, then resume
 
 #### Writing the Overview
 
@@ -328,6 +328,7 @@ The overview lets a reader judge the problem and direction without reading code.
   - Actual Behaviour: the actual behaviour
   - This may be omitted for changes it does not fit, such as new features or improvements
 - Write Scope / Out of Scope / Open Questions in terms of behaviour as much as possible too
+- Write the direction, not the specification. Leave edge cases, exact conditions, and error handling details to Behaviour in step 2: record them in details.md or as non-blocking Open Questions instead of growing What into a specification
 - Verify claims about behaviour before writing them (see "Verify Before Writing")
 
 #### Verify Before Writing
@@ -338,11 +339,36 @@ Unverified claims make the reviewer verify and correct them, which adds review r
 
 ### 2. Settle the Specification (Human Approves)
 
+1. Check the premise of the approved overview once (see "Checking the Premise After Approval")
 1. Design the details for implementation, and write the discussion in details.md
 1. Write the specification and behaviour the implementation must satisfy in Behaviour, and the implementation approach in Implementation Plan. Like the overview, write Behaviour in terms of behaviour as seen by users, and put function names and the like in Implementation Plan
 1. If there are blocking Open Questions, ask the human before the agent review (see "Blocking Open Questions")
 1. Have an agent review the specification and implementation approach together, and repeat until it converges
 1. Get the human's approval of Behaviour. Implementation Plan is not subject to approval
+
+#### Checking the Premise After Approval
+
+Right after the human approves the overview, before starting the next work, check once yourself whether the task is still worth doing and whether its premises are right.
+No agent reviews the overview before the approval, and rejecting a task before the human and the agent agree on what it is would be too early. After the approval, what the task is has been settled, so this is the time to check it.
+
+This check is done at these points:
+
+- An implementation task: at the start of step 2 of Steps, before designing the details
+- An investigation task: at the start of step 2 of "Investigation Tasks", before investigating
+- A project: in step 3 of "The Flow of a Project", after the approval and before creating and linking the tasks
+
+Check the following:
+
+- Whether the task is still needed. For example, it may already be solved by another change, or its goal may be reached in another way
+- Whether the premises written in Background and Why are right. For example, whether the behaviour they describe is still so on the latest default branch, and whether the problem still reproduces
+
+Do it yourself, not with a subagent, and only once: this is not a review loop. Record what you checked (the commands you ran and the code you read) and the results in details.md.
+
+- If you find no problem, go on to the next work without asking the human
+- If you find a problem, don't go on. Tell the human what the problem is, and ask what to do (e.g. revise the overview, cancel the task, or go on as it is). Write the question as the Next Action, and keep `status` at the value of that step (`detail-design` for an implementation task, `doing` for an investigation task, `not-started` for a project)
+- If the human chooses to revise the overview, set `status` back to the value of the overview's stage (`overview-design` for an implementation task and an investigation task; a project stays `not-started`), set the Next Action to that of writing the overview, revise it, and ask for the approval again. After the approval, don't repeat this check: go on to the next work, because the human approved the revised overview knowing the problem
+
+A task brought into the flow from an existing pull request (see "When a Pull Request Already Exists") skips this check: the change already exists, and the human approves the overview and Behaviour together.
 
 ### 3. Proceed Autonomously (AI Runs)
 
@@ -415,11 +441,11 @@ Separating investigation from implementation lets the human approve the investig
       - Done When: the condition for ending the investigation (e.g. "All Questions are answered and one option to implement has been chosen")
     - Why: why the investigation is needed. What is undecided, and what will be decided from the investigation's conclusion
     - Scope / Out of Scope: what is and is not investigated
-1. Have an agent review it, and repeat until it converges (see "Review Rules")
-1. Get the human's approval, showing the task id with it (see "Task ID")
+1. Get the human's approval, showing the task id with it (see "Task ID"). Don't have an agent review it, as in step 1 of Steps. If there are blocking questions about the direction, ask them before asking for the approval
 
 ### 2. Investigate (AI Runs)
 
+1. Check the premise of the approved direction once (see "Checking the Premise After Approval")
 1. Investigate. Record what you looked into, what you tried, and the sources (URLs, commands and their output, etc.) in details.md as primary information
 1. In Findings, summarize what was learned for each Question. Show the evidence with links to details.md or the sources
 1. In Conclusion, write the investigation's conclusion (what to do and not do). If there are multiple options, write a comparison and the recommended option
@@ -488,9 +514,9 @@ The stages of a project, its `status`, and its Next Action:
 
 | Stage | `status` | What the Next Action conveys (example) |
 |-------|----------|-----------------------------------------|
-| Writing the project and the agent review | `not-started` | Writing the project ("Write the project") |
+| Writing the project | `not-started` | Writing the project ("Write the project") |
 | Waiting for the human's approval | `not-started` | Approving the project ("Approve the project") |
-| Creating and linking the tasks of the Checklist | `not-started` | Creating the tasks ("Create the tasks of the Checklist") |
+| Checking the premise, and creating and linking the tasks of the Checklist | `not-started` | Creating the tasks ("Create the tasks of the Checklist") |
 | Running | decided from the Checklist (see "Updating the Project") | decided from the Checklist |
 | Every row is completed or cancelled | `waiting` | Deciding whether the Goal is reached ("Decide whether the Goal is reached, and complete the project") |
 | Completed / Cancelled | `completed` / `cancelled` | Nothing ("None (completed)", "None (cancelled)") |
@@ -512,8 +538,9 @@ A draft of a project (see "Nested Projects") is `not-started` with the Next Acti
 ### The Flow of a Project
 
 1. When a human asks to create a project, generate task.yaml (`type: project`, `status: not-started`) and `<project id>.md` from the templates, and write the Checklist, Goal, Due Date, Why, and Background. Ask the human for the due date and its reason. Decide the kind of each row (a task to create, a child project to create, an existing task to link, or no task) as a proposal, and record it in details.md. Don't write `project` in existing tasks yet: if linked before the approval, their agents would rewrite the project's status and Next Action, and the approval would be lost. Name the herdr tab after the project as "Naming the herdr Tab" says
-1. Have an agent review it, and repeat until it converges (see "Review Rules"). Have it check that a human can read and explain it, that it doesn't write too much detail, that the Checklist is enough to reach the Goal, and that the kind of each row is right
+    - Write it so that a human can read and explain it, without too much detail, with a Checklist enough to reach the Goal, and with the right kind for each row. Don't have an agent review it, as in step 1 of Steps
 1. Get the human's approval of the Goal, Due Date, Why, the Checklist, and the kind of each row, showing the project id with them
+1. Check the premise of the approved project once (see "Checking the Premise After Approval")
 1. Create and link the tasks as approved: write `project` in the existing tasks, and create the tasks and child projects as drafts (see "Drafting a Task for Later"). Make each row's check a link to its task or child project. Then decide the project's `status` and Next Action as "Updating the Project" says. Each task or child project is started by the human from `saki serve`
 1. From here on, the agents of the tasks keep the project up to date (see "Updating the Project"). Clean up the project's session as "Cleaning Up a Finished Task" says: it isn't needed while the project runs
 
@@ -655,8 +682,7 @@ Do the following in this order.
 
 - Have a subagent with a fresh context do the review, and pass it only the documents (the pull request, for pull request reviews). Passing the writer's context drags the reviewer toward the writer's conclusions
 - Have the reviewer report only comments that need fixing in light of the document's purpose and scope. Do not have it report matters of taste or nits
-- In reviews of the overview and Behaviour, also have it check that they follow "Writing the Overview" (premises are written, they are not written in terms of internal implementation)
-- In reviews of the overview, have the reviewer judge the direction, not the specification. Specification-level comments (edge cases, exact conditions, error handling details) go to step 2: record them in details.md and handle them when writing Behaviour, instead of growing What into a specification
+- In reviews of Behaviour, also have it check that it follows "Writing the Overview" (premises are written, it is not written in terms of internal implementation)
 - Write out-of-scope comments in Follow-ups
 - Finish when no comments that need fixing remain. There is no upper limit on the number of rounds
 - If the same point goes back and forth, stop the loop and ask the human
