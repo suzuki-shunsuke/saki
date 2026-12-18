@@ -58,6 +58,16 @@ th {
   width: 32em;
   max-width: 100%;
 }
+#saved-queries-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+/* The id's display outranks the .hidden class, so the row is hidden by its own rule. */
+#saved-queries-box.hidden {
+  display: none;
+}
 #pager {
   display: flex;
   align-items: center;
@@ -108,6 +118,7 @@ th {
 </form>
 <div id="search-box">
 <input type="search" id="search" placeholder="Filter by name or description, or by type:, status:, project:, tag:, repo:, issue:, pr:" aria-label="Filter by name or description, or by type:, status:, project:, tag:, repo:, issue:, pr:" autocomplete="off">
+<button type="button" id="save-query" title="Save the query in the search box with a name" disabled>Save</button>
 <span id="search-count" aria-live="polite"></span>
 <span id="pager">
 <button type="button" id="page-prev">Prev</button>
@@ -121,6 +132,12 @@ th {
 <option value="all">All</option>
 </select></label>
 </span>
+</div>
+<div id="saved-queries-box" class="hidden">
+<select id="saved-queries" aria-label="Saved queries">
+<option value="">Saved queries</option>
+</select>
+<button type="button" id="delete-query" title="Delete the saved query shown in the dropdown" disabled>Delete</button>
 </div>
 <fieldset id="columns">
 <legend>Columns</legend>
@@ -372,6 +389,7 @@ th {
     prev.disabled = range.page <= 1;
     next.disabled = range.page >= range.pages;
     updateURL();
+    syncSelected();
   };
 
   // updateURL keeps the query and the page in the URL without adding a history entry, so
@@ -438,6 +456,153 @@ th {
     }
     onQuery();
   });
+
+  // Saved queries are queries kept with a name in the browser, so that a query used often is
+  // put in the search box by choosing its name in the dropdown. The dropdown always shows the
+  // name of the query in the search box, so it never disagrees with the box. The functions
+  // below are defined before the first render, which calls syncSelected.
+  const savedKey = "saki.tasks.savedQueries";
+  const saveButton = document.getElementById("save-query");
+  const savedBox = document.getElementById("saved-queries-box");
+  const savedSelect = document.getElementById("saved-queries");
+  const savedHeading = savedSelect.options[0];
+  const deleteButton = document.getElementById("delete-query");
+
+  // compareNames orders saved queries by name ignoring case, and by case among names that
+  // differ only in it, so that the order doesn't depend on the order of saving.
+  const compareNames = (a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) ||
+    (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+
+  // saved is the saved queries in the order of compareNames.
+  let saved = [];
+  const setSaved = (list) => {
+    saved = [...list].sort(compareNames);
+  };
+
+  // loadSaved returns the saved queries in the browser. A missing or broken value is none,
+  // and an entry without a string name and query, with an empty name, or with the name of an
+  // earlier entry is dropped.
+  const loadSaved = () => {
+    let v;
+    try {
+      v = JSON.parse(localStorage.getItem(savedKey) || "[]");
+    } catch {
+      // localStorage may be unavailable (e.g. blocked by the browser), or the value broken.
+      return [];
+    }
+    if (!Array.isArray(v)) {
+      return [];
+    }
+    const names = new Set();
+    const list = [];
+    for (const e of v) {
+      if (e === null || typeof e !== "object" || typeof e.name !== "string" || typeof e.query !== "string" ||
+        e.name.trim() === "" || names.has(e.name)) {
+        continue;
+      }
+      names.add(e.name);
+      list.push({ name: e.name, query: e.query });
+    }
+    return list;
+  };
+
+  // storeSaved writes the saved queries to the browser. They keep working on this page when
+  // the browser refuses, but they're lost on reload, so it says so. It's called only from
+  // event handlers, which run after showToast is defined.
+  const storeSaved = () => {
+    try {
+      localStorage.setItem(savedKey, JSON.stringify(saved));
+    } catch {
+      showToast("Couldn't store the saved queries in the browser; they're lost on reload", false);
+    }
+  };
+
+  // savedFor returns the first saved query in the order of names that is exactly the query,
+  // or undefined.
+  const savedFor = (query) => saved.find((e) => e.query === query);
+
+  // renderSaved rebuilds the choices of the dropdown, and hides its row when nothing is
+  // saved. syncSelected must follow it to choose the shown name again.
+  const renderSaved = () => {
+    savedSelect.replaceChildren(savedHeading, ...saved.map((e) => {
+      const o = document.createElement("option");
+      o.value = e.name;
+      o.textContent = e.name;
+      return o;
+    }));
+    savedBox.classList.toggle("hidden", saved.length === 0);
+  };
+
+  // syncSelected shows the name of the query in the search box in the dropdown (the heading
+  // if it isn't saved), and enables Save for a query that isn't blank and Delete for a shown
+  // name.
+  const syncSelected = () => {
+    const e = savedFor(input.value);
+    savedSelect.value = e === undefined ? "" : e.name;
+    saveButton.disabled = input.value.trim() === "";
+    deleteButton.disabled = e === undefined;
+  };
+
+  // Choosing a name puts its query in the search box and filters as typing it does. The
+  // assignment fires no input event, so onQuery is called directly; it does nothing for the
+  // query already in the box, and syncSelected then shows that query's name again.
+  savedSelect.addEventListener("change", () => {
+    const e = saved.find((x) => x.name === savedSelect.value);
+    if (e !== undefined) {
+      input.value = e.query;
+      onQuery();
+    }
+    syncSelected();
+  });
+
+  saveButton.addEventListener("click", () => {
+    const query = input.value;
+    if (query.trim() === "") {
+      return;
+    }
+    const current = savedFor(query);
+    const answer = prompt("Name of the query", current === undefined ? "" : current.name);
+    if (answer === null) {
+      return;
+    }
+    const name = answer.trim();
+    if (name === "") {
+      showToast("The name is empty", false);
+      return;
+    }
+    if (saved.some((e) => e.name === name) && !confirm(`Overwrite the saved query "${name}"?`)) {
+      return;
+    }
+    setSaved([...saved.filter((e) => e.name !== name), { name, query }]);
+    storeSaved();
+    renderSaved();
+    syncSelected();
+  });
+
+  deleteButton.addEventListener("click", () => {
+    const name = savedSelect.value;
+    if (name === "" || !confirm(`Delete the saved query "${name}"?`)) {
+      return;
+    }
+    setSaved(saved.filter((e) => e.name !== name));
+    storeSaved();
+    renderSaved();
+    syncSelected();
+  });
+
+  // Saving or deleting in another tab of this page shows here at once. The key is null when
+  // the storage was cleared.
+  window.addEventListener("storage", (ev) => {
+    if (ev.key !== savedKey && ev.key !== null) {
+      return;
+    }
+    setSaved(loadSaved());
+    renderSaved();
+    syncSelected();
+  });
+
+  setSaved(loadSaved());
+  renderSaved();
 
   const params = new URLSearchParams(location.search);
   input.value = params.get("q") ?? "";

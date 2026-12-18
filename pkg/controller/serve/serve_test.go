@@ -241,6 +241,13 @@ pull_requests: [https://github.com/suzuki-shunsuke/saki/pull/105, https://github
 	for _, want := range []string{
 		`<input type="search" id="search" placeholder="Filter by name or description, or by type:, status:, project:, tag:, repo:, issue:, pr:" aria-label="Filter by name or description, or by type:, status:, project:, tag:, repo:, issue:, pr:" autocomplete="off">`,
 		`<span id="search-count" aria-live="polite"></span>`,
+		// The button to save the query and the dropdown of the saved queries, hidden until a
+		// query is saved.
+		`<button type="button" id="save-query" title="Save the query in the search box with a name" disabled>Save</button>`,
+		`<div id="saved-queries-box" class="hidden">`,
+		`<select id="saved-queries" aria-label="Saved queries">`,
+		`<option value="">Saved queries</option>`,
+		`<button type="button" id="delete-query" title="Delete the saved query shown in the dropdown" disabled>Delete</button>`,
 		`<p id="no-match" hidden>No tasks match.</p>`,
 		// The form to start Claude Code for a new task.
 		`<textarea id="launch-text" rows="4" placeholder="Describe a task to create with dev-flow, paste a pull request URL to review, or &quot;notify &lt;URL&gt;&quot; to notify the sessions of the pull request"`,
