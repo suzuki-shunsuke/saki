@@ -46,6 +46,11 @@ type Param struct {
 	ClaudeConfigDir string
 	// Version is the version of saki, shown in the page header.
 	Version string
+	// PRPollInterval is how often the pull requests of the tasks are fetched to tell the
+	// sessions of their events. Zero turns it off.
+	PRPollInterval time.Duration
+	// GitHub fetches the pull requests. It's needed when PRPollInterval isn't zero.
+	GitHub GitHub
 }
 
 // Serve serves the task list until ctx is canceled.
@@ -59,12 +64,13 @@ func Serve(ctx context.Context, logger *slog.Logger, param *Param) error {
 	// The handler warns about the failures, before listening so that the warnings precede
 	// the URL and are logged even when listen fails.
 	h := herdr.New()
-	handler := NewHandler(logger, param.Version, param.TasksDir, result.Failures, h, mo.New(), &Launcher{
+	launcher := &Launcher{
 		Herdr:     h,
 		PaneID:    param.HerdrPaneID,
 		Dir:       param.Dir,
 		ConfigDir: param.ClaudeConfigDir,
-	})
+	}
+	handler := NewHandler(logger, param.Version, param.TasksDir, result.Failures, h, mo.New(), launcher)
 
 	addr := net.JoinHostPort(host, strconv.Itoa(param.Port))
 	lc := &net.ListenConfig{}
@@ -76,6 +82,7 @@ func Serve(ctx context.Context, logger *slog.Logger, param *Param) error {
 	// pointing at another server. It's built from the listener's address so that it has
 	// the port the OS chose for --port 0.
 	logger.Info("started the server", "url", "http://"+ln.Addr().String())
+	startPoller(ctx, logger, param, launcher)
 
 	server := &http.Server{
 		Handler:           handler,
@@ -105,4 +112,24 @@ func Serve(ctx context.Context, logger *slog.Logger, param *Param) error {
 		}
 		return nil
 	}
+}
+
+// startPoller starts telling the sessions of the tasks of the events of their pull requests
+// in the background, unless it's turned off. It's on only in herdr, where the sessions are.
+func startPoller(ctx context.Context, logger *slog.Logger, param *Param, launcher *Launcher) {
+	if param.PRPollInterval <= 0 || param.GitHub == nil {
+		return
+	}
+	if param.HerdrPaneID == "" {
+		logger.Info("saki serve doesn't look for the events of the pull requests of the tasks, as it doesn't run in herdr")
+		return
+	}
+	p := &Poller{
+		Launcher: launcher,
+		GitHub:   param.GitHub,
+		TasksDir: param.TasksDir,
+		Interval: param.PRPollInterval,
+		Logger:   logger,
+	}
+	go p.Run(ctx)
 }

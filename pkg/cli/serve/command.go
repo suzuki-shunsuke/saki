@@ -4,8 +4,10 @@ package serve
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/suzuki-shunsuke/cobra-util/cobrautil"
@@ -13,6 +15,7 @@ import (
 	"github.com/suzuki-shunsuke/saki/pkg/cli/flag"
 	"github.com/suzuki-shunsuke/saki/pkg/cli/skill"
 	"github.com/suzuki-shunsuke/saki/pkg/controller/serve"
+	"github.com/suzuki-shunsuke/saki/pkg/gh"
 	"github.com/suzuki-shunsuke/saki/pkg/task"
 	"github.com/suzuki-shunsuke/slog-util/slogutil"
 )
@@ -22,9 +25,13 @@ type Args struct {
 	*flag.GlobalFlags
 
 	Port int
+	// PRPollInterval is how often the pull requests of the tasks are fetched. Zero turns it off.
+	PRPollInterval time.Duration
 	// Version is the version of saki, shown in the page header.
 	Version string
 }
+
+var errNegativeInterval = errors.New("--pr-poll-interval must not be negative")
 
 // Action runs the serve command with the parsed flag values.
 type Action func(ctx context.Context, args *Args) error
@@ -60,6 +67,18 @@ request, and comment, review, or review comment for the URL of one (#issuecommen
 #pullrequestreview-<id>, #discussion_r<id>). Each session gets the prompt once, and follows
 "When Notified of a Pull Request Event" of its flow. A session not running isn't resumed.
 
+saki serve also tells them of the events by itself. Every --pr-poll-interval (5 minutes by
+default; 0 turns it off), it fetches from GitHub with gh the open pull requests in
+pull_requests of the tasks that aren't done or cancelled, and sends the prompt of the new
+events to the running sessions of their tasks, as "notify <URL>" does, without focusing
+them. Several events of a pull request go in one prompt, separated by "; ". It needs to run
+in a herdr pane. What it fetches first after it starts is the base, so the events while it
+was stopped aren't told. A pull request merged or closed isn't fetched again until it
+restarts. Not told are the events of the user of gh's token (commits whose author or
+committer is the user, comments, and reviews), comments of bots (such as the results of CI),
+and other changes, such as labels. The events of a session waiting at a dialog are sent
+again in the next round; those of a session not running are dropped.
+
 The tab of a session about a repository is created in the herdr workspace named after the
 repository, so that the sessions of each repository are together: the repository of the
 pull request for a review, and the first of repositories in task.yaml for a task (for a
@@ -73,7 +92,8 @@ task's repository is known.
 ` + skill.PermissionHelp + `
 
 $ saki serve
-$ saki serve --port 3000`
+$ saki serve --port 3000
+$ saki serve --pr-poll-interval 0`
 
 // New creates the serve command. action replaces what the command does, so that a
 // test can check the parsed flag values without starting the server; nil runs the
@@ -94,12 +114,16 @@ func New(logger *slogutil.Logger, gFlags *flag.GlobalFlags, version string, acti
 		Long:  longHelp,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if args.PRPollInterval < 0 {
+				return errNegativeInterval
+			}
 			return action(cmd.Context(), args)
 		},
 	}
 	fs := cmd.Flags()
 	fs.IntVar(&args.Port, "port", serve.DefaultPort, "port to listen on")
 	cobrautil.Envs(fs, "port", "SAKI_PORT")
+	fs.DurationVar(&args.PRPollInterval, "pr-poll-interval", serve.DefaultPRPollInterval, "how often to look for the events of the pull requests of the tasks (0 turns it off)")
 	return cmd
 }
 
@@ -120,5 +144,7 @@ func run(ctx context.Context, logger *slogutil.Logger, args *Args) error {
 		Dir:             dir,
 		ClaudeConfigDir: claudesession.ConfigDir(os.Getenv, home),
 		Version:         args.Version,
+		PRPollInterval:  args.PRPollInterval,
+		GitHub:          gh.New(),
 	})
 }
