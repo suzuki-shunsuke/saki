@@ -57,6 +57,9 @@ type Poller struct {
 	// lastTasks are the tasks as last read, by directory, standing in for a task whose
 	// task.yaml can't be read.
 	lastTasks map[string]*task.Task
+	// failures are the errors of the task.yaml that couldn't be read in the last round, so that
+	// each is logged once.
+	failures map[string]string
 	// baselines are what was seen of the pull requests watched.
 	baselines map[prKey]*prState
 	// since is, for a pull request watched without a baseline yet, the time after which its
@@ -161,12 +164,23 @@ func (p *Poller) updateTasks(result *task.Result) map[prKey][]*task.Task {
 	for _, t := range result.Tasks {
 		tasks[t.Dir] = t
 	}
+	failures := make(map[string]string, len(result.Failures))
 	for _, f := range result.Failures {
-		if t, ok := p.lastTasks[f.Dir]; ok {
+		failures[f.Dir] = f.Err.Error()
+		t, ok := p.lastTasks[f.Dir]
+		if ok {
 			tasks[f.Dir] = t
+		}
+		if p.failures[f.Dir] == f.Err.Error() {
+			continue
+		}
+		if ok {
 			p.Logger.Warn("watch the pull requests of a task as last read, as its task.yaml can't be read", "task", f.Dir, "error", f.Err)
+		} else {
+			p.Logger.Warn("don't watch the pull requests of a task, as its task.yaml has never been read", "task", f.Dir, "error", f.Err)
 		}
 	}
+	p.failures = failures
 	p.lastTasks = tasks
 	watched := map[prKey][]*task.Task{}
 	for _, dir := range slices.Sorted(maps.Keys(tasks)) {

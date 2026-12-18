@@ -204,6 +204,10 @@ type prState struct {
 	// reviews are the ids of the reviews seen, except pending ones. A review gets its id when
 	// it's started as pending, not when it's submitted, so a new review may have a smaller id.
 	reviews map[int64]struct{}
+	// lastSubmitted is when the latest review seen was submitted. A review older than it, but
+	// not in reviews, is an old one that came back into the last 100 reviews, such as when a
+	// pending review is deleted.
+	lastSubmitted time.Time
 }
 
 func newPRState(snap *prSnapshot) *prState {
@@ -225,6 +229,9 @@ func newPRState(snap *prSnapshot) *prState {
 	for _, r := range snap.Reviews.Nodes {
 		if r != nil && r.State != reviewPending {
 			s.reviews[r.DatabaseID] = struct{}{}
+			if r.SubmittedAt != nil && r.SubmittedAt.After(s.lastSubmitted) {
+				s.lastSubmitted = *r.SubmittedAt
+			}
 		}
 	}
 	return s
@@ -304,7 +311,7 @@ func newReview(base *prState, since time.Time, r *snapReview) bool {
 	}
 	if base != nil {
 		_, seen := base.reviews[r.DatabaseID]
-		return !seen
+		return !seen && !r.SubmittedAt.Before(base.lastSubmitted)
 	}
 	return r.SubmittedAt.After(since)
 }

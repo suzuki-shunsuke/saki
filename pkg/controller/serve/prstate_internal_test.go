@@ -169,6 +169,11 @@ func TestDetectEvents(t *testing.T) { //nolint:funlen
 			want: []string{"review " + testPR + "#pullrequestreview-90"},
 		},
 		{
+			name: "an old review back in the last 100 isn't new",
+			base: snapshot("c1", nil, base.Comments.Nodes, []*snapReview{review(100, 5, "COMMENTED", "looks good", "alice")}),
+			now:  snapshot("c1", nil, base.Comments.Nodes, []*snapReview{review(50, 1, "COMMENTED", "old", "bob"), review(100, 5, "COMMENTED", "looks good", "alice")}),
+		},
+		{
 			name:  "no base: events after since",
 			since: at(2),
 			now: snapshot("c3",
