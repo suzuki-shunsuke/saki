@@ -76,7 +76,11 @@ func startBrowser(t *testing.T) *testBrowser {
 		}
 		t.Fatalf("start Chrome: %v", err)
 	}
-	v, err := chromedp.CallBrowser(browserCtx, browser.GetVersion, struct{}{})
+	// The timeout is only for this call: on the context of the first action, it would close
+	// the browser.
+	versionCtx, cancelVersion := context.WithTimeout(browserCtx, browserTimeout)
+	defer cancelVersion()
+	v, err := chromedp.CallBrowser(versionCtx, browser.GetVersion, struct{}{})
 	if err != nil {
 		t.Fatalf("get the version of the browser: %v", err)
 	}
