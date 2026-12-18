@@ -598,7 +598,7 @@ A large project may have a child project for a row too large for one task.
 
 - Write `project: <parent project id>` in the child project's task.yaml, and make the parent's row link to the child project's document. A project belongs to at most one parent project. There is no limit to the depth, but don't make a cycle
 - A child project goes through its own flow (see "The Flow of a Project") and is approved in its own session
-- When creating a child project as a draft, write `type: project`, `status: not-started`, and `project`, and write only what the parent's row tells in the Goal, Why, and Background. The Checklist may be empty. The Next Action is "Write the project (an unreviewed draft exists)". Create details.md, and record which project and row it came from, and what the human said about it. In the child project's session, start from step 1 of "The Flow of a Project", revising the draft
+- When creating a child project as a draft, decide its id as "Task ID" says, generate task.yaml and `<project id>.md` from the templates (`templates/project.md`), write `type: project`, `status: not-started`, and `project`, and write only what the parent's row tells in the Goal, Why, and Background. Write the parent project in Background. The Checklist may be empty. The Next Action is "Write the project (an unreviewed draft exists)". Create details.md, and record which project and row it came from, and what the human said about it. In the child project's session, start from step 1 of "The Flow of a Project", revising the draft
 
 ## Cleaning Up a Finished Task
 
