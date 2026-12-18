@@ -107,7 +107,7 @@ th {
 <button type="submit" id="launch-button" disabled>Create task</button>
 </form>
 <div id="search-box">
-<input type="search" id="search" placeholder="Filter by name or description, or by status:, tag:, repo:, issue:, pr:" aria-label="Filter by name or description, or by status:, tag:, repo:, issue:, pr:" autocomplete="off">
+<input type="search" id="search" placeholder="Filter by name or description, or by type:, status:, project:, tag:, repo:, issue:, pr:" aria-label="Filter by name or description, or by type:, status:, project:, tag:, repo:, issue:, pr:" autocomplete="off">
 <span id="search-count" aria-live="polite"></span>
 <span id="pager">
 <button type="button" id="page-prev">Prev</button>
@@ -131,7 +131,7 @@ th {
 <tr>{{range .Columns}}<th data-col="{{.Key}}">{{.Key}}</th>{{end}}</tr>
 </thead>
 <tbody>
-{{range .Rows}}<tr data-dir="{{.Dir}}" data-name="{{.Name}}" data-description="{{.Description}}" data-status="{{.Status}}" data-tags="{{.Tags}}" data-repos="{{.Repos}}" data-issues="{{.Issues}}" data-prs="{{.PRs}}">{{range .Cells}}<td data-col="{{.Key}}">{{if eq .Key "name"}}<button type="button" class="mo-button" title="Open the documents in mo">mo</button><button type="button" class="new-button" title="Start a new Claude Code session for this task in a new herdr tab">new</button><button type="button" class="open-button" title="Open the Claude Code session of this task: focus its herdr pane, resume it in a new herdr tab if it has no pane, or start a new session if the task has none">open</button>{{end}}{{range .Items}}<div>{{if .URL}}<a href="{{.URL}}" title="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}</div>{{end}}</td>{{end}}</tr>
+{{range .Rows}}<tr data-dir="{{.Dir}}" data-name="{{.Name}}" data-description="{{.Description}}" data-type="{{.Type}}" data-status="{{.Status}}" data-project="{{.Project}}" data-tags="{{.Tags}}" data-repos="{{.Repos}}" data-issues="{{.Issues}}" data-prs="{{.PRs}}">{{range .Cells}}<td data-col="{{.Key}}">{{if eq .Key "name"}}<button type="button" class="mo-button" title="Open the documents in mo">mo</button><button type="button" class="new-button" title="Start a new Claude Code session for this task in a new herdr tab">new</button><button type="button" class="open-button" title="Open the Claude Code session of this task: focus its herdr pane, resume it in a new herdr tab if it has no pane, or start a new session if the task has none">open</button>{{end}}{{range .Items}}<div>{{if .URL}}<a href="{{.URL}}" title="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}</div>{{end}}</td>{{end}}</tr>
 {{end}}</tbody>
 </table>
 <p id="no-match" hidden>No tasks match.</p>
@@ -196,7 +196,7 @@ th {
 
   // fieldKeys are the keys of "<key>:<values>", each with the data attribute of the row
   // holding the values it matches.
-  const fieldKeys = ["status", "tag", "repo", "issue", "pr"];
+  const fieldKeys = ["type", "status", "project", "tag", "repo", "issue", "pr"];
 
   // githubRefPattern matches the URL of a GitHub pull request or issue, optionally followed
   // by a path, a query, or a fragment (.../pull/1/files, .../pull/1#issuecomment-2).
@@ -267,13 +267,15 @@ th {
       q.conditions.every((c) => c.values.some((v) => fields[c.key].has(v)) !== c.exclude);
   };
 
-  // rowFields returns the values each key matches for a row. status is one value (none if
-  // empty) and isn't split, so that it's compared as before; the others are
+  // rowFields returns the values each key matches for a row. type and status are one value
+  // (none if empty) and aren't split, so that status is compared as before; the others are
   // newline-separated lists.
   const rowFields = (tr) => {
     const list = (s) => new Set((s ?? "").toLowerCase().split("\n").filter((v) => v !== ""));
     return {
+      type: new Set(tr.dataset.type ? [tr.dataset.type.toLowerCase()] : []),
       status: new Set(tr.dataset.status ? [tr.dataset.status.toLowerCase()] : []),
+      project: list(tr.dataset.project),
       tag: list(tr.dataset.tags),
       repo: list(tr.dataset.repos),
       issue: list(tr.dataset.issues),

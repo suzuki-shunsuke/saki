@@ -228,7 +228,9 @@ func TestHandlerSearchBox(t *testing.T) {
 	dir := emptyTasksDir(t)
 	writeTask(t, dir, "alpha", `name: alpha
 description: '<b>"quoted" & more</b>'
+type: project
 status: in-review
+project: parent
 tags: [saki, web]
 repositories: [https://github.com/suzuki-shunsuke/saki]
 issues: [https://github.com/suzuki-shunsuke/saki/issues/1#issuecomment-2]
@@ -237,7 +239,7 @@ pull_requests: [https://github.com/suzuki-shunsuke/saki/pull/105, https://github
 	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, nil, nil, nil)
 	body := getIndex(h).Body.String()
 	for _, want := range []string{
-		`<input type="search" id="search" placeholder="Filter by name or description, or by status:, tag:, repo:, issue:, pr:" aria-label="Filter by name or description, or by status:, tag:, repo:, issue:, pr:" autocomplete="off">`,
+		`<input type="search" id="search" placeholder="Filter by name or description, or by type:, status:, project:, tag:, repo:, issue:, pr:" aria-label="Filter by name or description, or by type:, status:, project:, tag:, repo:, issue:, pr:" autocomplete="off">`,
 		`<span id="search-count" aria-live="polite"></span>`,
 		`<p id="no-match" hidden>No tasks match.</p>`,
 		// The form to start Claude Code for a new task.
@@ -256,7 +258,9 @@ pull_requests: [https://github.com/suzuki-shunsuke/saki/pull/105, https://github
 		// The search box matches the name and the description kept in the row, escaped.
 		// tag:, repo:, issue:, and pr: match the values separated by newlines: each URL and its
 		// short form, or only the URL if it has no short form.
-		`<tr data-dir="alpha" data-name="alpha" data-description="&lt;b&gt;&#34;quoted&#34; &amp; more&lt;/b&gt;" data-status="in-review" ` +
+		`<tr data-dir="alpha" data-name="alpha" data-description="&lt;b&gt;&#34;quoted&#34; &amp; more&lt;/b&gt;" data-type="project" data-status="in-review" ` +
+			// project: matches the project the task belongs to and, for a project, its own name.
+			"data-project=\"parent\nalpha\" " +
 			"data-tags=\"saki\nweb\" " +
 			"data-repos=\"https://github.com/suzuki-shunsuke/saki\nsuzuki-shunsuke/saki\" " +
 			"data-issues=\"https://github.com/suzuki-shunsuke/saki/issues/1#issuecomment-2\" " +
@@ -280,7 +284,7 @@ func TestHandlerColumnOrder(t *testing.T) {
 		got = append(got, m[1])
 	}
 	want := []string{
-		"name", "description", "type", "status", "updated_at", "tags", "parent_task", "sub_tasks",
+		"name", "description", "type", "status", "project", "updated_at", "tags", "parent_task", "sub_tasks",
 		"derived_from", "derived_tasks", "repositories", "issues", "pull_requests", "claude_sessions",
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
