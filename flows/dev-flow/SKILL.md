@@ -78,10 +78,10 @@ The new task is started later in its own session.
 
 This doesn't apply to sub tasks or to a task split off during design (see "Document Layout").
 
-In the original task's session:
+In the original task's session (for a child project, follow "Nested Projects" instead of steps 1 to 3 below, and then steps 4 and 5):
 
 1. Decide the task id as "Task ID" says, and generate task.yaml and the documents from the templates
-    - Set `type` to `implementation`, or to `investigation` if deciding what to do needs investigation, whichever way the task is created. For a child project, see "Nested Projects" instead
+    - Set `type` to `implementation`, or to `investigation` if deciding what to do needs investigation, whichever way the task is created
     - For a row of a project's Checklist, set `project` to the project id, and write the project in Background
     - Set `status` to `backlog`. The human raises it to `todo` to start the task this week
     - Write the short description, `assignees`, and the other fields as "The Head of the Task Document" and "task.yaml" say
@@ -604,7 +604,7 @@ A large project may have a child project for a row too large for one task.
 
 When a task is finished, remove its worktrees and close the herdr pane the session runs in, so that finished tasks don't pile up as panes and tabs in herdr and as worktrees on disk.
 This applies to implementation tasks, investigation tasks, and projects alike.
-For a project, read `done` and `cancel` below as `completed` and `cancelled`. A project's session is also cleaned up once it has created and linked the tasks of the Checklist (step 4 of "The Flow of a Project"), with the same conditions except the first: while the project runs, the sessions of its tasks keep it up to date. A project creates no worktree.
+For a project, read `done` and `cancel` below as `completed` and `cancelled`. A project's session is also cleaned up once it has created and linked the tasks of the Checklist (step 4 of "The Flow of a Project"), with the same conditions except the first and, of the second, the Next Action: nothing must be left for the human to decide or answer in this session. While the project runs, the sessions of its tasks keep it up to date. A project creates no worktree.
 
 ### When to Clean Up
 
