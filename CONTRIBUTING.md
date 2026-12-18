@@ -14,3 +14,15 @@ Please read the following document.
   - `cli/<name>` — the CLI interface and DI (flags, args, wiring).
   - `controller/<name>` — the core logic behind a command.
   - `herdr`, `mo`, `task`, ... — supporting packages that the controllers call into.
+
+## Browser tests
+
+The tests of `pkg/controller/serve` include browser tests, which check the JavaScript of the page of `saki serve` by driving headless Chrome.
+They run with `go test ./...` like the other tests, and need Google Chrome or Chromium.
+
+- Where Chrome is looked for
+  - Linux: `google-chrome` in `PATH` first, then `chromium`, `headless_shell`, and the other names [chromedp](https://github.com/chromedp/chromedp) looks for in `PATH`, and `/usr/bin/google-chrome`
+  - macOS: Google Chrome.app or Chromium.app in `/Applications`, then `google-chrome` in `PATH`. The `chromium` command of Homebrew isn't looked for
+- When Chrome isn't found, the browser tests are skipped, unless the environment variable `CI` is set (GitHub Actions sets it), where they fail
+- When Chrome is found but doesn't start, the browser tests fail
+- `go test -short ./...` skips the browser tests
