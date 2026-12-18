@@ -26,12 +26,18 @@ const FileName = "task.yaml"
 // is managed with the pr-review flow rather than dev-flow.
 const TypePRReview = "pr-review"
 
+// TypeProject is the type of a project, which groups tasks for a goal. A task belongs to a
+// project by naming it in its project.
+const TypeProject = "project"
+
 // Task is the metadata of a task, read from its task.yaml.
 type Task struct {
-	Name           string           `yaml:"name"`
-	Description    string           `yaml:"description"`
-	Type           string           `yaml:"type"`
-	Status         string           `yaml:"status"`
+	Name        string `yaml:"name"`
+	Description string `yaml:"description"`
+	Type        string `yaml:"type"`
+	Status      string `yaml:"status"`
+	// Project is the task id of the project the task belongs to, or empty if none.
+	Project        string           `yaml:"project"`
 	Tags           []string         `yaml:"tags"`
 	ClaudeSessions []*ClaudeSession `yaml:"claude_sessions"`
 	ParentTask     string           `yaml:"parent_task"`

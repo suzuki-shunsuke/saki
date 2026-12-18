@@ -28,6 +28,7 @@ func setupTasks(t *testing.T) string {
 description: a task with every key
 type: implementation
 status: doing
+project: proj
 tags:
   - saki
 claude_sessions:
@@ -95,6 +96,7 @@ func TestRead(t *testing.T) {
 			Description: "a task with every key",
 			Type:        "implementation",
 			Status:      "doing",
+			Project:     "proj",
 			Tags:        []string{"saki"},
 			ClaudeSessions: []*task.ClaudeSession{
 				{ID: "abc", Description: "wrote the overview"},

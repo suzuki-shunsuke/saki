@@ -46,16 +46,34 @@ type row struct {
 	Name        string
 	Description string
 	Status      string
-	Tags        string
-	Repos       string
-	Issues      string
-	PRs         string
-	Cells       []cell
+	Type        string
+	// Project is the values project: matches, separated by newlines: the project the task
+	// belongs to, and the task's own name if it is a project, so that a project is listed
+	// with its tasks.
+	Project string
+	Tags    string
+	Repos   string
+	Issues  string
+	PRs     string
+	Cells   []cell
 }
 
 // searchValues returns the values tag: matches, separated by newlines.
 func searchValues(values []string) string {
 	return strings.Join(values, "\n")
+}
+
+// projectValues returns the values project: matches for t: the project it belongs to, and
+// its own name if it is a project.
+func projectValues(t *task.Task) []string {
+	values := make([]string, 0, 2) //nolint:mnd
+	if t.Project != "" {
+		values = append(values, t.Project)
+	}
+	if t.Type == task.TypeProject && t.Name != "" {
+		values = append(values, t.Name)
+	}
+	return values
 }
 
 // searchURLs returns the values repo:, issue:, and pr: match, separated by newlines: each URL
@@ -84,6 +102,7 @@ var columns = []column{ //nolint:gochecknoglobals
 	{Key: "description", cells: func(t *task.Task) []item { return texts(t.Description) }},
 	{Key: "type", cells: func(t *task.Task) []item { return texts(t.Type) }},
 	{Key: "status", cells: func(t *task.Task) []item { return texts(t.Status) }},
+	{Key: "project", cells: func(t *task.Task) []item { return texts(t.Project) }},
 	{Key: "updated_at", cells: updatedAt},
 	{Key: "tags", cells: func(t *task.Task) []item { return texts(t.Tags...) }},
 	{Key: "parent_task", cells: func(t *task.Task) []item { return texts(t.ParentTask) }},
@@ -223,6 +242,8 @@ func serveIndex(w http.ResponseWriter, logger *slog.Logger, version string, task
 			Name:        t.Name,
 			Description: t.Description,
 			Status:      t.Status,
+			Type:        t.Type,
+			Project:     searchValues(projectValues(t)),
 			Tags:        searchValues(t.Tags),
 			Repos:       searchURLs(t.Repositories),
 			Issues:      searchURLs(t.Issues),
