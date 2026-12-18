@@ -322,3 +322,86 @@ func TestParsePRResponse(t *testing.T) { //nolint:funlen
 		})
 	}
 }
+
+func TestDetectEvents_closed(t *testing.T) {
+	t.Parallel()
+	base := snapshot("c1", []*snapCommit{commit("c1", 0, "me", "me")}, nil, nil)
+	closed := func(state string, minutes int, reviews ...*snapReview) *prSnapshot {
+		s := snapshot("c1", nil, nil, reviews)
+		s.Commits = base.Commits
+		s.State = state
+		closedAt := at(minutes)
+		s.ClosedAt = &closedAt
+		return s
+	}
+	tests := []struct {
+		name  string
+		base  *prSnapshot
+		since time.Time
+		now   *prSnapshot
+		want  []string
+	}{
+		{
+			name: "merged",
+			base: base,
+			now:  closed(prMerged, 5),
+			want: []string{"merged " + testPR},
+		},
+		{
+			name: "closed",
+			base: base,
+			now:  closed(prClosed, 5),
+			want: []string{"closed " + testPR},
+		},
+		{
+			name: "merged after a review",
+			base: base,
+			now:  closed(prMerged, 1, review(100, 5, "APPROVED", "", "alice")),
+			want: []string{"review " + testPR + "#pullrequestreview-100", "merged " + testPR},
+		},
+		{
+			name:  "merged after since with no base",
+			since: at(2),
+			now:   closed(prMerged, 3),
+			want:  []string{"merged " + testPR},
+		},
+		{
+			name:  "merged before since with no base",
+			since: at(2),
+			now:   closed(prMerged, 1),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var b *prState
+			if tt.base != nil {
+				b = newPRState(tt.base)
+			}
+			got := eventStrings(detectEvents(b, tt.since, tt.now, "me"))
+			if diff := cmp.Diff(tt.want, got, cmpEmpty()); diff != "" {
+				t.Errorf("(-want, +got)\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestMergeEvents_closed(t *testing.T) {
+	t.Parallel()
+	a := []*eventItem{
+		{kind: eventUpdated, url: testPR},
+		{kind: eventMerged, url: testPR},
+	}
+	b := []*eventItem{
+		{kind: eventUpdated, url: testPR},
+		{kind: eventComment, url: testPR + "#issuecomment-2", at: at(2)},
+	}
+	want := []string{
+		"updated " + testPR,
+		"comment " + testPR + "#issuecomment-2",
+		"merged " + testPR,
+	}
+	if diff := cmp.Diff(want, eventStrings(mergeEvents(a, b))); diff != "" {
+		t.Errorf("(-want, +got)\n%s", diff)
+	}
+}

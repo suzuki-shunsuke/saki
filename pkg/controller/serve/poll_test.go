@@ -110,6 +110,7 @@ type prSpec struct {
 	// number is the number of the pull request, 1 unless it's given.
 	number   int
 	state    string
+	closedAt string // the minute the pull request was merged or closed
 	head     int
 	authors  map[int]string
 	comments [][3]string // id, minute, login of a user
@@ -159,8 +160,12 @@ func (s *prSpec) json() map[string]any {
 			"comments": map[string]any{"nodes": []any{}},
 		})
 	}
+	var closedAt any
+	if s.closedAt != "" {
+		closedAt = minute(atoi(s.closedAt))
+	}
 	return map[string]any{
-		"url": pollPR, "state": state, "headRefOid": fmt.Sprintf("c%d", s.head),
+		"url": pollPR, "state": state, "closedAt": closedAt, "headRefOid": fmt.Sprintf("c%d", s.head),
 		"commits":  map[string]any{"nodes": commits},
 		"comments": map[string]any{"nodes": comments},
 		"reviews":  map[string]any{"nodes": reviews},
@@ -308,9 +313,10 @@ func TestPoller_blocked(t *testing.T) {
 	e.herdr.promptErrs = nil
 	e.herdr.mu.Unlock()
 	spec.state = "MERGED"
+	spec.closedAt = "2"
 	spec.reviews = [][4]string{{"100", "2", "", "bob"}, {"101", "0", "approve", "bob"}}
 	e.github.set(spec.json())
-	checkPrompts(t, 3, []string{e.prompt("review " + pollPR + "#pullrequestreview-101; " + comment)}, e.poll(t))
+	checkPrompts(t, 3, []string{e.prompt("review " + pollPR + "#pullrequestreview-101; " + comment + "; merged " + pollPR)}, e.poll(t))
 
 	// A merged pull request isn't fetched again.
 	checkPrompts(t, 4, nil, e.poll(t))
@@ -584,5 +590,103 @@ func TestPoller_pendingOfTaskDone(t *testing.T) {
 	e.writeDev(t, "done", pollPR)
 	checkPrompts(t, 3, nil, e.poll(t))
 	e.writeDev(t, "doing", pollPR)
+	checkPrompts(t, 4, nil, e.poll(t))
+}
+
+func TestPoller_merged(t *testing.T) {
+	t.Parallel()
+	for _, state := range []string{"MERGED", "CLOSED"} {
+		t.Run(state, func(t *testing.T) {
+			t.Parallel()
+			e := newPollEnv(t)
+			e.writeDev(t, "in-review", pollPR)
+			spec := &prSpec{head: 1}
+			e.github.set(spec.json())
+			checkPrompts(t, 1, nil, e.poll(t))
+
+			// Told whoever merged or closed it.
+			spec.state = state
+			spec.closedAt = "1"
+			e.github.set(spec.json())
+			checkPrompts(t, 2, []string{e.prompt(strings.ToLower(state) + " " + pollPR)}, e.poll(t))
+
+			checkPrompts(t, 3, nil, e.poll(t))
+		})
+	}
+}
+
+func TestPoller_mergedBeforeStart(t *testing.T) {
+	t.Parallel()
+	e := newPollEnv(t)
+	e.writeDev(t, "in-review", pollPR)
+	spec := &prSpec{head: 1, state: "MERGED", closedAt: "-5"}
+	e.github.set(spec.json())
+	checkPrompts(t, 1, nil, e.poll(t))
+	checkPrompts(t, 2, nil, e.poll(t))
+}
+
+func TestPoller_mergedBeforeFirstFetch(t *testing.T) {
+	t.Parallel()
+	e := newPollEnv(t)
+	e.writeDev(t, "in-review", pollPR)
+	spec := &prSpec{head: 1}
+	e.github.set(spec.json())
+	e.github.setQueryErr(errors.New("network"))
+	checkPrompts(t, 1, nil, e.poll(t))
+
+	// Watched since the first round, it has no base until it's fetched.
+	e.github.setQueryErr(nil)
+	spec.state = "MERGED"
+	spec.closedAt = "1"
+	e.github.set(spec.json())
+	checkPrompts(t, 2, nil, e.poll(t))
+}
+
+func TestPoller_mergedNewPullRequest(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name     string
+		closedAt string
+		want     bool
+	}{
+		{name: "merged after the round before", closedAt: "2", want: true},
+		{name: "merged before the round before", closedAt: "0"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := newPollEnv(t)
+			e.writeDev(t, "doing")
+			e.poll(t) // round 1 starts at minute 0
+			e.poll(t) // round 2 starts at minute 1
+
+			e.writeDev(t, "doing", pollPR)
+			e.github.set((&prSpec{head: 1, state: "MERGED", closedAt: tt.closedAt}).json())
+			var want []string
+			if tt.want {
+				want = []string{e.prompt("merged " + pollPR)}
+			}
+			checkPrompts(t, 3, want, e.poll(t))
+		})
+	}
+}
+
+func TestPoller_mergedBlocked(t *testing.T) {
+	t.Parallel()
+	e := newPollEnv(t)
+	e.writeDev(t, "in-review", pollPR)
+	spec := &prSpec{head: 1}
+	e.github.set(spec.json())
+	e.poll(t)
+
+	spec.state = "MERGED"
+	spec.closedAt = "1"
+	e.github.set(spec.json())
+	e.setPromptErr(blocked())
+	merged := e.prompt("merged " + pollPR)
+	checkPrompts(t, 2, []string{merged}, e.poll(t))
+
+	// Sent again though the merged pull request isn't fetched again.
+	e.setPromptErr(nil)
+	checkPrompts(t, 3, []string{merged}, e.poll(t))
 	checkPrompts(t, 4, nil, e.poll(t))
 }
