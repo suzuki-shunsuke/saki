@@ -30,9 +30,10 @@ func (k prKey) String() string {
 
 // prSnapshot is the state of a pull request fetched from GitHub.
 type prSnapshot struct {
-	URL        string `json:"url"`
-	State      string `json:"state"`
-	HeadRefOid string `json:"headRefOid"`
+	URL        string     `json:"url"`
+	State      string     `json:"state"`
+	ClosedAt   *time.Time `json:"closedAt"`
+	HeadRefOid string     `json:"headRefOid"`
 	Commits    struct {
 		Nodes []struct {
 			Commit *snapCommit `json:"commit"`
@@ -102,11 +103,13 @@ const (
 	reviewApproved         = "APPROVED"
 	reviewChangesRequested = "CHANGES_REQUESTED"
 	prOpen                 = "OPEN"
+	prMerged               = "MERGED"
+	prClosed               = "CLOSED"
 )
 
 // prFields are the fields of a pull request fetched. 100 is the most GitHub returns for a
 // connection.
-const prFields = `url state headRefOid
+const prFields = `url state closedAt headRefOid
 commits(last: 100) { nodes { commit { oid committedDate author { user { login } } committer { user { login } } } } }
 comments(last: 100) { nodes { databaseId url createdAt author { __typename login } } }
 reviews(last: 100) { nodes { databaseId url state body submittedAt author { __typename login } comments(first: 100) { nodes { databaseId url } } } }`
@@ -256,8 +259,9 @@ type eventItem struct {
 }
 
 // detectEvents returns the events of the pull request snap since base, oldest first, after
-// updated. With no base, the events are those after since. Events of login, and comments of
-// a bot, aren't returned.
+// updated, and then merged or closed. With no base, the events are those after since. Events
+// of login, and comments of a bot, aren't returned, but merged and closed are whoever merged
+// or closed the pull request.
 func detectEvents(base *prState, since time.Time, snap *prSnapshot, login string) []*eventItem {
 	isSelf := func(s string) bool { return s != "" && strings.EqualFold(s, login) }
 	var events []*eventItem
@@ -266,7 +270,34 @@ func detectEvents(base *prState, since time.Time, snap *prSnapshot, login string
 	}
 	others := slices.Concat(commentEvents(base, since, snap, isSelf), reviewEvents(base, since, snap, isSelf))
 	slices.SortStableFunc(others, func(a, b *eventItem) int { return a.at.Compare(b.at) })
-	return append(events, others...)
+	events = append(events, others...)
+	if e := closedEvent(base, since, snap); e != nil {
+		events = append(events, e)
+	}
+	return events
+}
+
+// closedEvent returns merged or closed if the pull request snap was merged or closed since
+// base (it was open then), or after since with no base.
+func closedEvent(base *prState, since time.Time, snap *prSnapshot) *eventItem {
+	var kind string
+	switch snap.State {
+	case prMerged:
+		kind = eventMerged
+	case prClosed:
+		kind = eventClosed
+	default:
+		return nil
+	}
+	if base == nil && (snap.ClosedAt == nil || !snap.ClosedAt.After(since)) {
+		return nil
+	}
+	return &eventItem{kind: kind, url: snap.URL}
+}
+
+// isClosedEvent reports whether e is merged or closed, which is told after the other events.
+func isClosedEvent(e *eventItem) bool {
+	return e.kind == eventMerged || e.kind == eventClosed
 }
 
 // commentEvents returns the comments posted since base, or after since with no base, except
@@ -372,10 +403,10 @@ func newCommits(base *prState, since time.Time, snap *prSnapshot) []*snapCommit 
 }
 
 // mergeEvents returns the events of a and b without duplicates: one updated first, then the
-// others oldest first.
+// others oldest first, and then merged or closed.
 func mergeEvents(a, b []*eventItem) []*eventItem {
 	var head *eventItem
-	var others []*eventItem
+	var others, last []*eventItem
 	seen := map[string]bool{}
 	for _, e := range slices.Concat(a, b) {
 		if e.kind == eventUpdated {
@@ -384,13 +415,20 @@ func mergeEvents(a, b []*eventItem) []*eventItem {
 			}
 			continue
 		}
-		if seen[e.url] {
+		// merged and closed have the URL of the pull request, as updated does.
+		key := e.kind + " " + e.url
+		if seen[key] {
 			continue
 		}
-		seen[e.url] = true
+		seen[key] = true
+		if isClosedEvent(e) {
+			last = append(last, e)
+			continue
+		}
 		others = append(others, e)
 	}
 	slices.SortStableFunc(others, func(x, y *eventItem) int { return x.at.Compare(y.at) })
+	others = append(others, last...)
 	if head != nil {
 		return append([]*eventItem{head}, others...)
 	}

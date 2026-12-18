@@ -42,6 +42,10 @@ const (
 	eventComment       = "comment"
 	eventReview        = "review"
 	eventReviewComment = "review comment"
+	// eventMerged and eventClosed are told only by the poller, which sees the state of the
+	// pull request: the URL of "notify <URL>" can't tell them.
+	eventMerged = "merged"
+	eventClosed = "closed"
 )
 
 // eventFragmentPattern matches the fragment of the URL of a comment, a review, or a comment of

@@ -76,8 +76,10 @@ in a herdr pane. What it fetches first after it starts is the base, so the event
 was stopped aren't told. A pull request merged or closed isn't fetched again until it
 restarts. Not told are the events of the user of gh's token (commits whose author or
 committer is the user, comments, and reviews), comments of bots (such as the results of CI),
-and other changes, such as labels. The events of a session waiting at a dialog are sent
-again in the next round; those of a session not running are dropped.
+and other changes, such as labels. A pull request merged or closed is told as "merged" or
+"closed" after its other events, whoever merged or closed it. The events of a session
+waiting at a dialog are sent again in the next round; those of a session not running are
+dropped.
 
 The tab of a session about a repository is created in the herdr workspace named after the
 repository, so that the sessions of each repository are together: the repository of the

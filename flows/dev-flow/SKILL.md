@@ -362,9 +362,10 @@ At this stage, follow these rules.
 ## When Notified of a Pull Request Event
 
 Follow this when told of an event of a pull request in `pull_requests` of the task: by a prompt from `saki serve` (`saki serve: pull request event: <event> <URL>. ...`), sent when the human pastes `notify <URL>` into its form or when `saki serve` finds the event by fetching the pull requests of the tasks from GitHub at an interval, or by the human. A prompt from the interval may list several events, separated by `; ` (`<event> <URL>; <event> <URL>. ...`): follow this section for each of them, in the order the prompt lists them.
-The events are `updated` (commits were added; the URL is the pull request's), `comment`, `review`, and `review comment` (the URL is the comment's or the review's).
+The events are `updated` (commits were added; the URL is the pull request's), `comment`, `review`, and `review comment` (the URL is the comment's or the review's), and `merged` and `closed` (the pull request was merged, or closed without being merged; the URL is the pull request's). `merged` and `closed` come only from the interval, not from `notify <URL>`, and come whoever merged or closed the pull request, including the human.
 In every case, record in details.md the event, the `status` when it came, and what you did.
 
+- `merged`, `closed`, whatever the `type` and `status`: don't change `status` or the documents, and don't set `done` or `cancel` or clean the task up on your own. Tell the human which pull request was merged or closed, adding the other pull requests in `pull_requests` still open if any, and ask what to do next (for example whether to set the task to `done` or `cancel`). Do the same when you already know of it, such as after merging it as the human told you
 - Investigation task (`type: investigation`): don't change `status`. Record the event in details.md: the new commits for `updated`, and the contents read with `gh` for the others. If it bears on the Findings or the Conclusion, tell the human and ask whether to reflect it; otherwise just tell the human it was recorded
 - `detail-design` (bringing an existing pull request into the flow, see "When a Pull Request Already Exists"): don't compare heads. Revise the documents being written to match the pull request's current head, comment, or review
 - Step 3 (`doing`) and step 4 (`in-review`) of Steps
