@@ -269,6 +269,12 @@ func TestParsePRResponse(t *testing.T) { //nolint:funlen
 			want: []string{"u1", "no pull request 2", "no repository"},
 		},
 		{
+			name: "an error of a field of a pull request",
+			out: `{"data":{"p0":{"pullRequest":{"url":"u1","state":"OPEN","reviews":null}},"p1":{"pullRequest":{"url":"u2","state":"OPEN"}},"p2":{"pullRequest":{"url":"u3","state":"OPEN"}}},
+"errors":[{"message":"timeout of reviews","path":["p0","pullRequest","reviews"]}]}`,
+			want: []string{"timeout of reviews", "u2", "u3"},
+		},
+		{
 			name:    "bad credentials",
 			out:     `{"message":"Bad credentials","documentation_url":"https://docs.github.com/rest"}`,
 			wantErr: "Bad credentials",

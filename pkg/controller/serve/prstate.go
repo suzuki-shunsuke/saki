@@ -139,7 +139,7 @@ type prResult struct {
 var errNoData = errors.New("the response has no data")
 
 // parsePRResponse returns the result of each pull request of keys from the output of the
-// query prQuery returns. An error is returned when the response as a whole failed: it isn't
+// query prQuery returns. A pull request with an error is a failure, even with data. An error is returned when the response as a whole failed: it isn't
 // JSON, it has no data (bad credentials, a rate limit, a timeout of GitHub), or it has an
 // error that isn't about one of the pull requests.
 func parsePRResponse(out []byte, keys []prKey) ([]*prResult, error) {
@@ -175,13 +175,23 @@ func parsePRResponse(out []byte, keys []prKey) ([]*prResult, error) {
 	results := make([]*prResult, len(keys))
 	for i := range keys {
 		alias := "p" + strconv.Itoa(i)
-		if d := resp.Data[alias]; d != nil && d.PullRequest != nil {
-			results[i] = &prResult{snap: d.PullRequest}
-			continue
+		var snap *prSnapshot
+		if d := resp.Data[alias]; d != nil {
+			snap = d.PullRequest
 		}
-		results[i] = &prResult{err: errors.New(cmp.Or(errsByAlias[alias], "the pull request wasn't returned"))}
+		results[i] = newPRResult(snap, errsByAlias[alias])
 	}
 	return results, nil
+}
+
+// newPRResult returns the result of a pull request with the data snap and the first error
+// under its alias. An error, such as of its reviews, leaves a field null, so a pull request
+// with one isn't taken as fetched, rather than taking a base missing its reviews.
+func newPRResult(snap *prSnapshot, errMsg string) *prResult {
+	if snap != nil && errMsg == "" {
+		return &prResult{snap: snap}
+	}
+	return &prResult{err: errors.New(cmp.Or(errMsg, "the pull request wasn't returned"))}
 }
 
 // errorAlias returns the alias of the pull request an error of GraphQL is about, the first

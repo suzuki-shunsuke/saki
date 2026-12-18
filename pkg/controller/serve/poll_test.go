@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -25,6 +27,8 @@ type fakeGitHub struct {
 	prs      map[string]map[string]any
 	loginErr error
 	queryErr error
+	// failQuery, if not nil, fails a query asking for the pull requests it returns true for.
+	failQuery func(names []string) bool
 	// fetched are the pull requests each query asked for, one string for each query.
 	fetched []string
 }
@@ -61,17 +65,31 @@ func (f *fakeGitHub) GraphQL(_ context.Context, query string) ([]byte, error) {
 	if f.queryErr != nil {
 		return nil, f.queryErr
 	}
+	if f.failQuery != nil && f.failQuery(names) {
+		return nil, errors.New("timeout")
+	}
 	return json.Marshal(map[string]any{"data": data, "errors": errs}) //nolint:wrapcheck
 }
 
 // set sets aquaproj/aqua#1, the pull request of the tests.
 func (f *fakeGitHub) set(pr map[string]any) {
+	f.setPR(1, pr)
+}
+
+// setPR sets aquaproj/aqua#<number>.
+func (f *fakeGitHub) setPR(number int, pr map[string]any) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.prs == nil {
 		f.prs = map[string]map[string]any{}
 	}
-	f.prs["aquaproj/aqua#1"] = pr
+	f.prs[fmt.Sprintf("aquaproj/aqua#%d", number)] = pr
+}
+
+func (f *fakeGitHub) setQueryErr(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.queryErr = err
 }
 
 const pollPR = "https://github.com/aquaproj/aqua/pull/1"
@@ -89,6 +107,8 @@ func minute(n int) string {
 // prSpec describes a pull request, with the commits c1 to c<head>, authored by the user
 // unless authors says otherwise.
 type prSpec struct {
+	// number is the number of the pull request, 1 unless it's given.
+	number   int
 	state    string
 	head     int
 	authors  map[int]string
@@ -99,6 +119,10 @@ type prSpec struct {
 
 // json returns the pull request as GitHub's GraphQL API returns it.
 func (s *prSpec) json() map[string]any {
+	pollPR := pollPR
+	if s.number != 0 {
+		pollPR = fmt.Sprintf("https://github.com/aquaproj/aqua/pull/%d", s.number)
+	}
 	state := s.state
 	if state == "" {
 		state = "OPEN"
@@ -180,12 +204,18 @@ func newPollEnv(t *testing.T) *pollEnv {
 
 func (e *pollEnv) writeDev(t *testing.T, status string, prs ...string) {
 	t.Helper()
+	e.writeTask(t, "dev", status, prs...)
+}
+
+// writeTask writes the task dir, whose session is s1 as dev's.
+func (e *pollEnv) writeTask(t *testing.T, dir, status string, prs ...string) {
+	t.Helper()
 	var b strings.Builder
-	b.WriteString("name: dev\nstatus: " + status + "\nclaude_sessions:\n  - id: s1\npull_requests:\n")
+	b.WriteString("name: " + dir + "\nstatus: " + status + "\nclaude_sessions:\n  - id: s1\npull_requests:\n")
 	for _, pr := range prs {
 		b.WriteString("  - " + pr + "\n")
 	}
-	writeTask(t, e.tasksDir, "dev", b.String())
+	writeTask(t, e.tasksDir, dir, b.String())
 }
 
 // poll runs a round and returns the prompts sent in it.
@@ -202,9 +232,32 @@ func (e *pollEnv) poll(t *testing.T) []string {
 }
 
 func (e *pollEnv) prompt(events string) string {
+	return e.promptTo(events, "dev")
+}
+
+// promptTo is the prompt of the events to w1:p1 for the dev-flow tasks dirs.
+func (e *pollEnv) promptTo(events string, dirs ...string) string {
+	refs := make([]string, len(dirs))
+	for i, d := range dirs {
+		refs[i] = filepath.Join(e.tasksDir, d) + " (`saki skill show dev-flow`)"
+	}
 	return "w1:p1: saki serve: pull request event: " + events +
 		`. For each of these tasks, follow "When Notified of a Pull Request Event" in its flow: ` +
-		filepath.Join(e.tasksDir, "dev") + " (`saki skill show dev-flow`)"
+		strings.Join(refs, ", ")
+}
+
+func (e *pollEnv) setPromptErr(err error) {
+	e.herdr.mu.Lock()
+	defer e.herdr.mu.Unlock()
+	if err == nil {
+		e.herdr.promptErrs = nil
+		return
+	}
+	e.herdr.promptErrs = map[string]error{"w1:p1": err}
+}
+
+func blocked() error {
+	return &herdr.Error{Code: herdr.CodeAgentBlocked, Message: "blocked"}
 }
 
 func checkPrompts(t *testing.T, round int, want, got []string) {
@@ -279,15 +332,11 @@ func TestPoller_newPullRequest(t *testing.T) {
 	e.writeDev(t, "doing", pollPR)
 	spec := &prSpec{head: 1, comments: [][3]string{{"10", "0", "alice"}}, reviews: [][4]string{{"100", "2", "fix this", "coderabbitai"}}}
 	e.github.set(spec.json())
-	e.github.mu.Lock()
-	e.github.queryErr = errors.New("network")
-	e.github.mu.Unlock()
+	e.github.setQueryErr(errors.New("network"))
 	checkPrompts(t, 3, nil, e.poll(t))
 
 	// The failure doesn't move the time the events are new after.
-	e.github.mu.Lock()
-	e.github.queryErr = nil
-	e.github.mu.Unlock()
+	e.github.setQueryErr(nil)
 	checkPrompts(t, 4, []string{e.prompt("review " + pollPR + "#pullrequestreview-100")}, e.poll(t))
 }
 
@@ -317,6 +366,12 @@ func TestPoller_unreadableTask(t *testing.T) {
 	spec.comments = [][3]string{{"11", "1", "alice"}}
 	e.github.set(spec.json())
 	checkPrompts(t, 3, []string{e.prompt("comment " + pollPR + "#issuecomment-11")}, e.poll(t))
+
+	// Fixed, the task keeps its base: only the comment since is new.
+	e.writeDev(t, "doing", pollPR)
+	spec.comments = append(spec.comments, [3]string{"12", "3", "alice"})
+	e.github.set(spec.json())
+	checkPrompts(t, 4, []string{e.prompt("comment " + pollPR + "#issuecomment-12")}, e.poll(t))
 }
 
 func TestPoller_notRunning(t *testing.T) {
@@ -350,4 +405,184 @@ func TestPoller_loginFailure(t *testing.T) {
 	spec.comments = [][3]string{{"11", "1", "alice"}}
 	e.github.set(spec.json())
 	checkPrompts(t, 2, nil, e.poll(t))
+}
+
+func TestPoller_pendingWithDifferentEvents(t *testing.T) {
+	t.Parallel()
+	e := newPollEnv(t)
+	e.writeDev(t, "doing", pollPR)
+	e.writeTask(t, "sub", "doing")
+	spec := &prSpec{head: 1}
+	e.github.set(spec.json())
+	e.poll(t) // round 1 at minute 0
+
+	// Round 2 at minute 1: dev's session is waiting at a dialog.
+	spec.comments = [][3]string{{"11", "0", "alice"}}
+	e.github.set(spec.json())
+	e.setPromptErr(blocked())
+	e.poll(t)
+
+	// Round 3: sub, in the same session, watches the pull request from now on. Its events are
+	// after the start of round 2, so the comment isn't one of them, and it gets its own prompt.
+	e.setPromptErr(nil)
+	e.writeTask(t, "sub", "doing", pollPR)
+	spec.reviews = [][4]string{{"100", "2", "fix", "bob"}}
+	e.github.set(spec.json())
+	review := "review " + pollPR + "#pullrequestreview-100"
+	checkPrompts(t, 3, []string{
+		e.promptTo("comment "+pollPR+"#issuecomment-11; "+review, "dev"),
+		e.promptTo(review, "sub"),
+	}, e.poll(t))
+}
+
+func TestPoller_pendingUpdated(t *testing.T) {
+	t.Parallel()
+	e := newPollEnv(t)
+	e.writeDev(t, "doing", pollPR)
+	spec := &prSpec{head: 1, authors: map[int]string{2: "alice", 3: "alice"}}
+	e.github.set(spec.json())
+	e.poll(t)
+
+	spec.head = 2
+	e.github.set(spec.json())
+	e.setPromptErr(blocked())
+	e.poll(t)
+
+	// The pending updated and the new one are one, and the fetch failing doesn't stop sending.
+	e.setPromptErr(nil)
+	spec.head = 3
+	e.github.set(spec.json())
+	checkPrompts(t, 3, []string{e.prompt("updated " + pollPR)}, e.poll(t))
+
+	e.setPromptErr(blocked())
+	spec.comments = [][3]string{{"11", "2", "alice"}}
+	e.github.set(spec.json())
+	e.poll(t)
+	e.setPromptErr(nil)
+	e.github.setQueryErr(errors.New("network"))
+	checkPrompts(t, 5, []string{e.prompt("comment " + pollPR + "#issuecomment-11")}, e.poll(t))
+}
+
+func TestPoller_pendingSessionGone(t *testing.T) {
+	t.Parallel()
+	e := newPollEnv(t)
+	e.writeDev(t, "doing", pollPR)
+	spec := &prSpec{head: 1}
+	e.github.set(spec.json())
+	e.poll(t)
+
+	spec.comments = [][3]string{{"11", "0", "alice"}}
+	e.github.set(spec.json())
+	e.setPromptErr(blocked())
+	e.poll(t)
+
+	// The session is gone: the pending events are dropped, and not sent when it's back.
+	e.setPromptErr(nil)
+	agents := e.herdr.agents
+	e.herdr.agents = nil
+	checkPrompts(t, 3, nil, e.poll(t))
+	e.herdr.agents = agents
+	checkPrompts(t, 4, nil, e.poll(t))
+}
+
+func TestPoller_tasksDirUnreadable(t *testing.T) {
+	t.Parallel()
+	e := newPollEnv(t)
+	e.writeDev(t, "doing", pollPR)
+	spec := &prSpec{head: 1}
+	e.github.set(spec.json())
+	e.poll(t)
+
+	spec.comments = [][3]string{{"11", "0", "alice"}}
+	e.github.set(spec.json())
+	e.setPromptErr(blocked())
+	e.poll(t)
+
+	// While the tasks directory can't be read, nothing is fetched or sent.
+	e.setPromptErr(nil)
+	moved := e.tasksDir + ".moved"
+	if err := os.Rename(e.tasksDir, moved); err != nil {
+		t.Fatal(err)
+	}
+	fetched := len(e.github.fetched)
+	checkPrompts(t, 3, nil, e.poll(t))
+	if len(e.github.fetched) != fetched {
+		t.Errorf("nothing should be fetched while the tasks can't be read")
+	}
+	if err := os.Rename(moved, e.tasksDir); err != nil {
+		t.Fatal(err)
+	}
+	checkPrompts(t, 4, []string{e.prompt("comment " + pollPR + "#issuecomment-11")}, e.poll(t))
+}
+
+func TestPoller_backToWatched(t *testing.T) {
+	t.Parallel()
+	e := newPollEnv(t)
+	e.writeDev(t, "doing", pollPR)
+	spec := &prSpec{head: 1}
+	e.github.set(spec.json())
+	e.poll(t) // round 1 at minute 0
+
+	e.writeDev(t, "done", pollPR)
+	e.poll(t) // round 2 at minute 1
+
+	e.poll(t) // round 3 at minute 2
+
+	// Watched again in round 4: the events after the start of round 3 are new.
+	e.writeDev(t, "doing", pollPR)
+	spec.comments = [][3]string{{"11", "1", "alice"}, {"12", "3", "alice"}}
+	e.github.set(spec.json())
+	checkPrompts(t, 4, []string{e.prompt("comment " + pollPR + "#issuecomment-12")}, e.poll(t))
+}
+
+func TestPoller_partialFailure(t *testing.T) {
+	t.Parallel()
+	e := newPollEnv(t)
+	prs := make([]string, 0, 22)
+	specs := make([]*prSpec, 21)
+	for i := range specs {
+		prs = append(prs, fmt.Sprintf("https://github.com/aquaproj/aqua/pull/%d", i+1))
+		specs[i] = &prSpec{number: i + 1, head: 1}
+		e.github.setPR(i+1, specs[i].json())
+	}
+	// #42 isn't found, which fails only itself.
+	e.writeDev(t, "doing", append(prs, "https://github.com/aquaproj/aqua/pull/42")...)
+	e.poll(t)
+
+	// The query of #21, the second of 20 each, fails; #1 is told.
+	e.github.mu.Lock()
+	e.github.failQuery = func(names []string) bool { return slices.Contains(names, "aquaproj/aqua#21") }
+	e.github.mu.Unlock()
+	specs[0].comments = [][3]string{{"11", "1", "alice"}}
+	e.github.setPR(1, specs[0].json())
+	specs[20].comments = [][3]string{{"21", "1", "alice"}}
+	e.github.setPR(21, specs[20].json())
+	checkPrompts(t, 2, []string{e.prompt("comment " + pollPR + "#issuecomment-11")}, e.poll(t))
+
+	// #21 keeps its base, so its comment is told when it's fetched.
+	e.github.mu.Lock()
+	e.github.failQuery = nil
+	e.github.mu.Unlock()
+	checkPrompts(t, 3, []string{e.prompt("comment https://github.com/aquaproj/aqua/pull/21#issuecomment-21")}, e.poll(t))
+}
+
+func TestPoller_pendingOfTaskDone(t *testing.T) {
+	t.Parallel()
+	e := newPollEnv(t)
+	e.writeDev(t, "doing", pollPR)
+	spec := &prSpec{head: 1}
+	e.github.set(spec.json())
+	e.poll(t)
+
+	spec.comments = [][3]string{{"11", "0", "alice"}}
+	e.github.set(spec.json())
+	e.setPromptErr(blocked())
+	e.poll(t)
+
+	// The task is done: its pending events are dropped, and not sent when it's resumed.
+	e.setPromptErr(nil)
+	e.writeDev(t, "done", pollPR)
+	checkPrompts(t, 3, nil, e.poll(t))
+	e.writeDev(t, "doing", pollPR)
+	checkPrompts(t, 4, nil, e.poll(t))
 }
