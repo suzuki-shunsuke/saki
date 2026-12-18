@@ -195,7 +195,7 @@ Write improvement ideas outside the pull request's purpose in Follow-ups, not in
 
 ## When Notified of a Pull Request Event
 
-Follow this when told of an event of the pull request under review: by a prompt from `saki serve` (`saki serve: pull request event: <event> <URL>. ...`), sent when the human pastes `notify <URL>` into its form, or by the human.
+Follow this when told of an event of the pull request under review: by a prompt from `saki serve` (`saki serve: pull request event: <event> <URL>. ...`), sent when the human pastes `notify <URL>` into its form or when `saki serve` finds the event by fetching the pull requests of the tasks from GitHub at an interval, or by the human. A prompt from the interval may list several events, separated by `; ` (`<event> <URL>; <event> <URL>. ...`): follow this section for each of them, in the order the prompt lists them.
 The events are `updated` (commits were added; the URL is the pull request's), `comment`, `review`, and `review comment` (the URL is the comment's or the review's).
 In every case, record in details.md the event, the `status` when it came, and what you did.
 

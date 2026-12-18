@@ -305,6 +305,12 @@ func (l *Launcher) sendNotification(ctx context.Context, logger *slog.Logger, ta
 // notifyPrompt returns the prompt telling the event to the session of the tasks, each with the
 // flow it follows: pr-review for a review of pr-review, and dev-flow otherwise.
 func notifyPrompt(tasksDir string, ev *prEvent, tasks []*task.Task) string {
+	return eventsPrompt(tasksDir, []*eventItem{{kind: ev.kind, url: ev.url}}, tasks)
+}
+
+// eventsPrompt returns the prompt telling the events, separated by "; ", to the session of
+// the tasks. With one event, it's the prompt of "notify <URL>".
+func eventsPrompt(tasksDir string, events []*eventItem, tasks []*task.Task) string {
 	refs := make([]string, len(tasks))
 	for i, t := range tasks {
 		flow := "dev-flow"
@@ -313,7 +319,7 @@ func notifyPrompt(tasksDir string, ev *prEvent, tasks []*task.Task) string {
 		}
 		refs[i] = filepath.ToSlash(filepath.Join(tasksDir, t.Dir)) + " (`saki skill show " + flow + "`)"
 	}
-	return "saki serve: pull request event: " + ev.kind + " " + ev.url +
+	return "saki serve: pull request event: " + eventsKey(events) +
 		`. For each of these tasks, follow "` + notifySection + `" in its flow: ` + strings.Join(refs, ", ")
 }
 

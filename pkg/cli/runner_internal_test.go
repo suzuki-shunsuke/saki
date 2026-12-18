@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/suzuki-shunsuke/cobra-util/cobrautil"
@@ -73,18 +74,20 @@ func TestNewCommand_flags(t *testing.T) { //nolint:funlen
 			name: "serve defaults",
 			args: []string{"serve"},
 			exp: &received{Serve: &serve.Args{
-				GlobalFlags: &flag.GlobalFlags{},
-				Port:        8080,
-				Version:     "v1.2.3",
+				GlobalFlags:    &flag.GlobalFlags{},
+				Port:           8080,
+				Version:        "v1.2.3",
+				PRPollInterval: 5 * time.Minute,
 			}},
 		},
 		{
 			name: "serve flags",
 			args: []string{"serve", "--port", "3000", "--log-level", "debug"},
 			exp: &received{Serve: &serve.Args{
-				GlobalFlags: &flag.GlobalFlags{LogLevel: "debug"},
-				Port:        3000,
-				Version:     "v1.2.3",
+				GlobalFlags:    &flag.GlobalFlags{LogLevel: "debug"},
+				Port:           3000,
+				Version:        "v1.2.3",
+				PRPollInterval: 5 * time.Minute,
 			}},
 		},
 		{
@@ -92,9 +95,10 @@ func TestNewCommand_flags(t *testing.T) { //nolint:funlen
 			args: []string{"serve"},
 			env:  map[string]string{"SAKI_PORT": "9000", "SAKI_LOG_LEVEL": "info"},
 			exp: &received{Serve: &serve.Args{
-				GlobalFlags: &flag.GlobalFlags{LogLevel: "info"},
-				Port:        9000,
-				Version:     "v1.2.3",
+				GlobalFlags:    &flag.GlobalFlags{LogLevel: "info"},
+				Port:           9000,
+				Version:        "v1.2.3",
+				PRPollInterval: 5 * time.Minute,
 			}},
 		},
 		{
@@ -102,15 +106,26 @@ func TestNewCommand_flags(t *testing.T) { //nolint:funlen
 			args: []string{"serve", "--port", "3000"},
 			env:  map[string]string{"SAKI_PORT": "9000"},
 			exp: &received{Serve: &serve.Args{
-				GlobalFlags: &flag.GlobalFlags{},
-				Port:        3000,
-				Version:     "v1.2.3",
+				GlobalFlags:    &flag.GlobalFlags{},
+				Port:           3000,
+				Version:        "v1.2.3",
+				PRPollInterval: 5 * time.Minute,
 			}},
 		},
 		{
 			name: "an empty environment variable is unset",
 			args: []string{"serve"},
 			env:  map[string]string{"SAKI_PORT": ""},
+			exp: &received{Serve: &serve.Args{
+				GlobalFlags:    &flag.GlobalFlags{},
+				Port:           8080,
+				Version:        "v1.2.3",
+				PRPollInterval: 5 * time.Minute,
+			}},
+		},
+		{
+			name: "serve pr poll interval",
+			args: []string{"serve", "--pr-poll-interval", "0"},
 			exp: &received{Serve: &serve.Args{
 				GlobalFlags: &flag.GlobalFlags{},
 				Port:        8080,
@@ -131,9 +146,10 @@ func TestNewCommand_flags(t *testing.T) { //nolint:funlen
 			name: "global flags before the subcommand",
 			args: []string{"--log-level", "error", "serve"},
 			exp: &received{Serve: &serve.Args{
-				GlobalFlags: &flag.GlobalFlags{LogLevel: "error"},
-				Port:        8080,
-				Version:     "v1.2.3",
+				GlobalFlags:    &flag.GlobalFlags{LogLevel: "error"},
+				Port:           8080,
+				Version:        "v1.2.3",
+				PRPollInterval: 5 * time.Minute,
 			}},
 		},
 	}
@@ -168,6 +184,7 @@ func TestNewCommand_errors(t *testing.T) {
 		{name: "removed subcommand", args: []string{"track-items"}},
 		{name: "unknown flag", args: []string{"serve", "--foo"}},
 		{name: "invalid value", args: []string{"serve", "--port", "abc"}},
+		{name: "negative pr poll interval", args: []string{"serve", "--pr-poll-interval", "-1m"}},
 		{name: "invalid environment variable", args: []string{"serve"}, env: map[string]string{"SAKI_PORT": "abc"}},
 		{name: "h alias", args: []string{"h", "serve"}},
 		{name: "assignee with an argument", args: []string{"assignee", "foo"}},
