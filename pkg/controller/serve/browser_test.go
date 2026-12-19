@@ -88,6 +88,19 @@ func startBrowser(t *testing.T) *testBrowser {
 	return &testBrowser{ctx: browserCtx}
 }
 
+// taskTime is the modification time of every task.yaml the browser tests write. The list is
+// sorted by the time the tasks were updated and then by their directory names, so the same
+// time keeps the rows in the order of the names even if writing the tasks crosses a minute.
+var taskTime = time.Date(2026, 1, 2, 3, 4, 0, 0, time.UTC) //nolint:gochecknoglobals
+
+// writeBrowserTask writes task.yaml of a task the browser tests show, with taskTime as its
+// modification time.
+func writeBrowserTask(t *testing.T, tasksDir, dir, content string) {
+	t.Helper()
+	writeTask(t, tasksDir, dir, content)
+	setMtime(t, filepath.Join(tasksDir, dir, "task.yaml"), taskTime)
+}
+
 // browserTasks writes the tasks the browser tests show: 11 tasks, so that a page size of 10
 // makes two pages. Every task has the tag "all" and the word "task" in its name, so that
 // tag:all and task are two queries that match all of them.
@@ -103,7 +116,7 @@ func browserTasks(t *testing.T) string {
 		case 2:
 			status = "done"
 		}
-		writeTask(t, dir, name, fmt.Sprintf("name: %s\nstatus: %s\ntags:\n  - all\n", name, status))
+		writeBrowserTask(t, dir, name, fmt.Sprintf("name: %s\nstatus: %s\ntags:\n  - all\n", name, status))
 	}
 	return dir
 }
@@ -344,17 +357,52 @@ type pageState struct {
 	DeleteDisabled bool     `json:"deleteDisabled"`
 	Stored         *string  `json:"stored"`
 	Toast          *string  `json:"toast"`
+	// Count is the count of the tasks next to the search box.
+	Count   string `json:"count"`
+	NoMatch bool   `json:"noMatch"`
+	// URLPage is the page in the URL, or nil if the URL has none.
+	URLPage      *string `json:"urlPage"`
+	HistoryLen   int     `json:"historyLen"`
+	PrevDisabled bool    `json:"prevDisabled"`
+	NextDisabled bool    `json:"nextDisabled"`
+	PageSize     string  `json:"pageSize"`
+	// StoredPageSize is the page size saved in localStorage.
+	StoredPageSize *string `json:"storedPageSize"`
+	// HiddenColumns are the columns whose heading and cells are all hidden, and MixedColumns
+	// those of which some are hidden and some are shown. A cell's display is its own, so the
+	// cells of rows hidden by the search or the pager count too.
+	HiddenColumns []string `json:"hiddenColumns"`
+	MixedColumns  []string `json:"mixedColumns"`
+	// Unchecked are the columns whose checkbox isn't checked.
+	Unchecked []string `json:"unchecked"`
+	// StoredHidden is the hidden columns saved in localStorage.
+	StoredHidden *string `json:"storedHidden"`
 }
 
 const stateJS = `(() => {
   const el = (id) => document.getElementById(id);
   const shown = (e) => getComputedStyle(e).display !== "none";
   const select = el("saved-queries");
-  let stored = null;
-  try {
-    stored = localStorage.getItem("saki.tasks.savedQueries");
-  } catch {
-    // The test may make the browser refuse to read.
+  const read = (key) => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      // The test may make the browser refuse to read.
+      return null;
+    }
+  };
+  const stored = read("saki.tasks.savedQueries");
+  const boxes = [...document.querySelectorAll("#columns input[data-col]")];
+  const hiddenColumns = [];
+  const mixedColumns = [];
+  for (const box of boxes) {
+    const cells = [...document.querySelectorAll(` + "`th[data-col=\"${box.dataset.col}\"], td[data-col=\"${box.dataset.col}\"]`" + `)];
+    const hidden = cells.filter((c) => !shown(c)).length;
+    if (hidden === cells.length) {
+      hiddenColumns.push(box.dataset.col);
+    } else if (hidden > 0) {
+      mixedColumns.push(box.dataset.col);
+    }
   }
   return {
     query: el("search").value,
@@ -368,6 +416,18 @@ const stateJS = `(() => {
     deleteDisabled: el("delete-query").disabled,
     stored,
     toast: shown(el("toast")) ? el("toast").textContent : null,
+    count: el("search-count").textContent,
+    noMatch: shown(el("no-match")),
+    urlPage: new URL(location.href).searchParams.get("page"),
+    historyLen: history.length,
+    prevDisabled: el("page-prev").disabled,
+    nextDisabled: el("page-next").disabled,
+    pageSize: el("page-size").value,
+    storedPageSize: read("saki.tasks.pageSize"),
+    hiddenColumns,
+    mixedColumns,
+    unchecked: boxes.filter((b) => !b.checked).map((b) => b.dataset.col),
+    storedHidden: read("saki.tasks.hiddenColumns"),
   };
 })()`
 
