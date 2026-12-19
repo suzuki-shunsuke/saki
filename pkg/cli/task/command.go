@@ -4,6 +4,7 @@ package task
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -55,7 +56,8 @@ arguments when a value starts with "-", or it is read as a flag.`,
 		newSet(newCtrl),
 		newAdd(newCtrl),
 		newRemove(newCtrl),
-		newAddSession(newCtrl, getenv),
+		newSetSession(newCtrl, getenv),
+		newAddSession(),
 	)
 	return cmd
 }
@@ -77,13 +79,13 @@ func newCreate(newCtrl func(*cobra.Command) *ctrl.Controller, assignee Assignee)
 It fails when task.yaml exists.
 
 Every key is written: name (the task id), description, type, status, tags, assignees,
-claude_sessions, project, parent_task, sub_tasks, derived_from, derived_tasks,
+session, parent_session, project, parent_task, sub_tasks, derived_from, derived_tasks,
 repositories, issues, and pull_requests.
 
 status defaults to todo, doing for pr-review, and not-started for project. assignees is
 the login 'saki assignee' prints unless --assignee is given; when it can't be decided,
-assignees is left empty with a warning. claude_sessions is empty: add the session with
-add-session.
+assignees is left empty with a warning. session and parent_session are empty: set them
+with set-session.
 
 $ saki task create foo --description 'Fix X: when Y' --status overview-design \
     --tag saki --repository https://github.com/suzuki-shunsuke/saki
@@ -176,29 +178,63 @@ removed old-id from sub_tasks of foo`,
 	}
 }
 
-func newAddSession(newCtrl func(*cobra.Command) *ctrl.Controller, getenv func(string) string) *cobra.Command {
-	var id, description string
+func newSetSession(newCtrl func(*cobra.Command) *ctrl.Controller, getenv func(string) string) *cobra.Command {
+	in := &ctrl.SetSessionInput{}
 	cmd := &cobra.Command{
-		Use:   "add-session <task id>",
-		Short: "Add a Claude Code session to claude_sessions of task.yaml",
-		Long: `Add a Claude Code session to the end of claude_sessions of task.yaml.
+		Use:   "set-session <task id>",
+		Short: "Set session or parent_session of task.yaml",
+		Long: `Set session of task.yaml to a Claude Code session, or parent_session with --parent.
+
+session is the session working on the task: saki serve's open button opens it, its new
+button doesn't start another session while it is set, and the events of the task's pull
+requests are sent to it. parent_session is the session that only created the task for
+another task, such as from its Follow-ups: it is a record, which saki serve doesn't open.
 
 The session is the one in CLAUDE_CODE_SESSION_ID, which Claude Code sets, unless --id is
-given. When the session is already there, it isn't added again; then --description, if
-given, replaces the description of the session, so that a session can add its summary
-later.
+given. A session already there is replaced. --clear empties the key instead, so that
+saki serve starts a new session for the task.
 
-$ saki task add-session foo --description "Design the overview"
-added the session 0799e9a8-... to claude_sessions of foo`,
+$ saki task set-session foo
+set session of foo to 0799e9a8-...
+$ saki task set-session --parent foo
+$ saki task set-session --clear foo`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !cmd.Flags().Changed("id") {
-				id = getenv("CLAUDE_CODE_SESSION_ID")
+			in.ID = args[0]
+			if in.Clear {
+				if cmd.Flags().Changed("id") {
+					return errors.New("--clear and --id can't be given together")
+				}
+				in.SessionID = ""
+			} else if !cmd.Flags().Changed("id") {
+				in.SessionID = getenv("CLAUDE_CODE_SESSION_ID")
 			}
-			return newCtrl(cmd).AddSession(args[0], id, description)
+			return newCtrl(cmd).SetSession(in)
 		},
 	}
-	cmd.Flags().StringVar(&id, "id", "", "the session id (default: $CLAUDE_CODE_SESSION_ID)")
-	cmd.Flags().StringVar(&description, "description", "", "the summary of the session and how it relates to the task")
+	fs := cmd.Flags()
+	fs.StringVar(&in.SessionID, "id", "", "the session id (default: $CLAUDE_CODE_SESSION_ID)")
+	fs.BoolVar(&in.Parent, "parent", false, "set parent_session instead of session")
+	fs.BoolVar(&in.Clear, "clear", false, "empty the key instead of setting a session")
+	return cmd
+}
+
+// newAddSession returns the removed add-session command. It is kept hidden, so that a
+// session following an old flow gets an error telling which command to use instead of
+// "unknown command". It accepts the old arguments and flags, so that cobra doesn't fail
+// on them before the error.
+func newAddSession() *cobra.Command {
+	var id, description string
+	cmd := &cobra.Command{
+		Use:    "add-session <task id>",
+		Short:  "Removed: use set-session",
+		Hidden: true,
+		Args:   cobra.ArbitraryArgs,
+		RunE: func(*cobra.Command, []string) error {
+			return ctrl.ErrAddSessionRemoved
+		},
+	}
+	cmd.Flags().StringVar(&id, "id", "", "ignored")
+	cmd.Flags().StringVar(&description, "description", "", "ignored")
 	return cmd
 }

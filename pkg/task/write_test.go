@@ -41,7 +41,7 @@ type: implementation # implementation, investigation, project
 status: todo # backlog, todo, doing
 tags: []
 assignees: [] # GitHub logins
-claude_sessions: [] # - id: <session id>
+session: "" # <session id>
 project: ""
 parent_task: ""
 sub_tasks: []
@@ -79,7 +79,7 @@ type: "project" # implementation, investigation, project
 status: todo # backlog, todo, doing
 tags: []
 assignees: [] # GitHub logins
-claude_sessions: [] # - id: <session id>
+session: "" # <session id>
 project: ""
 parent_task: ""
 sub_tasks: []
@@ -110,7 +110,7 @@ type: implementation # implementation, investigation, project
 status: todo # backlog, todo, doing
 tags: []
 assignees: [] # GitHub logins
-claude_sessions: [] # - id: <session id>
+session: "" # <session id>
 project: ".inf"
 parent_task: ""
 sub_tasks: []
@@ -144,7 +144,7 @@ status: todo # backlog, todo, doing
 tags: []
 assignees: # GitHub logins
   - "octocat"
-claude_sessions: [] # - id: <session id>
+session: "" # <session id>
 project: ""
 parent_task: ""
 sub_tasks: []
@@ -161,30 +161,30 @@ pull_requests:
 `,
 		},
 		{
-			name: "claude_sessions with a multi-line description",
+			name: "the old claude_sessions is kept as is, and a missing parent_session is added",
 			src: `name: foo
 claude_sessions:
   - id: a
     description: |
       line 1
       line 2
-  - id: b
-    description: "x
-      y"
+session: ""
 status: doing
 `,
 			update: func(tk *task.Task) []string {
-				tk.ClaudeSessions = append(tk.ClaudeSessions, &task.ClaudeSession{ID: "c"})
-				return []string{task.KeyClaudeSessions}
+				tk.Session = "b"
+				tk.ParentSession = "c"
+				return []string{task.KeySession, task.KeyParentSession}
 			},
 			want: `name: foo
 claude_sessions:
-  - id: "a"
-    description: "line 1\nline 2\n"
-  - id: "b"
-    description: "x y"
-  - id: "c"
+  - id: a
+    description: |
+      line 1
+      line 2
+session: "b"
 status: doing
+parent_session: "c"
 `,
 		},
 		{
@@ -324,13 +324,13 @@ func TestCreate(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "foo")
 	tk := &task.Task{
-		Name:           "foo",
-		Description:    "Fix X: when Y",
-		Type:           "implementation",
-		Status:         "todo",
-		Assignees:      []string{"octocat"},
-		ClaudeSessions: nil,
-		Repositories:   []string{"https://github.com/o/r"},
+		Name:          "foo",
+		Description:   "Fix X: when Y",
+		Type:          "implementation",
+		Status:        "todo",
+		Assignees:     []string{"octocat"},
+		ParentSession: "p",
+		Repositories:  []string{"https://github.com/o/r"},
 	}
 	if err := task.Create(dir, tk); err != nil {
 		t.Fatal(err)
@@ -342,7 +342,8 @@ status: "todo"
 tags: []
 assignees:
   - "octocat"
-claude_sessions: []
+session: ""
+parent_session: "p"
 project: ""
 parent_task: ""
 sub_tasks: []

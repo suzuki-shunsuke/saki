@@ -26,8 +26,8 @@ const (
 
 // resume starts Claude Code resuming the session in a new tab, because no pane of the task
 // t's sessions was found. Before that, it focuses the pane it resumed the session in before,
-// or a pane in the task's tab (see focusTaskTab). session is the session written last in
-// claude_sessions, and agents are the agents herdr listed.
+// or a pane in the task's tab (see focusTaskTab). session is session of task.yaml, and
+// agents are the agents herdr listed.
 func (l *Launcher) resume(ctx context.Context, logger *slog.Logger, t *task.Task, session string, agents []herdr.Agent) *focusResponse {
 	// Marked before looking for a pane, so that a click while the session is being resumed,
 	// when herdr doesn't see Claude Code in its pane yet, doesn't forget the pane.
@@ -46,7 +46,7 @@ func (l *Launcher) resume(ctx context.Context, logger *slog.Logger, t *task.Task
 	}
 	if !claudesession.IsValidID(session) {
 		// The ID is typed into a shell by herdr, so only a UUID is passed.
-		return &focusResponse{Result: resumeInvalidSession, Message: "The session ID of " + t.Dir + " is invalid: " + session}
+		return &focusResponse{Result: resumeInvalidSession, Message: "The session ID of " + t.Dir + " is invalid: " + session + clearSessionHint(t.Dir)}
 	}
 	return l.resumeInTab(ctx, logger, t, session)
 }
@@ -56,7 +56,7 @@ func (l *Launcher) resumeInTab(ctx context.Context, logger *slog.Logger, t *task
 	record, err := claudesession.Find(l.ConfigDir, session)
 	if err != nil {
 		if errors.Is(err, claudesession.ErrNotFound) {
-			return &focusResponse{Result: resumeNoRecord, Message: "No record of the session " + session + " of " + t.Dir}
+			return &focusResponse{Result: resumeNoRecord, Message: "No record of the session " + session + " of " + t.Dir + clearSessionHint(t.Dir)}
 		}
 		return l.resumeError(logger, err)
 	}
@@ -66,7 +66,7 @@ func (l *Launcher) resumeInTab(ctx context.Context, logger *slog.Logger, t *task
 	}
 	dir, fallback := l.resumeDir(first, last)
 	if dir == "" {
-		return &focusResponse{Result: resumeNoDir, Message: "The directories of the session of " + t.Dir + " no longer exist"}
+		return &focusResponse{Result: resumeNoDir, Message: "The directories of the session of " + t.Dir + " no longer exist" + clearSessionHint(t.Dir)}
 	}
 	label, reuse, _ := sessionTab(t)
 	job := &launchJob{
@@ -218,4 +218,10 @@ func (l *Launcher) forgetPane(session string) {
 	l.resumeMu.Lock()
 	defer l.resumeMu.Unlock()
 	delete(l.resumedPanes, session)
+}
+
+// clearSessionHint tells how to start a new session for the task in the directory dir when
+// its session can't be resumed: emptying session lets the open and new buttons start one.
+func clearSessionHint(dir string) string {
+	return ". Run 'saki task set-session --clear " + dir + "' to start a new session with the open or new button"
 }

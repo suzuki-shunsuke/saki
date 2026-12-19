@@ -153,7 +153,7 @@ th {
 <tr>{{range .Columns}}<th data-col="{{.Key}}">{{.Key}}</th>{{end}}</tr>
 </thead>
 <tbody>
-{{range .Rows}}<tr data-dir="{{.Dir}}" data-name="{{.Name}}" data-description="{{.Description}}" data-type="{{.Type}}" data-status="{{.Status}}" data-assignees="{{.Assignees}}" data-project="{{.Project}}" data-tags="{{.Tags}}" data-repos="{{.Repos}}" data-issues="{{.Issues}}" data-prs="{{.PRs}}">{{range .Cells}}<td data-col="{{.Key}}">{{if eq .Key "name"}}<button type="button" class="mo-button" title="Open the documents in mo">mo</button><button type="button" class="new-button" title="Start a new Claude Code session for this task in a new herdr tab">new</button><button type="button" class="open-button" title="Open the Claude Code session of this task: focus its herdr pane, resume it in a new herdr tab if it has no pane, or start a new session if the task has none">open</button>{{end}}{{range .Items}}<div>{{if .URL}}<a href="{{.URL}}" title="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}</div>{{end}}</td>{{end}}</tr>
+{{range .Rows}}{{$hasSession := .HasSession}}<tr data-dir="{{.Dir}}" data-name="{{.Name}}" data-description="{{.Description}}" data-type="{{.Type}}" data-status="{{.Status}}" data-assignees="{{.Assignees}}" data-project="{{.Project}}" data-tags="{{.Tags}}" data-repos="{{.Repos}}" data-issues="{{.Issues}}" data-prs="{{.PRs}}">{{range .Cells}}<td data-col="{{.Key}}">{{if eq .Key "name"}}<button type="button" class="mo-button" title="Open the documents in mo">mo</button>{{if $hasSession}}<button type="button" class="new-button" title="This task already has a session: use open. To start over with a clean context, run /clear in its pane" disabled>new</button>{{else}}<button type="button" class="new-button" title="Start a new Claude Code session for this task in a new herdr tab, or focus the Claude Code pane in the tab of the task if there is one">new</button>{{end}}<button type="button" class="open-button" title="Open the Claude Code session of this task (session in task.yaml): focus its herdr pane, resume it in a new herdr tab if it has no pane, or start a new session if the task has none">open</button>{{end}}{{range .Items}}<div>{{if .URL}}<a href="{{.URL}}" title="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}</div>{{end}}</td>{{end}}</tr>
 {{end}}</tbody>
 </table>
 <p id="no-match" hidden>No tasks match.</p>
@@ -750,14 +750,15 @@ const postJSON = (path, body) => fetch(path, {
 
 (() => {
   // Clicking a new button starts a new Claude Code session for the task in a new herdr tab,
-  // rather than opening a session it already has, such as the session it was created in.
-  // Clicking an open button focuses the herdr pane of the task's Claude Code session, resumes
-  // the session in a new tab when it has no pane, or starts a new session when the task has
-  // none. A button can't be clicked again until the result comes back, so that a double
-  // click doesn't open two tabs. A tab already reviewing the pull request isn't a success,
-  // as with the form.
+  // or focuses the Claude Code pane in the task's tab, when the task has no session yet. The
+  // new button of a task with a session is disabled by the server. Clicking an open button
+  // focuses the herdr pane of the task's Claude Code session, resumes the session in a new
+  // tab when it has no pane, or starts a new session when the task has none. A button can't
+  // be clicked again until the result comes back, so that a double click doesn't open two
+  // tabs: data-pending marks it while it waits. A tab already reviewing the pull request
+  // isn't a success, as with the form.
   const sessionButtons = [
-    { selector: ".new-button", path: "/new", label: "new", pending: "Starting...", success: ["started"] },
+    { selector: ".new-button", path: "/new", label: "new", pending: "Starting...", success: ["started", "focused"] },
     {
       selector: ".open-button",
       path: "/open",
@@ -772,11 +773,12 @@ const postJSON = (path, body) => fetch(path, {
       return;
     }
     const button = e.target.closest(kind.selector);
-    if (button.disabled) {
+    if (button.disabled || button.dataset.pending !== undefined) {
       return;
     }
     const tr = button.closest("tr");
     button.disabled = true;
+    button.dataset.pending = "";
     button.textContent = kind.pending;
     try {
       const res = await postJSON(kind.path, { task: tr.dataset.dir ?? "" });
@@ -785,6 +787,7 @@ const postJSON = (path, body) => fetch(path, {
     } catch (err) {
       showToast(`Failed to request: ${err}`, false);
     } finally {
+      delete button.dataset.pending;
       button.disabled = false;
       button.textContent = kind.label;
     }
@@ -917,7 +920,7 @@ const postJSON = (path, body) => fetch(path, {
   // after moving to another window (e.g. to paste what was copied) it would otherwise stop
   // the update until the page is clicked.
   const busy = () => {
-    if (tbody.querySelector(".new-button:disabled, .open-button:disabled") !== null) {
+    if (tbody.querySelector(".new-button[data-pending], .open-button[data-pending]") !== null) {
       return true;
     }
     if (!document.hasFocus()) {

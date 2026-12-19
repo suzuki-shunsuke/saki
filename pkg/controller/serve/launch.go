@@ -21,13 +21,15 @@ import (
 const (
 	launchStarted      = "started"
 	launchOutsideHerdr = "outside_herdr"
-	launchUnavailable  = "unavailable"
-	launchBlocked      = "blocked"
-	launchError        = "error"
-	launchEmpty        = "empty"
-	launchTooLong      = "too_long"
-	launchInvalidURL   = "invalid_url"
-	launchBadRequest   = "bad_request"
+	// newHasSession is the result of the new button of a task with a session.
+	newHasSession     = "has_session"
+	launchUnavailable = "unavailable"
+	launchBlocked     = "blocked"
+	launchError       = "error"
+	launchEmpty       = "empty"
+	launchTooLong     = "too_long"
+	launchInvalidURL  = "invalid_url"
+	launchBadRequest  = "bad_request"
 
 	// launchFocusedExisting means a tab was already reviewing the pull request, and it was
 	// focused instead of starting another review.
@@ -183,7 +185,7 @@ func reviewJob(text string) (*launchJob, *focusResponse) {
 
 // sessionJob returns the job to start a new Claude Code session for the task t of tasksDir,
 // so that the task is worked on in its own session rather than in the session it was
-// created in. The session adds its own ID to claude_sessions, so that the task's open
+// created in. The session sets session of task.yaml to its own ID, so that the task's open
 // button focuses it afterwards. absTasksDir is the absolute path of tasksDir, given to the
 // command adding the ID, so that it works after the session has moved to another directory.
 // A review of pr-review is resumed with pr-review (see reviewSessionJob).
@@ -253,10 +255,10 @@ func taskRepo(t *task.Task) string {
 	return repo
 }
 
-// appendSessionPrompt asks the new session to add its own ID to the task's claude_sessions
-// with 'saki task add-session', which writes task.yaml without breaking it.
+// appendSessionPrompt asks the new session to set session of the task to its own ID with
+// 'saki task set-session', which writes task.yaml without breaking it.
 func appendSessionPrompt(absTasksDir, id string) string {
-	return " Add this session's ID to claude_sessions of the task by running `saki task add-session --tasks-dir " +
+	return " Set session of the task to this session's ID by running `saki task set-session --tasks-dir " +
 		shellQuote(filepath.ToSlash(absTasksDir)) + " " + shellQuote(id) + "`."
 }
 
@@ -534,7 +536,11 @@ func serveNotify(ctx context.Context, logger *slog.Logger, l *Launcher, tasksDir
 }
 
 // serveNew handles POST /new, which starts a new Claude Code session for a task in a new
-// herdr tab.
+// herdr tab. A task with a session in task.yaml is refused with has_session: its open button
+// opens the session, and /clear in its pane starts over with a clean context. A task without
+// one is opened as its open button does (see openWithoutSession), so that a Claude Code pane
+// already in the task's tab, such as that of the session started by an earlier click that
+// hasn't written its ID yet, is focused instead of starting a second session.
 func serveNew(w http.ResponseWriter, r *http.Request, logger *slog.Logger, l *Launcher, tasksDir string) {
 	dir, ok := readTaskRequest(w, r, logger)
 	if !ok {
@@ -543,14 +549,19 @@ func serveNew(w http.ResponseWriter, r *http.Request, logger *slog.Logger, l *La
 	var res *focusResponse
 	if t := findTask(tasksDir, dir); t == nil {
 		res = &focusResponse{Result: focusUnknownTask, Message: dir + " isn't found"}
+	} else if t.Session != "" {
+		res = &focusResponse{
+			Result:  newHasSession,
+			Message: dir + " already has a session: use open. To start over with a clean context, run /clear in its pane",
+		}
 	} else {
-		res = l.startSession(r.Context(), logger, tasksDir, t)
+		res = l.openWithoutSession(r.Context(), logger, tasksDir, t)
 	}
 	writeJSON(w, logger, http.StatusOK, res)
 }
 
 // startSession starts a new Claude Code session for the task t in a new herdr tab, when its
-// new button is clicked, or its open button is clicked and it has no session yet. While a
+// new or open button is clicked and it has no session yet. While a
 // session is being started for a task other than a review of pr-review, another one isn't:
 // the result is already_starting. A review of pr-review focuses the tab already reviewing
 // the pull request instead (see reviewSessionJob).
@@ -564,13 +575,13 @@ func (l *Launcher) startSession(ctx context.Context, logger *slog.Logger, tasksD
 	return l.launchSession(ctx, logger, tasksDir, t)
 }
 
-// openWithoutSession opens the task t, which has no session in claude_sessions, when its
-// open button is clicked. It focuses a Claude Code pane in the task's tab, "task <task id>",
-// and otherwise starts a new session as the new button does. The pane is focused whether or
-// not herdr knows its session: with no session written, there is none to compare with. It
-// is the session started by the new button or the open button that hasn't written its ID
-// yet, or the session started from the new task form, which never writes it. A review of
-// pr-review is started as the new button does (see startSession).
+// openWithoutSession opens the task t, which has no session in task.yaml, when its
+// new or open button is clicked. It focuses a Claude Code pane in the task's tab, "task <task
+// id>", and otherwise starts a new session. The pane is focused whether or not herdr knows
+// its session: with no session written, there is none to compare with. It is the session
+// started by the new button or the open button that hasn't written its ID yet, or the session
+// started from the new task form before it writes its ID. A review of pr-review is started by
+// startSession, which focuses the tab already reviewing the pull request.
 func (l *Launcher) openWithoutSession(ctx context.Context, logger *slog.Logger, tasksDir string, t *task.Task) *focusResponse {
 	if t.Type == task.TypePRReview {
 		return l.startSession(ctx, logger, tasksDir, t)

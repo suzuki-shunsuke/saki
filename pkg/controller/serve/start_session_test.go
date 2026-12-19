@@ -213,11 +213,40 @@ func TestOpenWithoutSessionFocusesTab(t *testing.T) {
 			if diff := cmp.Diff([]string{"tab list"}, f.calls); diff != "" {
 				t.Errorf("calls (-want +got):\n%s", diff)
 			}
-			// The new button still starts another session.
-			if got := postNew(t, newStartingHandler(t, f), "one"); got.Result != "started" {
-				t.Errorf("new = %+v, want started", got)
+			// The new button focuses it too, rather than starting a second session.
+			f.focused = nil
+			if got := postNew(t, newStartingHandler(t, f), "one"); got != want {
+				t.Errorf("new = %+v, want %+v", got, want)
+			}
+			if diff := cmp.Diff([]string{"w3:p4"}, f.focused); diff != "" {
+				t.Errorf("focused by new (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+// TestNewWithSession clicks the new button of a task with a session: it's refused without
+// calling herdr, and parent_session alone doesn't count as a session.
+func TestNewWithSession(t *testing.T) {
+	t.Parallel()
+	f := &fakeHerdr{}
+	dir := emptyTasksDir(t)
+	writeTask(t, dir, "one", "name: one\nsession: s1\n")
+	writeTask(t, dir, "draft", "name: draft\nparent_session: s1\n")
+	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, f, nil, newLauncher(f))
+	got := postNew(t, h, "one")
+	want := focusResult{
+		Result:  "has_session",
+		Message: "one already has a session: use open. To start over with a clean context, run /clear in its pane",
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("response (-want +got):\n%s", diff)
+	}
+	if len(f.calls) != 0 {
+		t.Errorf("herdr was called: %v", f.calls)
+	}
+	if got := postNew(t, h, "draft"); got.Result != "started" {
+		t.Errorf("new of a task with only parent_session = %+v, want started", got)
 	}
 }
 

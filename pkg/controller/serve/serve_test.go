@@ -73,9 +73,8 @@ tags: [saki, web]
 repositories: [https://github.com/suzuki-shunsuke/saki]
 issues: [owner/repo#1, "https://github.com/suzuki-shunsuke/saki/issues/1#issuecomment-2"]
 pull_requests: ["javascript:alert(1)", https://github.com/suzuki-shunsuke/saki/pull/105]
-claude_sessions:
-  - id: abc
-    description: wrote the overview
+session: abc
+parent_session: def
 `)
 	writeTask(t, dir, "beta", "name: beta\n")
 	// beta is updated later, so it comes first even though its name sorts after alpha.
@@ -99,7 +98,8 @@ claude_sessions:
 	for _, want := range []string{
 		// Every column has a checkbox and a header.
 		`<input type="checkbox" data-col="name" checked>`,
-		`<input type="checkbox" data-col="claude_sessions" checked>`,
+		`<input type="checkbox" data-col="session" checked>`,
+		`<input type="checkbox" data-col="parent_session" checked>`,
 		`<th data-col="pull_requests">pull_requests</th>`,
 		// Values are escaped.
 		`<td data-col="description"><div>first &lt;task&gt;</div></td>`,
@@ -116,7 +116,11 @@ claude_sessions:
 		// Other values stay text.
 		`<td data-col="issues"><div>owner/repo#1</div><div>`,
 		`<td data-col="pull_requests"><div>javascript:alert(1)</div><div>`,
-		`<td data-col="claude_sessions"><div>abc: wrote the overview</div></td>`,
+		`<td data-col="session"><div>abc</div></td>`,
+		`<td data-col="parent_session"><div>def</div></td>`,
+		// The new button of a task with a session is disabled; beta, without one, isn't.
+		`title="This task already has a session: use open. To start over with a clean context, run /clear in its pane" disabled>new</button>`,
+		`title="Start a new Claude Code session for this task in a new herdr tab, or focus the Claude Code pane in the tab of the task if there is one">new</button>`,
 		// updated_at is in the local time zone, by the minute.
 		`<td data-col="updated_at"><div>2026-11-25 09:30</div></td>`,
 		`<input type="checkbox" data-col="updated_at" checked>`,
@@ -297,7 +301,7 @@ func TestHandlerColumnOrder(t *testing.T) {
 	}
 	want := []string{
 		"name", "description", "type", "status", "assignees", "project", "updated_at", "tags", "parent_task",
-		"sub_tasks", "derived_from", "derived_tasks", "repositories", "issues", "pull_requests", "claude_sessions",
+		"sub_tasks", "derived_from", "derived_tasks", "repositories", "issues", "pull_requests", "session", "parent_session",
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("columns (-want +got):\n%s", diff)

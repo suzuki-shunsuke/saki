@@ -33,8 +33,11 @@ tags:
   - saki
 assignees:
   - octocat
+session: abc
+parent_session: def
+# claude_sessions was replaced with session and parent_session, and is ignored.
 claude_sessions:
-  - id: abc
+  - id: ghi
     description: wrote the overview
 parent_task: parent
 sub_tasks:
@@ -65,7 +68,7 @@ unknown_key: ignored
 	writeFile(t, filepath.Join(dir, "invalid", "task.yaml"), "name: [\n")
 	writeFile(t, filepath.Join(dir, "wrong_list", "task.yaml"), "tags: foo\n")
 	writeFile(t, filepath.Join(dir, "wrong_assignees", "task.yaml"), "assignees: octocat\n")
-	writeFile(t, filepath.Join(dir, "wrong_session", "task.yaml"), "claude_sessions:\n  - abc\n")
+	writeFile(t, filepath.Join(dir, "wrong_session", "task.yaml"), "session:\n  - abc\n")
 	return dir
 }
 
@@ -95,25 +98,24 @@ func TestRead(t *testing.T) {
 	// The most recently updated first, and then by the directory names.
 	wantTasks := []*task.Task{
 		{
-			Name:        "full",
-			Description: "a task with every key",
-			Type:        "implementation",
-			Status:      "doing",
-			Project:     "proj",
-			Tags:        []string{"saki"},
-			Assignees:   []string{"octocat"},
-			ClaudeSessions: []*task.ClaudeSession{
-				{ID: "abc", Description: "wrote the overview"},
-			},
-			ParentTask:   "parent",
-			SubTasks:     []string{"sub"},
-			DerivedFrom:  "origin",
-			DerivedTasks: []string{"derived"},
-			Repositories: []string{"https://github.com/suzuki-shunsuke/saki"},
-			Issues:       []string{"https://github.com/suzuki-shunsuke/saki/issues/1"},
-			PullRequests: []string{"https://github.com/suzuki-shunsuke/saki/pull/2"},
-			Dir:          "full",
-			UpdatedAt:    base.Add(2 * time.Minute),
+			Name:          "full",
+			Description:   "a task with every key",
+			Type:          "implementation",
+			Status:        "doing",
+			Project:       "proj",
+			Tags:          []string{"saki"},
+			Assignees:     []string{"octocat"},
+			Session:       "abc",
+			ParentSession: "def",
+			ParentTask:    "parent",
+			SubTasks:      []string{"sub"},
+			DerivedFrom:   "origin",
+			DerivedTasks:  []string{"derived"},
+			Repositories:  []string{"https://github.com/suzuki-shunsuke/saki"},
+			Issues:        []string{"https://github.com/suzuki-shunsuke/saki/issues/1"},
+			PullRequests:  []string{"https://github.com/suzuki-shunsuke/saki/pull/2"},
+			Dir:           "full",
+			UpdatedAt:     base.Add(2 * time.Minute),
 		},
 		{Name: "", Dir: "empty", UpdatedAt: base},
 		{Name: "null-task", Dir: "null", UpdatedAt: base},

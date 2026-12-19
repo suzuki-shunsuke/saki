@@ -25,12 +25,12 @@ const notifyPR = "https://github.com/aquaproj/aqua/pull/1"
 func notifyTasksDir(t *testing.T, dirs ...string) string {
 	t.Helper()
 	tasks := map[string]string{
-		"dev":                    "name: dev\nclaude_sessions:\n  - id: s1\npull_requests:\n  - " + notifyPR + "\n",
-		"parent":                 "name: parent\nclaude_sessions:\n  - id: s1\npull_requests:\n  - https://github.com/AquaProj/Aqua/pull/1\n",
-		"sub":                    "name: sub\nclaude_sessions:\n  - id: s1\npull_requests:\n  - " + notifyPR + "\n",
-		"review_aquaproj_aqua_1": "name: review_aquaproj_aqua_1\ntype: pr-review\nclaude_sessions:\n  - id: s3\npull_requests:\n  - " + notifyPR + "\n",
-		"stopped":                "name: stopped\nclaude_sessions:\n  - id: s9\npull_requests:\n  - " + notifyPR + "#issuecomment-1\n",
-		"other":                  "name: other\nclaude_sessions:\n  - id: s2\npull_requests:\n  - https://github.com/aquaproj/aqua/pull/2\n",
+		"dev":                    "name: dev\nsession: s1\npull_requests:\n  - " + notifyPR + "\n",
+		"parent":                 "name: parent\nsession: s1\npull_requests:\n  - https://github.com/AquaProj/Aqua/pull/1\n",
+		"sub":                    "name: sub\nsession: s1\npull_requests:\n  - " + notifyPR + "\n",
+		"review_aquaproj_aqua_1": "name: review_aquaproj_aqua_1\ntype: pr-review\nsession: s3\npull_requests:\n  - " + notifyPR + "\n",
+		"stopped":                "name: stopped\nsession: s9\npull_requests:\n  - " + notifyPR + "#issuecomment-1\n",
+		"other":                  "name: other\nsession: s2\npull_requests:\n  - https://github.com/aquaproj/aqua/pull/2\n",
 	}
 	dir := emptyTasksDir(t)
 	for _, d := range dirs {

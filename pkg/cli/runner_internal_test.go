@@ -306,7 +306,8 @@ func TestNewCommand_task(t *testing.T) {
 		{"task", "set", "--tasks-dir", tasksDir, "foo", "type", "project", "--status", "in-progress"},
 		{"task", "add", "--tasks-dir", tasksDir, "foo", "pull_requests", "https://github.com/o/r/pull/1"},
 		{"task", "remove", "--tasks-dir", tasksDir, "foo", "tags", "saki"},
-		{"task", "add-session", "--tasks-dir", tasksDir, "foo", "--description", "design"},
+		{"task", "set-session", "--tasks-dir", tasksDir, "foo"},
+		{"task", "set-session", "--tasks-dir", tasksDir, "foo", "--parent", "--id", "p1"},
 	}
 	for _, args := range steps {
 		if _, out, err := execute(t, args, env); err != nil {
@@ -320,8 +321,8 @@ func TestNewCommand_task(t *testing.T) {
 	want := &task.Task{
 		Name: "foo", Description: "Fix X: when Y", Type: "project", Status: "in-progress",
 		Tags: []string{}, Assignees: []string{"octocat"},
-		ClaudeSessions: []*task.ClaudeSession{{ID: "s1", Description: "design"}},
-		SubTasks:       []string{}, DerivedTasks: []string{}, Repositories: []string{}, Issues: []string{},
+		Session: "s1", ParentSession: "p1",
+		SubTasks: []string{}, DerivedTasks: []string{}, Repositories: []string{}, Issues: []string{},
 		PullRequests: []string{"https://github.com/o/r/pull/1"}, Dir: "foo",
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
@@ -330,5 +331,64 @@ func TestNewCommand_task(t *testing.T) {
 	// Without --tasks-dir, ./tasks is used, which doesn't exist in the test's directory.
 	if _, _, err := execute(t, []string{"task", "set", "foo", "status", "done"}, nil); err == nil {
 		t.Error("no error without the tasks directory")
+	}
+}
+
+func TestNewCommand_taskSetSession(t *testing.T) {
+	t.Parallel()
+	tasksDir := filepath.Join(t.TempDir(), "tasks")
+	if err := os.Mkdir(tasksDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"CLAUDE_CODE_SESSION_ID": "s1"}
+	for _, args := range [][]string{
+		{"task", "create", "foo", "--tasks-dir", tasksDir, "--description", "foo"},
+		{"task", "set-session", "--tasks-dir", tasksDir, "foo"},
+	} {
+		if _, out, err := execute(t, args, env); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+	}
+	// --clear doesn't read CLAUDE_CODE_SESSION_ID, and can't be given with --id.
+	if _, out, err := execute(t, []string{"task", "set-session", "--tasks-dir", tasksDir, "foo", "--clear"}, env); err != nil {
+		t.Fatalf("--clear: %v\n%s", err, out)
+	}
+	if got, err := task.ReadTask(filepath.Join(tasksDir, "foo")); err != nil {
+		t.Fatal(err)
+	} else if got.Session != "" {
+		t.Errorf("session = %q after --clear", got.Session)
+	}
+	if _, _, err := execute(t, []string{"task", "set-session", "--tasks-dir", tasksDir, "foo", "--clear", "--id", "s2"}, env); err == nil {
+		t.Error("no error for --clear with --id")
+	}
+}
+
+// TestNewCommand_taskAddSession runs the removed add-session as before: its error tells
+// which command to use, and nothing is written.
+func TestNewCommand_taskAddSession(t *testing.T) {
+	t.Parallel()
+	tasksDir := filepath.Join(t.TempDir(), "tasks")
+	if err := os.Mkdir(tasksDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"CLAUDE_CODE_SESSION_ID": "s1"}
+	if _, out, err := execute(t, []string{"task", "create", "foo", "--tasks-dir", tasksDir, "--description", "foo"}, env); err != nil {
+		t.Fatalf("create: %v\n%s", err, out)
+	}
+	_, out, err := execute(t, []string{"task", "add-session", "--tasks-dir", tasksDir, "foo", "--description", "design"}, env)
+	if err == nil {
+		t.Fatal("add-session: no error")
+	}
+	for _, want := range []string{"set-session <task id>", "set-session --parent <task id>"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("add-session's error doesn't mention %q: %v\n%s", want, err, out)
+		}
+	}
+	got, err := task.ReadTask(filepath.Join(tasksDir, "foo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Session != "" || got.ParentSession != "" {
+		t.Errorf("add-session wrote session %q, parent_session %q", got.Session, got.ParentSession)
 	}
 }

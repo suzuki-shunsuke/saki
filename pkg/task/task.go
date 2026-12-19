@@ -40,27 +40,28 @@ type Task struct {
 	Project string   `yaml:"project"`
 	Tags    []string `yaml:"tags"`
 	// Assignees are the GitHub logins of the people in charge of the task.
-	Assignees      []string         `yaml:"assignees"`
-	ClaudeSessions []*ClaudeSession `yaml:"claude_sessions"`
-	ParentTask     string           `yaml:"parent_task"`
-	SubTasks       []string         `yaml:"sub_tasks"`
-	DerivedFrom    string           `yaml:"derived_from"`
-	DerivedTasks   []string         `yaml:"derived_tasks"`
-	Repositories   []string         `yaml:"repositories"`
-	Issues         []string         `yaml:"issues"`
-	PullRequests   []string         `yaml:"pull_requests"`
+	Assignees []string `yaml:"assignees"`
+	// Session is the ID of the Claude Code session dedicated to the task, or empty if none.
+	// saki serve's open button opens it, and the events of the task's pull requests are
+	// sent to it.
+	Session string `yaml:"session"`
+	// ParentSession is the ID of the Claude Code session that created the task for another
+	// task, such as from its Follow-ups, or empty if none. It is only a record: saki serve
+	// doesn't open it or send events to it.
+	ParentSession string   `yaml:"parent_session"`
+	ParentTask    string   `yaml:"parent_task"`
+	SubTasks      []string `yaml:"sub_tasks"`
+	DerivedFrom   string   `yaml:"derived_from"`
+	DerivedTasks  []string `yaml:"derived_tasks"`
+	Repositories  []string `yaml:"repositories"`
+	Issues        []string `yaml:"issues"`
+	PullRequests  []string `yaml:"pull_requests"`
 
 	// Dir is the task's directory name. It isn't read from task.yaml.
 	Dir string `yaml:"-"`
 	// UpdatedAt is the latest modification time of the files in the task's directory.
 	// See updatedAt for the files counted. It isn't read from task.yaml.
 	UpdatedAt time.Time `yaml:"-"`
-}
-
-// ClaudeSession is a Claude Code session related to a task.
-type ClaudeSession struct {
-	ID          string `yaml:"id"`
-	Description string `yaml:"description"`
 }
 
 // Failure is a task directory whose task.yaml couldn't be read.

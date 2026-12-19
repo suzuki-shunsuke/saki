@@ -134,7 +134,7 @@ func taskTabNotFoundCases() []taskTabCase {
 			task:      "invalid",
 			pane:      "w1:p1",
 			herdr:     &fakeHerdr{agents: taskTabAgents()[:3], tabs: taskTabs()},
-			want:      focusResult{Result: "invalid_session", Message: "The session ID of invalid is invalid: x; rm -rf ~"},
+			want:      focusResult{Result: "invalid_session", Message: "The session ID of invalid is invalid: x; rm -rf ~. Run 'saki task set-session --clear invalid' to start a new session with the open or new button"},
 			wantCalls: []string{"tab list"},
 		},
 	}
