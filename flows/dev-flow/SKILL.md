@@ -23,7 +23,7 @@ However, do not start it for small changes that need no design, such as typo fix
 If a human judges it necessary and explicitly invokes the skill, start the flow regardless of the size of the change.
 
 1. Look in tasks/ for a task corresponding to the request. Skip tasks whose `type` is `pr-review`: they are reviews of pull requests created by others, handled by the pr-review flow (`saki skill show pr-review`), not this flow. Also skip projects (`type: project`), unless the human asks about a project
-1. If there is none, generate the task documents from the templates before writing any code, write Background / What / Why / Scope / Out of Scope, and ask the human for a review (start from step 1 of Steps). If the request is too vague to write these, ask what they want implemented
+1. If there is none, create task.yaml with `saki task create` and generate the task documents from the templates before writing any code, write Background / What / Why / Scope / Out of Scope, and ask the human for a review (start from step 1 of Steps). If the request is too vague to write these, ask what they want implemented
     - If what to do (What) is not yet decided and investigation or organizing information is needed to decide it, start an investigation task (see "Investigation Tasks")
     - If the human asks to create a project, follow "Projects" instead
 1. If there is one, determine the progress from task.yaml's `type` and `status`, the Next Action at the top of `<task id>.md`, which sections are filled in, and the decision log in details.md, and resume from the next step. Name the herdr tab after the task (see "Naming the herdr Tab")
@@ -80,7 +80,7 @@ This doesn't apply to sub tasks or to a task split off during design (see "Docum
 
 In the original task's session (for a child project, follow "Nested Projects" instead of steps 1 to 3 below, and then steps 4 and 5):
 
-1. Decide the task id as "Task ID" says, and generate task.yaml and the documents from the templates
+1. Decide the task id as "Task ID" says, create task.yaml with `saki task create` (see "Writing task.yaml"), and generate the documents from the templates
     - Set `type` to `implementation`, or to `investigation` if deciding what to do needs investigation, whichever way the task is created
     - For a row of a project's Checklist, set `project` to the project id, and write the project in Background
     - Set `status` to `backlog`. The human raises it to `todo` to start the task this week
@@ -141,7 +141,7 @@ tasks/
 - The agent decides `<task id>` without asking the human (see "Task ID")
 - Create documents per task. If you decide to split a task during design, split the documents too. Scope / Out of Scope is the criterion for whether to accept review comments, so if it is not split per task, judgments become inconsistent
   - When creating multiple pull requests, create documents per pull request as sub tasks, and make each pull request's scope clear. Reduce rework by settling the pull requests needed for the whole parent task and each pull request's specification before creating any pull request
-- `task.yaml`: the task's metadata, generated from `saki skill show dev-flow templates/task.yaml` (see "task.yaml")
+- `task.yaml`: the task's metadata, created with `saki task create` (see "task.yaml")
 - `<task id>.md`: the README-equivalent document, generated from `saki skill show dev-flow templates/design.md` (`saki skill show dev-flow templates/investigation.md` for investigation tasks, `saki skill show dev-flow templates/project.md` for projects). Give it a unique name rather than something like README.md so it is distinguishable by file name. It starts with a short description of the task and the Next Action (see "The Head of the Task Document")
 - `details.md`: records what was discussed with the agent during design and the decisions made in review. Keeping it as primary information matters, but it grows large, is hard for humans to get the point of, and wastes context if the agent reads it all every time, so keep it separate from `<task id>.md`
 - `pr-explanation.md`: the PR Explanation (see "PR Explanation Format"). Not created for investigation tasks and projects
@@ -162,9 +162,9 @@ This applies to every task you create: a new task, a sub task, an investigation 
 The human may ask to change a task id at any time. When asked:
 
 1. Confirm that no directory in tasks/ uses the new id
-1. Rename `tasks/<old id>/` to `tasks/<new id>/` and `<old id>.md` to `<new id>.md`, and set `name` in task.yaml to the new id
+1. Rename `tasks/<old id>/` to `tasks/<new id>/` and `<old id>.md` to `<new id>.md`, and set `name` in task.yaml to the new id (`saki task set <new id> name <new id>`)
 1. Search tasks/ for the old id and replace the references to it with the new id
-    - In task.yaml: the parent's `sub_tasks`, the child's `parent_task`, the investigation task's `derived_tasks`, the derived task's `derived_from`, and `project` of the tasks and child projects of a project
+    - In task.yaml: the parent's `sub_tasks`, the child's `parent_task`, the investigation task's `derived_tasks`, the derived task's `derived_from`, and `project` of the tasks and child projects of a project. Replace an id in a list with `saki task remove` and then `saki task add`, and a single value with `saki task set`
     - In a project's Checklist: the links to the task's document
     - In documents: ids written in other tasks' Follow-ups, and the original task's id and links to its documents in the Background of tasks created from Follow-ups or from an investigation task
 1. Rename the herdr tab as "Naming the herdr Tab" says
@@ -279,8 +279,8 @@ pull_requests:
   - https://github.com/aquaproj/aqua-registry/pull/64947
 ```
 
-- When you create a task.yaml, run `saki assignee` and set `assignees` to a list of the one login it prints. This tells whose task a task is when tasks/ is shared with git. It applies to every task you create: a new task, a sub task, an investigation task, a task created from an investigation task or from Follow-ups, a task split off during design, and a task for a pull request that already exists
-    - If `saki assignee` fails, leave `assignees` empty (`[]`), tell the human in a sentence with its error, and continue. Don't retry
+- `saki task create` sets `assignees` to a list of the one login `saki assignee` prints. This tells whose task a task is when tasks/ is shared with git. It applies to every task you create: a new task, a sub task, an investigation task, a task created from an investigation task or from Follow-ups, a task split off during design, and a task for a pull request that already exists
+    - If the login can't be decided, `saki task create` leaves `assignees` empty with a warning. Tell the human in a sentence with the warning, and continue. Don't retry
     - Don't change `assignees` after creating the task, even when you resume a task created by someone else, and don't add it to a task.yaml that has none. The human edits it to add or change the people in charge
 - Update `status` as the steps progress (on entering each step, set the corresponding value above, and set `done` when the pull request is merged). While waiting for human approval, do not set `pending`; keep the value of that step. Update the Next Action at the top of `<task id>.md` at the same time (see "The Head of the Task Document"), and the project's document if the task belongs to one (see "Updating the Project")
 - Once a task is `done` or `cancel` and nothing is left for the human, clean it up (see "Cleaning Up a Finished Task")
@@ -288,11 +288,30 @@ pull_requests:
 - When you create a sub task, set both the parent's `sub_tasks` and the child's `parent_task`
 - When you create a task from an investigation task's Next Tasks, set both the investigation task's `derived_tasks` and the new task's `derived_from`. Distinguish these from sub tasks (one task split per pull request). Don't set them for a task created from an investigation task's Follow-ups: like a task created from an implementation task's Follow-ups, it is linked by the id written in the original task's Follow-ups and by the original task written in its Background
 
+#### Writing task.yaml
+
+Create and update task.yaml only with `saki task`. Don't write it with sed, an editor, or a heredoc: a value such as a description with `: ` can break the YAML, and then `saki serve` silently drops the task from its list. sed also differs between GNU and BSD. `saki task` writes every value as valid YAML, rewrites only the lines of the key it changes, and writes nothing when nothing changes. Read task.yaml as you like (e.g. with `cat` or `yq`).
+
+A task is given by its task id, without `tasks/`. The tasks directory is `./tasks`: when you have moved to another directory, such as a worktree, give its absolute path with `--tasks-dir`. Run `saki task <command> --help` for the details.
+
+| What | Command |
+|------|---------|
+| Create task.yaml | `saki task create <task id> --description '<short description>' --type <type> --status <status> [--repository <URL>] [--tag <tag>] [--project <id>] [--parent-task <id>] [--derived-from <id>]` |
+| Set a single value (`name`, `description`, `type`, `status`, `project`, `parent_task`, `derived_from`) | `saki task set <task id> <key> <value>` |
+| Change `type` and `status` together | `saki task set <task id> type <type> --status <status>` |
+| Add to a list (`tags`, `sub_tasks`, `derived_tasks`, `repositories`, `issues`, `pull_requests`) | `saki task add <task id> <key> <value>...` |
+| Remove from a list | `saki task remove <task id> <key> <value>...` |
+| Add this session to `claude_sessions` | `saki task add-session <task id> [--description '<summary>']` |
+
+- Quote values for the shell, e.g. the description in single quotes. Put `--` before the arguments when a value starts with `-`, e.g. `saki task set -- <task id> description '-x ...'`, or it is read as a flag
+- `status` must be one of the values of the task's type, and values with a control character, such as a tab or a line break, are rejected. If a command fails, fix the arguments as its error says; don't fall back to editing the file
+- `assignees` can't be changed with `saki task`: it is set by `saki task create` and edited by humans afterwards
+
 ## Steps
 
 ### 1. Settle the Direction (Human Approves)
 
-1. Generate task.yaml and the documents from the templates. Skip if they already exist. Once the task id is decided, name the herdr tab after the task (see "Naming the herdr Tab")
+1. Create task.yaml with `saki task create` and generate the documents from the templates. Skip if they already exist. Once the task id is decided, name the herdr tab after the task (see "Naming the herdr Tab")
 1. Write Background / What / Why / Scope / Out of Scope
     - This stage confirms that the problem being solved and the direction are right before thinking about details
     - See "Writing the Overview" for how to write it
@@ -433,7 +452,7 @@ Separating investigation from implementation lets the human approve the investig
 
 ### 1. Settle the Investigation's Direction (Human Approves)
 
-1. Generate task.yaml and the document from the templates. Skip if they already exist. Once the task id is decided, name the herdr tab after the task (see "Naming the herdr Tab")
+1. Create task.yaml with `saki task create` and generate the document from the templates. Skip if they already exist. Once the task id is decided, name the herdr tab after the task (see "Naming the herdr Tab")
 1. Write Background / What / Why / Scope / Out of Scope
     - Background: what is already known and the history, as premises for the investigation
     - What: what to investigate and organize
@@ -525,7 +544,7 @@ A draft of a project (see "Nested Projects") is `not-started` with the Next Acti
 
 ### Linking a Task to a Project
 
-- Write `project: <project id>` in the task's task.yaml. A task belongs to at most one project. The project's task.yaml has no list of its tasks: see the Checklist, or filter `saki serve`'s list by `project:`
+- Write `project: <project id>` in the task's task.yaml (`saki task set <task id> project <project id>`). A task belongs to at most one project. The project's task.yaml has no list of its tasks: see the Checklist, or filter `saki serve`'s list by `project:`
 - Write `project` only for a task that a row of the Checklist corresponds to
     - Don't write it for its sub tasks: the parent's row stands for them, and the sub tasks' agents update it
     - A task split off during design from a task of the project: write the same `project` and add a row
@@ -537,7 +556,7 @@ A draft of a project (see "Nested Projects") is `not-started` with the Next Acti
 
 ### The Flow of a Project
 
-1. When a human asks to create a project, generate task.yaml (`type: project`, `status: not-started`) and `<project id>.md` from the templates, and write the Checklist, Goal, Due Date, Why, and Background. Ask the human for the due date and its reason. Decide the kind of each row (a task to create, a child project to create, an existing task to link, or no task) as a proposal, and record it in details.md. Don't write `project` in existing tasks yet: if linked before the approval, their agents would rewrite the project's status and Next Action, and the approval would be lost. Name the herdr tab after the project as "Naming the herdr Tab" says
+1. When a human asks to create a project, create task.yaml with `saki task create <project id> --type project` (`status` is `not-started`) and generate `<project id>.md` from the templates, and write the Checklist, Goal, Due Date, Why, and Background. Ask the human for the due date and its reason. Decide the kind of each row (a task to create, a child project to create, an existing task to link, or no task) as a proposal, and record it in details.md. Don't write `project` in existing tasks yet: if linked before the approval, their agents would rewrite the project's status and Next Action, and the approval would be lost. Name the herdr tab after the project as "Naming the herdr Tab" says
     - Write it so that a human can read and explain it, without too much detail, with a Checklist enough to reach the Goal, and with the right kind for each row. Don't have an agent review it, as in step 1 of Steps
 1. Get the human's approval of the Goal, Due Date, Why, the Checklist, and the kind of each row, showing the project id with them
 1. Check the premise of the approved project once (see "Checking the Premise After Approval")
@@ -625,7 +644,7 @@ A large project may have a child project for a row too large for one task.
 
 - Write `project: <parent project id>` in the child project's task.yaml, and make the parent's row link to the child project's document. A project belongs to at most one parent project. There is no limit to the depth, but don't make a cycle
 - A child project goes through its own flow (see "The Flow of a Project") and is approved in its own session
-- When creating a child project as a draft, decide its id as "Task ID" says, generate task.yaml and `<project id>.md` from the templates (`templates/project.md`), write `type: project`, `status: not-started`, and `project`, and write only what the parent's row tells in the Goal, Why, and Background. Write the parent project in Background. The Checklist may be empty. The Next Action is "Write the project (an unreviewed draft exists)". Create details.md, and record which project and row it came from, and what the human said about it. In the child project's session, start from step 1 of "The Flow of a Project", revising the draft
+- When creating a child project as a draft, decide its id as "Task ID" says, create task.yaml with `saki task create <project id> --type project --project <parent project id>` (`status` is `not-started`), generate `<project id>.md` from the templates (`templates/project.md`), and write only what the parent's row tells in the Goal, Why, and Background. Write the parent project in Background. The Checklist may be empty. The Next Action is "Write the project (an unreviewed draft exists)". Create details.md, and record which project and row it came from, and what the human said about it. In the child project's session, start from step 1 of "The Flow of a Project", revising the draft
 
 ## Cleaning Up a Finished Task
 

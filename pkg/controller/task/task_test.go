@@ -1,0 +1,409 @@
+package task_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+	ctrl "github.com/suzuki-shunsuke/saki/pkg/controller/task"
+	"github.com/suzuki-shunsuke/saki/pkg/task"
+)
+
+const baseYAML = `name: foo
+description: 'Fix X: when Y'
+type: implementation
+status: todo # backlog, todo
+tags: []
+assignees:
+  - octocat
+claude_sessions:
+  - id: s1
+    description: first
+project: ""
+parent_task: ""
+sub_tasks: [a]
+derived_from: ""
+derived_tasks: []
+repositories: []
+issues: []
+pull_requests: []
+`
+
+type fixture struct {
+	tasksDir string
+	path     string
+	stdout   *bytes.Buffer
+	stderr   *bytes.Buffer
+	ctrl     *ctrl.Controller
+}
+
+// newFixture creates a tasks directory with the task foo whose task.yaml is content, or no
+// task when content is empty. The modification time of task.yaml is set to the past, so
+// that a test can tell whether it was written.
+func newFixture(t *testing.T, content string) *fixture {
+	t.Helper()
+	tasksDir := filepath.Join(t.TempDir(), "tasks")
+	if err := os.Mkdir(tasksDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(tasksDir, "foo", task.FileName)
+	if content != "" {
+		if err := os.Mkdir(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		past := time.Now().Add(-time.Hour)
+		if err := os.Chtimes(path, past, past); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
+	return &fixture{
+		tasksDir: tasksDir,
+		path:     path,
+		stdout:   stdout,
+		stderr:   stderr,
+		ctrl:     ctrl.New(tasksDir, stdout, stderr),
+	}
+}
+
+func (f *fixture) read(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile(f.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// assertUnchanged checks that task.yaml is neither changed nor rewritten.
+func (f *fixture) assertUnchanged(t *testing.T) {
+	t.Helper()
+	if got := f.read(t); got != baseYAML {
+		t.Errorf("task.yaml was changed:\n%s", got)
+	}
+	info, err := os.Stat(f.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(info.ModTime()) < time.Minute {
+		t.Error("task.yaml was rewritten")
+	}
+}
+
+func readTask(t *testing.T, path string) *task.Task {
+	t.Helper()
+	tk, err := task.ReadTask(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tk
+}
+
+func TestController_Create(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "")
+	in := &ctrl.CreateInput{
+		ID:          "foo",
+		Description: "Fix X: when Y # Z",
+		Type:        "pr-review",
+		Tags:        []string{"a", "a", "b"},
+	}
+	assignee := func(context.Context) (string, error) { return "octocat", nil }
+	if err := f.ctrl.Create(t.Context(), in, assignee); err != nil {
+		t.Fatal(err)
+	}
+	got := readTask(t, f.path)
+	want := &task.Task{
+		Name: "foo", Description: "Fix X: when Y # Z", Type: "pr-review", Status: "doing",
+		Tags: []string{"a", "b"}, Assignees: []string{"octocat"}, Dir: "foo",
+		ClaudeSessions: []*task.ClaudeSession{}, SubTasks: []string{}, DerivedTasks: []string{},
+		Repositories: []string{}, Issues: []string{}, PullRequests: []string{},
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("task (-want +got):\n%s", diff)
+	}
+	if err := f.ctrl.Create(t.Context(), in, assignee); err == nil {
+		t.Error("no error when task.yaml exists")
+	}
+}
+
+func TestController_Create_assigneeFailure(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "")
+	in := &ctrl.CreateInput{ID: "foo", Description: "d", Type: "project"}
+	assignee := func(context.Context) (string, error) { return "", errors.New("gh failed") }
+	if err := f.ctrl.Create(t.Context(), in, assignee); err != nil {
+		t.Fatal(err)
+	}
+	got := readTask(t, f.path)
+	if got.Status != "not-started" || len(got.Assignees) != 0 {
+		t.Errorf("status = %q, assignees = %v", got.Status, got.Assignees)
+	}
+	if !strings.Contains(f.stderr.String(), "gh failed") {
+		t.Errorf("no warning: %q", f.stderr.String())
+	}
+}
+
+func TestController_Create_errors(t *testing.T) {
+	t.Parallel()
+	assignee := func(context.Context) (string, error) { return "octocat", nil }
+	tests := []struct {
+		name string
+		in   *ctrl.CreateInput
+	}{
+		{name: "no description", in: &ctrl.CreateInput{ID: "foo", Type: "implementation"}},
+		{name: "unknown type", in: &ctrl.CreateInput{ID: "foo", Description: "d", Type: "bug"}},
+		{name: "status of another type", in: &ctrl.CreateInput{ID: "foo", Description: "d", Type: "implementation", Status: "completed"}},
+		{name: "a tab", in: &ctrl.CreateInput{ID: "foo", Description: "a\tb", Type: "implementation"}},
+		{name: "a path as the id", in: &ctrl.CreateInput{ID: "tasks/foo", Description: "d", Type: "implementation"}},
+		{name: "a line break in the id", in: &ctrl.CreateInput{ID: "foo\n", Description: "d", Type: "implementation"}},
+		{name: "an empty tag", in: &ctrl.CreateInput{ID: "foo", Description: "d", Type: "implementation", Tags: []string{""}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, "")
+			if err := f.ctrl.Create(t.Context(), tt.in, assignee); err == nil {
+				t.Fatal("no error")
+			}
+			if _, err := os.Stat(f.path); err == nil {
+				t.Error("task.yaml was created")
+			}
+		})
+	}
+}
+
+func TestController_missingTasksDir(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), "tasks")
+	c := ctrl.New(dir, &bytes.Buffer{}, &bytes.Buffer{})
+	in := &ctrl.CreateInput{ID: "foo", Description: "d", Type: "implementation"}
+	err := c.Create(t.Context(), in, func(context.Context) (string, error) { return "a", nil })
+	if err == nil || !strings.Contains(err.Error(), "--tasks-dir") {
+		t.Errorf("error = %v, want one suggesting --tasks-dir", err)
+	}
+	if _, err := os.Stat(dir); err == nil {
+		t.Error("the tasks directory was created")
+	}
+}
+
+func TestController_Set(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, baseYAML)
+	if err := f.ctrl.Set(&ctrl.SetInput{ID: "foo", Key: "status", Value: "doing"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.ctrl.Set(&ctrl.SetInput{ID: "foo", Key: "description", Value: "a: b"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.ctrl.Set(&ctrl.SetInput{
+		ID: "foo", Key: "type", Value: "project", Status: "in-progress", HasStatus: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	want := strings.NewReplacer(
+		"status: todo # backlog, todo", `status: "in-progress" # backlog, todo`,
+		"description: 'Fix X: when Y'", `description: "a: b"`,
+		"type: implementation", `type: "project"`,
+	).Replace(baseYAML)
+	if diff := cmp.Diff(want, f.read(t)); diff != "" {
+		t.Errorf("task.yaml (-want +got):\n%s", diff)
+	}
+	wantOut := `set status of foo to "doing"
+set description of foo to "a: b"
+set type of foo to "project"
+set status of foo to "in-progress"
+`
+	if diff := cmp.Diff(wantOut, f.stdout.String()); diff != "" {
+		t.Errorf("stdout (-want +got):\n%s", diff)
+	}
+}
+
+func TestController_Set_unchanged(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, baseYAML)
+	if err := f.ctrl.Set(&ctrl.SetInput{ID: "foo", Key: "status", Value: "todo"}); err != nil {
+		t.Fatal(err)
+	}
+	f.assertUnchanged(t)
+	if want := "status of foo is already \"todo\"\n"; f.stdout.String() != want {
+		t.Errorf("stdout = %q, want %q", f.stdout.String(), want)
+	}
+}
+
+func TestController_Set_errors(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		in   *ctrl.SetInput
+	}{
+		{name: "status of another type", in: &ctrl.SetInput{Key: "status", Value: "completed"}},
+		{name: "type whose statuses don't have the current one", in: &ctrl.SetInput{Key: "type", Value: "project"}},
+		{name: "type with a status of another type", in: &ctrl.SetInput{Key: "type", Value: "project", Status: "todo", HasStatus: true}},
+		{name: "--status with another key", in: &ctrl.SetInput{Key: "status", Value: "doing", Status: "doing", HasStatus: true}},
+		{name: "unknown type", in: &ctrl.SetInput{Key: "type", Value: "bug"}},
+		{name: "name other than the task id", in: &ctrl.SetInput{Key: "name", Value: "bar"}},
+		{name: "empty description", in: &ctrl.SetInput{Key: "description", Value: ""}},
+		{name: "a line break", in: &ctrl.SetInput{Key: "description", Value: "a\nb"}},
+		{name: "a list", in: &ctrl.SetInput{Key: "tags", Value: "a"}},
+		{name: "assignees", in: &ctrl.SetInput{Key: "assignees", Value: "a"}},
+		{name: "claude_sessions", in: &ctrl.SetInput{Key: "claude_sessions", Value: "a"}},
+		{name: "unknown key", in: &ctrl.SetInput{Key: "foo", Value: "a"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, baseYAML)
+			tt.in.ID = "foo"
+			if err := f.ctrl.Set(tt.in); err == nil {
+				t.Fatal("no error")
+			}
+			f.assertUnchanged(t)
+		})
+	}
+}
+
+func TestController_Set_missingTask(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "")
+	if err := f.ctrl.Set(&ctrl.SetInput{ID: "foo", Key: "status", Value: "doing"}); err == nil {
+		t.Fatal("no error")
+	}
+	if _, err := os.Stat(filepath.Dir(f.path)); err == nil {
+		t.Error("the task directory was created")
+	}
+}
+
+func TestController_Set_unknownType(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "name: foo\nstatus: todo\n")
+	if err := f.ctrl.Set(&ctrl.SetInput{ID: "foo", Key: "status", Value: "completed"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.ctrl.Set(&ctrl.SetInput{ID: "foo", Key: "status", Value: "unknown"}); err == nil {
+		t.Error("no error for a status of no type")
+	}
+	// The status isn't checked when the current type is unknown, so that the type can be
+	// set first.
+	if err := f.ctrl.Set(&ctrl.SetInput{ID: "foo", Key: "type", Value: "implementation"}); err != nil {
+		t.Errorf("set type: %v", err)
+	}
+}
+
+func TestController_AddRemove(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, baseYAML)
+	if err := f.ctrl.Add("foo", "sub_tasks", []string{"a", "b", "c", "b"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.ctrl.Remove("foo", "sub_tasks", []string{"a", "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readTask(t, f.path).SubTasks; !cmp.Equal(got, []string{"b", "c"}) {
+		t.Errorf("sub_tasks = %v", got)
+	}
+	if err := f.ctrl.Remove("foo", "sub_tasks", []string{"b", "c"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(f.read(t), "\nsub_tasks: []\n") {
+		t.Errorf("an empty list isn't []:\n%s", f.read(t))
+	}
+	wantOut := `added b, c to sub_tasks of foo
+sub_tasks of foo already has a
+removed a from sub_tasks of foo
+sub_tasks of foo doesn't have x
+removed b, c from sub_tasks of foo
+`
+	if diff := cmp.Diff(wantOut, f.stdout.String()); diff != "" {
+		t.Errorf("stdout (-want +got):\n%s", diff)
+	}
+}
+
+func TestController_AddRemove_unchanged(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, baseYAML)
+	if err := f.ctrl.Add("foo", "sub_tasks", []string{"a"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.ctrl.Remove("foo", "tags", []string{"a"}); err != nil {
+		t.Fatal(err)
+	}
+	f.assertUnchanged(t)
+}
+
+func TestController_AddRemove_errors(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		key    string
+		values []string
+	}{
+		{name: "assignees", key: "assignees", values: []string{"a"}},
+		{name: "a scalar", key: "status", values: []string{"doing"}},
+		{name: "claude_sessions", key: "claude_sessions", values: []string{"a"}},
+		{name: "an empty value", key: "tags", values: []string{""}},
+		{name: "a tab", key: "tags", values: []string{"a\tb"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, baseYAML)
+			if err := f.ctrl.Add("foo", tt.key, tt.values); err == nil {
+				t.Error("add: no error")
+			}
+			if err := f.ctrl.Remove("foo", tt.key, tt.values); err == nil {
+				t.Error("remove: no error")
+			}
+			f.assertUnchanged(t)
+		})
+	}
+}
+
+func TestController_AddSession(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, baseYAML)
+	if err := f.ctrl.AddSession("foo", "s2", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.ctrl.AddSession("foo", "s2", "second: design"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.ctrl.AddSession("foo", "s1", ""); err != nil {
+		t.Fatal(err)
+	}
+	want := []*task.ClaudeSession{
+		{ID: "s1", Description: "first"},
+		{ID: "s2", Description: "second: design"},
+	}
+	if diff := cmp.Diff(want, readTask(t, f.path).ClaudeSessions); diff != "" {
+		t.Errorf("claude_sessions (-want +got):\n%s", diff)
+	}
+	wantOut := `added the session s2 to claude_sessions of foo
+set the description of the session s2 in claude_sessions of foo
+claude_sessions of foo already has the session s1
+`
+	if diff := cmp.Diff(wantOut, f.stdout.String()); diff != "" {
+		t.Errorf("stdout (-want +got):\n%s", diff)
+	}
+}
+
+func TestController_AddSession_unchanged(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, baseYAML)
+	if err := f.ctrl.AddSession("foo", "s1", "first"); err != nil {
+		t.Fatal(err)
+	}
+	f.assertUnchanged(t)
+	if err := f.ctrl.AddSession("foo", "", ""); err == nil {
+		t.Error("no error for an empty session id")
+	}
+}

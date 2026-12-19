@@ -13,6 +13,7 @@ import (
 	"github.com/suzuki-shunsuke/saki/pkg/cli/herdr"
 	"github.com/suzuki-shunsuke/saki/pkg/cli/serve"
 	"github.com/suzuki-shunsuke/saki/pkg/cli/skill"
+	"github.com/suzuki-shunsuke/saki/pkg/cli/task"
 	"github.com/suzuki-shunsuke/slog-util/slogutil"
 )
 
@@ -34,6 +35,8 @@ type actions struct {
 	serve     serve.Action
 	assignee  assignee.Action
 	herdrMove herdr.MoveAction
+	// taskAssignee replaces how 'saki task create' decides the assignee.
+	taskAssignee task.Assignee
 }
 
 // newCommand builds the command tree. It is separate from Run so that a test can
@@ -52,6 +55,7 @@ See https://github.com/suzuki-shunsuke/saki for details.`,
 		skill.New(),
 		assignee.New(env.Getenv, acts.assignee),
 		herdr.New(env.Getenv, acts.herdrMove),
+		task.New(env.Getenv, acts.taskAssignee),
 	)
 	return cobrautil.Command(env, cmd, nil)
 }

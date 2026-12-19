@@ -5,6 +5,8 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 	"github.com/suzuki-shunsuke/cobra-util/cobrautil"
 	"github.com/suzuki-shunsuke/saki/pkg/cli/flag"
 	"github.com/suzuki-shunsuke/saki/pkg/cli/serve"
+	"github.com/suzuki-shunsuke/saki/pkg/task"
 	"github.com/suzuki-shunsuke/slog-util/slogutil"
 )
 
@@ -44,6 +47,9 @@ func execute(t *testing.T, args []string, env map[string]string) (*received, str
 		herdrMove: func(_ context.Context, _ io.Writer, taskDir string) error {
 			got.HerdrMove = taskDir
 			return nil
+		},
+		taskAssignee: func(context.Context) (string, error) {
+			return "octocat", nil
 		},
 	}
 	logger := &slogutil.Logger{Logger: slog.New(slog.DiscardHandler)}
@@ -285,5 +291,44 @@ func TestNewCommand_skill(t *testing.T) {
 				t.Fatalf("no other action should run (-want, +got)\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestNewCommand_task(t *testing.T) {
+	t.Parallel()
+	tasksDir := filepath.Join(t.TempDir(), "tasks")
+	if err := os.Mkdir(tasksDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"CLAUDE_CODE_SESSION_ID": "s1"}
+	steps := [][]string{
+		{"task", "create", "foo", "--tasks-dir", tasksDir, "--description", "Fix X: when Y", "--status", "overview-design", "--tag", "saki"},
+		{"task", "set", "--tasks-dir", tasksDir, "foo", "type", "project", "--status", "in-progress"},
+		{"task", "add", "--tasks-dir", tasksDir, "foo", "pull_requests", "https://github.com/o/r/pull/1"},
+		{"task", "remove", "--tasks-dir", tasksDir, "foo", "tags", "saki"},
+		{"task", "add-session", "--tasks-dir", tasksDir, "foo", "--description", "design"},
+	}
+	for _, args := range steps {
+		if _, out, err := execute(t, args, env); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+	}
+	got, err := task.ReadTask(filepath.Join(tasksDir, "foo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &task.Task{
+		Name: "foo", Description: "Fix X: when Y", Type: "project", Status: "in-progress",
+		Tags: []string{}, Assignees: []string{"octocat"},
+		ClaudeSessions: []*task.ClaudeSession{{ID: "s1", Description: "design"}},
+		SubTasks:       []string{}, DerivedTasks: []string{}, Repositories: []string{}, Issues: []string{},
+		PullRequests: []string{"https://github.com/o/r/pull/1"}, Dir: "foo",
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("task (-want +got):\n%s", diff)
+	}
+	// Without --tasks-dir, ./tasks is used, which doesn't exist in the test's directory.
+	if _, _, err := execute(t, []string{"task", "set", "foo", "status", "done"}, nil); err == nil {
+		t.Error("no error without the tasks directory")
 	}
 }

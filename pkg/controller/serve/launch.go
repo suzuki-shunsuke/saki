@@ -184,19 +184,20 @@ func reviewJob(text string) (*launchJob, *focusResponse) {
 // sessionJob returns the job to start a new Claude Code session for the task t of tasksDir,
 // so that the task is worked on in its own session rather than in the session it was
 // created in. The session adds its own ID to claude_sessions, so that the task's open
-// button focuses it afterwards. A review of pr-review is resumed with pr-review (see
-// reviewSessionJob).
-func sessionJob(tasksDir string, t *task.Task) *launchJob {
+// button focuses it afterwards. absTasksDir is the absolute path of tasksDir, given to the
+// command adding the ID, so that it works after the session has moved to another directory.
+// A review of pr-review is resumed with pr-review (see reviewSessionJob).
+func sessionJob(tasksDir, absTasksDir string, t *task.Task) *launchJob {
 	taskDir := filepath.ToSlash(filepath.Join(tasksDir, t.Dir))
 	if t.Type == task.TypePRReview {
-		return reviewSessionJob(taskDir, t)
+		return reviewSessionJob(taskDir, absTasksDir, t)
 	}
 	return &launchJob{
 		tabLabel:    sessionTabPrefix + t.Dir,
 		agentPrefix: "session",
 		prompt: `Run "saki skill show dev-flow" and follow the instructions. ` + dedicatedPane +
 			" Work on the task in " + taskDir + " in this new session." +
-			appendSessionPrompt(taskDir),
+			appendSessionPrompt(absTasksDir, t.Dir),
 		started: startedSessionMessage(t.Dir),
 		repo:    taskRepo(t),
 	}
@@ -207,7 +208,7 @@ func sessionJob(tasksDir string, t *task.Task) *launchJob {
 // the label of a tab started from the form to review the pull request, and a tab already
 // reviewing it is focused instead, so that the form and the new button don't start two
 // sessions for one review. The URL is built from its parts, as the form does.
-func reviewSessionJob(taskDir string, t *task.Task) *launchJob {
+func reviewSessionJob(taskDir, absTasksDir string, t *task.Task) *launchJob {
 	label, reuse, prURL := sessionTab(t)
 	job := &launchJob{
 		tabLabel:    label,
@@ -220,7 +221,7 @@ func reviewSessionJob(taskDir string, t *task.Task) *launchJob {
 	if prURL != "" {
 		resume = " Resume the review of " + prURL + " in " + taskDir + " in this new session."
 	}
-	job.prompt = `Run "saki skill show pr-review" and follow the instructions. ` + dedicatedPane + resume + appendSessionPrompt(taskDir)
+	job.prompt = `Run "saki skill show pr-review" and follow the instructions. ` + dedicatedPane + resume + appendSessionPrompt(absTasksDir, t.Dir)
 	return job
 }
 
@@ -252,9 +253,21 @@ func taskRepo(t *task.Task) string {
 	return repo
 }
 
-// appendSessionPrompt asks the new session to add its own ID to the task's claude_sessions.
-func appendSessionPrompt(taskDir string) string {
-	return " Append this session's ID (the environment variable CLAUDE_CODE_SESSION_ID) to the end of claude_sessions in " + taskDir + "/task.yaml."
+// appendSessionPrompt asks the new session to add its own ID to the task's claude_sessions
+// with 'saki task add-session', which writes task.yaml without breaking it.
+func appendSessionPrompt(absTasksDir, id string) string {
+	return " Add this session's ID to claude_sessions of the task by running `saki task add-session --tasks-dir " +
+		shellQuote(filepath.ToSlash(absTasksDir)) + " " + shellQuote(id) + "`."
+}
+
+// shellQuote returns s quoted for a shell when it has a character a shell treats specially.
+func shellQuote(s string) string {
+	if s != "" && !strings.ContainsFunc(s, func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && !strings.ContainsRune("_-./+@:,=", r)
+	}) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 func startedSessionMessage(dir string) string {
@@ -589,10 +602,19 @@ func (l *Launcher) openWithoutSession(ctx context.Context, logger *slog.Logger, 
 	return &focusResponse{Result: focusFocused, Message: "Focused the pane in the tab " + label}
 }
 
+// absPath returns path as an absolute path, resolving a relative one from the directory
+// saki serve runs in.
+func (l *Launcher) absPath(path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(l.Dir, path)
+}
+
 // launchSession starts a new Claude Code session for the task t in a new herdr tab.
 func (l *Launcher) launchSession(ctx context.Context, logger *slog.Logger, tasksDir string, t *task.Task) *focusResponse {
 	// As with serveLaunch, starting goes on even if the browser goes away.
-	res := l.launch(context.WithoutCancel(ctx), logger, sessionJob(tasksDir, t))
+	res := l.launch(context.WithoutCancel(ctx), logger, sessionJob(tasksDir, l.absPath(tasksDir), t))
 	if res.Result != launchError {
 		logger.Info("start a new Claude Code session for the task in a new herdr tab", "task", t.Dir, "result", res.Result, "message", res.Message)
 	}
