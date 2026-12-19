@@ -40,8 +40,12 @@ type Action func(ctx context.Context, args *Args) error
 const longHelp = `Start a web server listing the tasks.
 
 It serves a page listing the tasks on 127.0.0.1. Every time the page is opened, it reads
-task.yaml of every directory under the tasks directory of the current directory, so changes
-to task.yaml show up on reload.
+task.yaml of every directory under the tasks directory of the current directory.
+The page updates its list without a reload: every 2 seconds while the tab is shown, it asks
+whether a file of a task directory was added, removed, or changed, and if so reads the list
+again. The query, the page, the hidden columns, and the text being typed are kept. The list
+isn't replaced while a new or open button waits for its result, or while text in the list is
+selected in the focused window. When saki serve is restarted, the page asks for a reload.
 It stops on SIGINT (Ctrl-C) or SIGTERM.
 
 A task's open button focuses the herdr pane where Claude Code runs the task's session, the

@@ -142,7 +142,7 @@ func (f *fakeEndpoints) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(rep.status)
-	_, _ = io.WriteString(w, rep.body)
+	_, _ = io.WriteString(w, rep.body) //nolint:gosec // the body is a reply the test wrote, not input from a request
 }
 
 // reply queues the replies to the next requests of the path.
@@ -204,7 +204,8 @@ type requestPage struct {
 func (e *requestEnv) open(t *testing.T, script string) *requestPage {
 	t.Helper()
 	f := &fakeEndpoints{replies: map[string][]*fakeReply{}}
-	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", e.tasksDir, nil, nil, nil, nil)
+	// The automatic update of the list is off: its requests would be counted by countFetch.
+	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", e.tasksDir, nil, nil, nil, nil, serve.WithReloadInterval(0))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/mo", "/new", "/open", "/launch":
