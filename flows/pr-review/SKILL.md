@@ -44,7 +44,7 @@ tasks/
 
 A review is a kind of task: it sits in tasks/ beside the tasks of dev-flow, with `type: pr-review` in its task.yaml, so that `saki serve` lists it with the other tasks.
 
-- `task.yaml`: the review's metadata, generated from `saki skill show pr-review templates/task.yaml` (see "task.yaml")
+- `task.yaml`: the review's metadata, created with `saki task create` (see "task.yaml")
 - `review.md`: the main document, generated from `saki skill show pr-review templates/review.md`. It summarizes the overview, specification, and review results, and is what the human reads first
 - `details.md`: the record of primary information and decisions. Write the collected information (commands and the gist of their output, URLs of referenced issues, related pull requests, Slack threads, etc.), the evidence behind guesses, and for each finding of the agent's review whether it was adopted or rejected and why. Keep it separate from review.md because it tends to grow large
 - `pr-explanation.md`: the PR Explanation (see "PR Explanation")
@@ -59,7 +59,15 @@ The review id is `review_<owner>_<repo>_<pr number>`, with the owner and the rep
 
 ### task.yaml
 
-Create task.yaml from `saki skill show pr-review templates/task.yaml` right after getting the pull request's information with `gh pr view` in step 1, before writing any other document, so that the review shows up in `saki serve` as soon as it starts.
+Create task.yaml with `saki task create` right after getting the pull request's information with `gh pr view` in step 1, before writing any other document, so that the review shows up in `saki serve` as soon as it starts.
+
+```sh
+saki task create <review id> --type pr-review \
+  --description 'Review <owner>/<repo>#<pr number>: <pull request title>' \
+  --repository https://github.com/<owner>/<repo> \
+  --pull-request https://github.com/<owner>/<repo>/pull/<pr number> \
+  [--issue <URL of an issue the pull request closes>]...
+```
 
 | Key | Value |
 |-----|-------|
@@ -75,9 +83,11 @@ Create task.yaml from `saki skill show pr-review templates/task.yaml` right afte
 | `pull_requests` | `https://github.com/<owner>/<repo>/pull/<pr number>` |
 | `parent_task`, `sub_tasks`, `derived_from`, `derived_tasks` | empty |
 
-Run `saki assignee` when creating task.yaml, and set `assignees` to a list of the one login it prints. This tells whose review a review is when tasks/ is shared with git. If it fails, leave `assignees` empty (`[]`), tell the human in a sentence with its error, and continue. Don't retry. Don't change `assignees` afterwards, even when you resume a review created by someone else, and don't add it to a task.yaml that has none. The human edits it to add or change the people in charge.
+`saki task create` sets `assignees` to a list of the one login `saki assignee` prints. This tells whose review a review is when tasks/ is shared with git. If the login can't be decided, it leaves `assignees` empty with a warning: tell the human in a sentence with the warning, and continue. Don't retry. Don't change `assignees` afterwards, even when you resume a review created by someone else, and don't add it to a task.yaml that has none. The human edits it to add or change the people in charge.
 
-Every session that works on the review appends its ID (the environment variable `CLAUDE_CODE_SESSION_ID`) and a summary of the session to the end of `claude_sessions`, when it creates task.yaml or when it resumes the review. Skip it if the session is already listed. This lets the review's open button in `saki serve` focus the session's pane.
+Every session that works on the review appends its ID (the environment variable `CLAUDE_CODE_SESSION_ID`) and a summary of the session to the end of `claude_sessions`, when it creates task.yaml or when it resumes the review, with `saki task add-session <review id> --description '<summary>'`. The command skips a session already listed, and then replaces its description with the one given, so a session that added itself without a summary can add one later. This lets the review's open button in `saki serve` focus the session's pane.
+
+Create and update task.yaml only with `saki task`, as dev-flow's "Writing task.yaml" says (`saki skill show dev-flow`): `saki task set <review id> status <status>`, `saki task add <review id> <key> <value>...`, and so on. Don't write it with sed, an editor, or a heredoc: a value such as a description with `: ` can break the YAML, and then `saki serve` silently drops the review from its list. Give the tasks directory's absolute path with `--tasks-dir` when you have moved to another directory, such as a worktree.
 
 Update `status` as the review progresses.
 

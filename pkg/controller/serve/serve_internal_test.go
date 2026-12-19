@@ -108,14 +108,15 @@ func TestShortGitHubRef(t *testing.T) {
 func TestSessionJob(t *testing.T) {
 	t.Parallel()
 	// saki serve reads the tasks directory "tasks" relative to the directory Claude Code
-	// runs in, so the prompt names the task by that relative path.
-	got := sessionJob(task.DefaultDir, &task.Task{Dir: "one", Type: "implementation", PullRequests: []string{"https://github.com/o/r/pull/1"}})
+	// runs in, so the prompt names the task by that relative path. The command adding the
+	// session is given the absolute path, so that it works after the session has moved.
+	got := sessionJob(task.DefaultDir, "/repo/saki/tasks", &task.Task{Dir: "one", Type: "implementation", PullRequests: []string{"https://github.com/o/r/pull/1"}})
 	want := &launchJob{
 		tabLabel:    "task one",
 		agentPrefix: "session",
 		prompt: `Run "saki skill show dev-flow" and follow the instructions. This pane is dedicated to this task. Don't open another pane. ` +
 			"Work on the task in tasks/one in this new session. " +
-			"Append this session's ID (the environment variable CLAUDE_CODE_SESSION_ID) to the end of claude_sessions in tasks/one/task.yaml.",
+			"Add this session's ID to claude_sessions of the task by running `saki task add-session --tasks-dir /repo/saki/tasks one`.",
 		started: "Started a new Claude Code session for one in a new tab",
 	}
 	if diff := cmp.Diff(want, got, cmp.AllowUnexported(launchJob{})); diff != "" {
@@ -126,7 +127,7 @@ func TestSessionJob(t *testing.T) {
 func TestSessionJobReview(t *testing.T) {
 	t.Parallel()
 	const prefix = `Run "saki skill show pr-review" and follow the instructions. This pane is dedicated to this task. Don't open another pane. `
-	const appendSession = " Append this session's ID (the environment variable CLAUDE_CODE_SESSION_ID) to the end of claude_sessions in tasks/review_o_r_1/task.yaml."
+	const appendSession = " Add this session's ID to claude_sessions of the task by running `saki task add-session --tasks-dir /repo/saki/tasks review_o_r_1`."
 	tests := []struct {
 		name string
 		prs  []string
@@ -172,10 +173,26 @@ func TestSessionJobReview(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got := sessionJob(task.DefaultDir, &task.Task{Dir: "review_o_r_1", Type: task.TypePRReview, PullRequests: tt.prs})
+			got := sessionJob(task.DefaultDir, "/repo/saki/tasks", &task.Task{Dir: "review_o_r_1", Type: task.TypePRReview, PullRequests: tt.prs})
 			if diff := cmp.Diff(tt.want, got, cmp.AllowUnexported(launchJob{})); diff != "" {
 				t.Errorf("job (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func TestShellQuote(t *testing.T) {
+	t.Parallel()
+	tests := map[string]string{
+		"/repo/saki/tasks": "/repo/saki/tasks",
+		"foo_bar-1.2":      "foo_bar-1.2",
+		"/a b/tasks":       "'/a b/tasks'",
+		"it's":             `'it'\''s'`,
+		"":                 "''",
+	}
+	for in, want := range tests {
+		if got := shellQuote(in); got != want {
+			t.Errorf("shellQuote(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
