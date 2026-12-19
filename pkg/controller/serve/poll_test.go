@@ -216,7 +216,7 @@ func (e *pollEnv) writeDev(t *testing.T, status string, prs ...string) {
 func (e *pollEnv) writeTask(t *testing.T, dir, status string, prs ...string) {
 	t.Helper()
 	var b strings.Builder
-	b.WriteString("name: " + dir + "\nstatus: " + status + "\nclaude_sessions:\n  - id: s1\npull_requests:\n")
+	b.WriteString("name: " + dir + "\nstatus: " + status + "\nsession: s1\npull_requests:\n")
 	for _, pr := range prs {
 		b.WriteString("  - " + pr + "\n")
 	}
@@ -383,7 +383,7 @@ func TestPoller_unreadableTask(t *testing.T) {
 func TestPoller_notRunning(t *testing.T) {
 	t.Parallel()
 	e := newPollEnv(t)
-	writeTask(t, e.tasksDir, "dev", "name: dev\nstatus: doing\nclaude_sessions:\n  - id: s9\npull_requests:\n  - "+pollPR+"\n")
+	writeTask(t, e.tasksDir, "dev", "name: dev\nstatus: doing\nsession: s9\npull_requests:\n  - "+pollPR+"\n")
 	spec := &prSpec{head: 1}
 	e.github.set(spec.json())
 	e.poll(t)

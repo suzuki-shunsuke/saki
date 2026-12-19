@@ -278,7 +278,7 @@ func TestHandlerMoButton(t *testing.T) {
 	writeTask(t, dir, "foo", "name: foo\n")
 	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, nil, nil, nil)
 	body := getIndex(h).Body.String()
-	want := `<td data-col="name"><button type="button" class="mo-button" title="Open the documents in mo">mo</button><button type="button" class="new-button" title="Start a new Claude Code session for this task in a new herdr tab">new</button><button type="button" class="open-button" title="Open the Claude Code session of this task: focus its herdr pane, resume it in a new herdr tab if it has no pane, or start a new session if the task has none">open</button><div>foo</div></td>`
+	want := `<td data-col="name"><button type="button" class="mo-button" title="Open the documents in mo">mo</button><button type="button" class="new-button" title="Start a new Claude Code session for this task in a new herdr tab, or focus the Claude Code pane in the tab of the task if there is one">new</button><button type="button" class="open-button" title="Open the Claude Code session of this task (session in task.yaml): focus its herdr pane, resume it in a new herdr tab if it has no pane, or start a new session if the task has none">open</button><div>foo</div></td>`
 	if !strings.Contains(body, want) {
 		t.Errorf("the page doesn't have the buttons in the name cell %q", want)
 	}

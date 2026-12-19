@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sync"
 	"testing"
@@ -30,11 +31,11 @@ func resumeTasksDir(t *testing.T) string {
 	t.Helper()
 	dir := emptyTasksDir(t)
 	// The session written last is resumed, even when an earlier one is invalid.
-	writeTask(t, dir, "one", "name: one\nclaude_sessions:\n  - id: s1\n  - id: "+resumeSession+"\n")
-	writeTask(t, dir, "invalid", "name: invalid\nclaude_sessions:\n  - id: "+resumeSession+"\n  - id: \"x; rm -rf ~\"\n")
-	writeTask(t, dir, "norecord", "name: norecord\nclaude_sessions:\n  - id: "+noRecordSession+"\n")
-	writeTask(t, dir, "nocwd", "name: nocwd\nclaude_sessions:\n  - id: "+noCwdSession+"\n")
-	writeTask(t, dir, "review_o_r_1", "name: review_o_r_1\ntype: pr-review\npull_requests:\n  - https://github.com/o/r/issues/2\n  - https://github.com/O/R/pull/1/files\nclaude_sessions:\n  - id: "+resumeSession+"\n")
+	writeTask(t, dir, "one", "name: one\nparent_session: s1\nsession: "+resumeSession+"\n")
+	writeTask(t, dir, "invalid", "name: invalid\nparent_session: "+resumeSession+"\nsession: \"x; rm -rf ~\"\n")
+	writeTask(t, dir, "norecord", "name: norecord\nsession: "+noRecordSession+"\n")
+	writeTask(t, dir, "nocwd", "name: nocwd\nsession: "+noCwdSession+"\n")
+	writeTask(t, dir, "review_o_r_1", "name: review_o_r_1\ntype: pr-review\npull_requests:\n  - https://github.com/o/r/issues/2\n  - https://github.com/O/R/pull/1/files\nsession: "+resumeSession+"\n")
 	return dir
 }
 
@@ -146,28 +147,28 @@ func resumeCases() []resumeCase {
 			task: "one",
 			dirs: []string{"/work/mid"},
 			pane: "w1:p1",
-			want: focusResult{Result: "no_dir", Message: "The directories of the session of one no longer exist"},
+			want: focusResult{Result: "no_dir", Message: "The directories of the session of one no longer exist. Run 'saki task set-session --tasks-dir <tasks> --clear one' to start a new session with the open or new button"},
 		},
 		{
 			name: "no working directory in the record",
 			task: "nocwd",
 			dirs: []string{"/work/first", "/work/last"},
 			pane: "w1:p1",
-			want: focusResult{Result: "no_dir", Message: "The directories of the session of nocwd no longer exist"},
+			want: focusResult{Result: "no_dir", Message: "The directories of the session of nocwd no longer exist. Run 'saki task set-session --tasks-dir <tasks> --clear nocwd' to start a new session with the open or new button"},
 		},
 		{
 			name: "no record",
 			task: "norecord",
 			dirs: []string{"/work/first", "/work/last"},
 			pane: "w1:p1",
-			want: focusResult{Result: "no_record", Message: "No record of the session " + noRecordSession + " of norecord"},
+			want: focusResult{Result: "no_record", Message: "No record of the session " + noRecordSession + " of norecord. Run 'saki task set-session --tasks-dir <tasks> --clear norecord' to start a new session with the open or new button"},
 		},
 		{
 			name: "invalid session ID",
 			task: "invalid",
 			dirs: []string{"/work/first", "/work/last"},
 			pane: "w1:p1",
-			want: focusResult{Result: "invalid_session", Message: "The session ID of invalid is invalid: x; rm -rf ~"},
+			want: focusResult{Result: "invalid_session", Message: "The session ID of invalid is invalid: x; rm -rf ~. Run 'saki task set-session --tasks-dir <tasks> --clear invalid' to start a new session with the open or new button"},
 		},
 		{
 			name: "outside herdr",
@@ -186,7 +187,7 @@ func TestResumeNotStarted(t *testing.T) {
 			f := &fakeHerdr{agents: noPaneAgents()}
 			l := newResumeLauncher(t, f, tt.dirs...)
 			l.PaneID = tt.pane
-			got := postFocusTask(t, newResumeHandler(t, f, l), tt.task)
+			got := maskTasksDir(postFocusTask(t, newResumeHandler(t, f, l), tt.task))
 			if diff := cmp.Diff(tt.want, got); diff != "" {
 				t.Errorf("response (-want +got):\n%s", diff)
 			}
@@ -455,4 +456,14 @@ func TestResumeKeepsResumedPaneOnHerdrFailure(t *testing.T) {
 			}
 		})
 	}
+}
+
+// tasksDirPattern is the tasks directory in the hint to empty session, which is a temporary
+// directory in the tests.
+var tasksDirPattern = regexp.MustCompile(`--tasks-dir \S+ `)
+
+// maskTasksDir replaces the tasks directory in the message with <tasks>.
+func maskTasksDir(r focusResult) focusResult {
+	r.Message = tasksDirPattern.ReplaceAllString(r.Message, "--tasks-dir <tasks> ")
+	return r
 }

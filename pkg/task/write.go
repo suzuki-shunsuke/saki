@@ -22,26 +22,27 @@ import (
 
 // The keys of task.yaml.
 const (
-	KeyName           = "name"
-	KeyDescription    = "description"
-	KeyType           = "type"
-	KeyStatus         = "status"
-	KeyTags           = "tags"
-	KeyAssignees      = "assignees"
-	KeyClaudeSessions = "claude_sessions"
-	KeyProject        = "project"
-	KeyParentTask     = "parent_task"
-	KeySubTasks       = "sub_tasks"
-	KeyDerivedFrom    = "derived_from"
-	KeyDerivedTasks   = "derived_tasks"
-	KeyRepositories   = "repositories"
-	KeyIssues         = "issues"
-	KeyPullRequests   = "pull_requests"
+	KeyName          = "name"
+	KeyDescription   = "description"
+	KeyType          = "type"
+	KeyStatus        = "status"
+	KeyTags          = "tags"
+	KeyAssignees     = "assignees"
+	KeySession       = "session"
+	KeyParentSession = "parent_session"
+	KeyProject       = "project"
+	KeyParentTask    = "parent_task"
+	KeySubTasks      = "sub_tasks"
+	KeyDerivedFrom   = "derived_from"
+	KeyDerivedTasks  = "derived_tasks"
+	KeyRepositories  = "repositories"
+	KeyIssues        = "issues"
+	KeyPullRequests  = "pull_requests"
 )
 
 // Keys are the keys of task.yaml, in the order a new task.yaml has them.
 var Keys = []string{ //nolint:gochecknoglobals
-	KeyName, KeyDescription, KeyType, KeyStatus, KeyTags, KeyAssignees, KeyClaudeSessions,
+	KeyName, KeyDescription, KeyType, KeyStatus, KeyTags, KeyAssignees, KeySession, KeyParentSession,
 	KeyProject, KeyParentTask, KeySubTasks, KeyDerivedFrom, KeyDerivedTasks,
 	KeyRepositories, KeyIssues, KeyPullRequests,
 }
@@ -229,9 +230,6 @@ func normalize(t *Task) *Task {
 			*p = nil
 		}
 	}
-	if len(c.ClaudeSessions) == 0 {
-		c.ClaudeSessions = nil
-	}
 	return c
 }
 
@@ -245,15 +243,6 @@ func clone(t *Task) *Task {
 	c.Repositories = slices.Clone(t.Repositories)
 	c.Issues = slices.Clone(t.Issues)
 	c.PullRequests = slices.Clone(t.PullRequests)
-	c.ClaudeSessions = make([]*ClaudeSession, 0, len(t.ClaudeSessions))
-	for _, s := range t.ClaudeSessions {
-		if s == nil {
-			c.ClaudeSessions = append(c.ClaudeSessions, nil)
-			continue
-		}
-		sc := *s
-		c.ClaudeSessions = append(c.ClaudeSessions, &sc)
-	}
 	return &c
 }
 
@@ -267,10 +256,6 @@ func copyKey(dst, src *Task, key string) {
 	if p, ok := listField(dst, key); ok {
 		q, _ := listField(src, key)
 		*p = slices.Clone(*q)
-		return
-	}
-	if key == KeyClaudeSessions {
-		dst.ClaudeSessions = clone(src).ClaudeSessions
 	}
 }
 
@@ -280,24 +265,24 @@ func ScalarField(t *Task, key string) (*string, bool) {
 }
 
 func scalarField(t *Task, key string) (*string, bool) {
-	switch key {
-	case KeyName:
-		return &t.Name, true
-	case KeyDescription:
-		return &t.Description, true
-	case KeyType:
-		return &t.Type, true
-	case KeyStatus:
-		return &t.Status, true
-	case KeyProject:
-		return &t.Project, true
-	case KeyParentTask:
-		return &t.ParentTask, true
-	case KeyDerivedFrom:
-		return &t.DerivedFrom, true
-	default:
+	f, ok := scalarFields[key]
+	if !ok {
 		return nil, false
 	}
+	return f(t), true
+}
+
+// scalarFields are the fields of the scalar keys.
+var scalarFields = map[string]func(t *Task) *string{ //nolint:gochecknoglobals
+	KeyName:          func(t *Task) *string { return &t.Name },
+	KeyDescription:   func(t *Task) *string { return &t.Description },
+	KeyType:          func(t *Task) *string { return &t.Type },
+	KeyStatus:        func(t *Task) *string { return &t.Status },
+	KeyProject:       func(t *Task) *string { return &t.Project },
+	KeyParentTask:    func(t *Task) *string { return &t.ParentTask },
+	KeyDerivedFrom:   func(t *Task) *string { return &t.DerivedFrom },
+	KeySession:       func(t *Task) *string { return &t.Session },
+	KeyParentSession: func(t *Task) *string { return &t.ParentSession },
 }
 
 // ListField returns the field of the key holding a list of strings, and false when key
@@ -511,29 +496,11 @@ func render(t *Task, key, comment string) string {
 		for _, v := range *p {
 			items = append(items, "  - "+quote(v)+"\n")
 		}
-	} else {
-		items = renderSessions(t.ClaudeSessions)
 	}
 	if len(items) == 0 {
 		return key + ": []" + suffix + "\n"
 	}
 	return key + ":" + suffix + "\n" + strings.Join(items, "")
-}
-
-// renderSessions returns the items of claude_sessions.
-func renderSessions(sessions []*ClaudeSession) []string {
-	var items []string
-	for _, s := range sessions {
-		if s == nil {
-			continue
-		}
-		item := "  - id: " + quote(s.ID) + "\n"
-		if s.Description != "" {
-			item += "    description: " + quote(s.Description) + "\n"
-		}
-		items = append(items, item)
-	}
-	return items
 }
 
 // quote returns s as a double-quoted YAML string. Control characters are escaped, so that

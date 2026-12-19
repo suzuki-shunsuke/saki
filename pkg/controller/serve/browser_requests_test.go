@@ -604,6 +604,48 @@ func TestBrowserSessionButtons(t *testing.T) { //nolint:funlen,cyclop // one sce
 	}
 }
 
+// TestBrowserNewResults checks how the page tells the results of a new button: focusing the
+// pane of a session already starting in the task's tab is a success, and a task with a
+// session (has_session) is a failure.
+func TestBrowserNewResults(t *testing.T) {
+	t.Parallel()
+	e := newRequestEnv(t)
+	tests := []struct {
+		name    string
+		reply   *fakeReply
+		success bool
+	}{
+		{name: "focused", reply: result("focused", "Focused the pane in the tab task dir-a"), success: true},
+		{name: "has_session", reply: result("has_session", "dir-a already has a session: use open"), success: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			p := e.open(t, "")
+			p.fake.reply("/new", tt.reply)
+			p.clearToast()
+			p.clickRow("dir-a", "new")
+			toast := p.waitToast()
+			var body map[string]any
+			if err := json.Unmarshal([]byte(tt.reply.body), &body); err != nil {
+				t.Fatal(err)
+			}
+			if toast != body["message"] {
+				t.Errorf("toast = %q, want %q", toast, body["message"])
+			}
+			s := p.state()
+			if s.ToastSucceeded == nil {
+				t.Errorf("the toast isn't shown")
+			} else if *s.ToastSucceeded != tt.success {
+				t.Errorf("toast succeeded = %t, want %t", *s.ToastSucceeded, tt.success)
+			}
+			if got := s.Buttons["dir-a/new"]; got != "new" {
+				t.Errorf("the button is %q after the reply, want new", got)
+			}
+		})
+	}
+}
+
 func TestBrowserLaunchForm(t *testing.T) { //nolint:funlen // one scenario per subtest
 	t.Parallel()
 	e := newRequestEnv(t)

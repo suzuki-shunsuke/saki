@@ -26,8 +26,8 @@ const (
 
 // resume starts Claude Code resuming the session in a new tab, because no pane of the task
 // t's sessions was found. Before that, it focuses the pane it resumed the session in before,
-// or a pane in the task's tab (see focusTaskTab). session is the session written last in
-// claude_sessions, and agents are the agents herdr listed.
+// or a pane in the task's tab (see focusTaskTab). session is session of task.yaml, and
+// agents are the agents herdr listed.
 func (l *Launcher) resume(ctx context.Context, logger *slog.Logger, t *task.Task, session string, agents []herdr.Agent) *focusResponse {
 	// Marked before looking for a pane, so that a click while the session is being resumed,
 	// when herdr doesn't see Claude Code in its pane yet, doesn't forget the pane.
@@ -218,4 +218,19 @@ func (l *Launcher) forgetPane(session string) {
 	l.resumeMu.Lock()
 	defer l.resumeMu.Unlock()
 	delete(l.resumedPanes, session)
+}
+
+// clearSessionHint tells how to start a new session for the task in the directory dir of
+// absTasksDir when its session can't be resumed: emptying session lets the open and new
+// buttons start one. The tasks directory is given, so that the command works wherever it is
+// run.
+func clearSessionHint(absTasksDir, dir string) string {
+	return ". Run 'saki task set-session --tasks-dir " + shellQuote(filepath.ToSlash(absTasksDir)) + " --clear " + shellQuote(dir) +
+		"' to start a new session with the open or new button"
+}
+
+// cannotResume reports whether the result tells that the session can't be resumed at all, so
+// that emptying session is the way to go on.
+func cannotResume(result string) bool {
+	return result == resumeInvalidSession || result == resumeNoRecord || result == resumeNoDir
 }

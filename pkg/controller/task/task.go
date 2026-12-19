@@ -60,8 +60,8 @@ func errKey(key, command string) error {
 	switch {
 	case key == task.KeyAssignees:
 		return errors.New("assignees is set by create and edited by humans afterwards, so it can't be changed with this command")
-	case key == task.KeyClaudeSessions:
-		return errors.New("use add-session to add a session to claude_sessions")
+	case key == task.KeySession || key == task.KeyParentSession:
+		return fmt.Errorf("use set-session to set %s", key)
 	case slices.Contains(task.Keys, key):
 		if _, ok := task.ScalarField(&task.Task{}, key); ok {
 			return fmt.Errorf("%s isn't a list: use set", key)
@@ -202,7 +202,7 @@ func (c *Controller) Set(in *SetInput) error {
 	if in.HasStatus && in.Key != task.KeyType {
 		return errors.New("--status can only be given when setting type")
 	}
-	if _, ok := task.ScalarField(&task.Task{}, in.Key); !ok {
+	if _, ok := task.ScalarField(&task.Task{}, in.Key); !ok || isSessionKey(in.Key) {
 		return errKey(in.Key, "set")
 	}
 	if err := checkValue(in.Key, in.Value); err != nil {
@@ -290,64 +290,92 @@ func (c *Controller) Remove(id, key string, values []string) error {
 	return c.updateList(id, key, values, false)
 }
 
-// AddSession adds the Claude Code session sessionID to the end of claude_sessions of a task.
-// When the session is already there, only its description is set, if description isn't
-// empty.
-func (c *Controller) AddSession(id, sessionID, description string) error {
-	if sessionID == "" {
-		return errors.New("the session id is empty: give it with --id, or run it in Claude Code, which sets CLAUDE_CODE_SESSION_ID")
+// isSessionKey reports whether key is session or parent_session, which only SetSession writes.
+func isSessionKey(key string) bool {
+	return key == task.KeySession || key == task.KeyParentSession
+}
+
+// ErrAddSessionRemoved is the error of the removed add-session command. It tells which
+// command records a session now, telling apart the session working on the task from the
+// session that only created it for another task.
+var ErrAddSessionRemoved = errors.New("add-session was removed: " +
+	"to record this session as the session working on the task, run 'saki task set-session <task id>'; " +
+	"to record it as the session that only created the task for another task, such as from its Follow-ups, run 'saki task set-session --parent <task id>'")
+
+// SetSessionInput is the values of SetSession.
+type SetSessionInput struct {
+	// ID is the task id.
+	ID string
+	// SessionID is the Claude Code session ID to set. It isn't used when Clear is true.
+	SessionID string
+	// Parent sets parent_session instead of session.
+	Parent bool
+	// Clear empties the key instead of setting SessionID.
+	Clear bool
+}
+
+// SetSession sets session, or parent_session with Parent, of a task to the Claude Code
+// session SessionID, replacing the session already there. With Clear, it empties the key.
+// Nothing is written when the value doesn't change.
+func (c *Controller) SetSession(in *SetSessionInput) error {
+	key := task.KeySession
+	if in.Parent {
+		key = task.KeyParentSession
 	}
-	if err := checkValue("the session id", sessionID); err != nil {
+	value, err := sessionValue(in)
+	if err != nil {
 		return err
 	}
-	if err := checkValue("the description", description); err != nil {
-		return err
-	}
-	f, err := c.load(id)
+	f, err := c.load(in.ID)
 	if err != nil {
 		return err
 	}
 	newT := *f.Task
-	sessions, added := addSession(newT.ClaudeSessions, sessionID, description)
-	if sessions == nil {
-		fmt.Fprintf(c.stdout, "claude_sessions of %s already has the session %s\n", id, sessionID)
+	p, _ := task.ScalarField(&newT, key)
+	old := *p
+	if old == value {
+		c.reportSessionUnchanged(in.ID, key, value)
 		return nil
 	}
-	newT.ClaudeSessions = sessions
-	if err := f.Write(&newT, []string{task.KeyClaudeSessions}); err != nil {
-		return fmt.Errorf("update the task %s: %w", id, err)
+	*p = value
+	if err := f.Write(&newT, []string{key}); err != nil {
+		return fmt.Errorf("update the task %s: %w", in.ID, err)
 	}
-	if added {
-		fmt.Fprintf(c.stdout, "added the session %s to claude_sessions of %s\n", sessionID, id)
-	} else {
-		fmt.Fprintf(c.stdout, "set the description of the session %s in claude_sessions of %s\n", sessionID, id)
-	}
+	c.reportSessionSet(in.ID, key, old, value)
 	return nil
 }
 
-// addSession returns a copy of sessions with the session sessionID added, or its
-// description set, and true if it was added. It returns nil when nothing changes.
-func addSession(sessions []*task.ClaudeSession, sessionID, description string) ([]*task.ClaudeSession, bool) {
-	out := make([]*task.ClaudeSession, 0, len(sessions)+1)
-	var found *task.ClaudeSession
-	for _, s := range sessions {
-		if s == nil {
-			continue
-		}
-		sc := *s
-		if sc.ID == sessionID && found == nil {
-			found = &sc
-		}
-		out = append(out, &sc)
+// sessionValue returns the value SetSession writes: empty with Clear, and otherwise the
+// session ID, which must not be empty.
+func sessionValue(in *SetSessionInput) (string, error) {
+	if in.Clear {
+		return "", nil
 	}
+	if in.SessionID == "" {
+		return "", errors.New("the session id is empty: give it with --id, or run it in Claude Code, which sets CLAUDE_CODE_SESSION_ID")
+	}
+	if err := checkValue("the session id", in.SessionID); err != nil {
+		return "", err
+	}
+	return in.SessionID, nil
+}
+
+func (c *Controller) reportSessionUnchanged(id, key, value string) {
+	if value == "" {
+		fmt.Fprintf(c.stdout, "%s of %s is already empty\n", key, id)
+		return
+	}
+	fmt.Fprintf(c.stdout, "%s of %s is already %s\n", key, id, value)
+}
+
+func (c *Controller) reportSessionSet(id, key, old, value string) {
 	switch {
-	case found == nil:
-		return append(out, &task.ClaudeSession{ID: sessionID, Description: description}), true
-	case description != "" && found.Description != description:
-		found.Description = description
-		return out, false
+	case value == "":
+		fmt.Fprintf(c.stdout, "cleared %s of %s (it was %s)\n", key, id, old)
+	case old == "":
+		fmt.Fprintf(c.stdout, "set %s of %s to %s\n", key, id, value)
 	default:
-		return nil, false
+		fmt.Fprintf(c.stdout, "replaced %s of %s: %s -> %s\n", key, id, old, value)
 	}
 }
 

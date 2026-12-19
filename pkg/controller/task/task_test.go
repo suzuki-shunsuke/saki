@@ -22,9 +22,8 @@ status: todo # backlog, todo
 tags: []
 assignees:
   - octocat
-claude_sessions:
-  - id: s1
-    description: first
+session: s1
+parent_session: ""
 project: ""
 parent_task: ""
 sub_tasks: [a]
@@ -125,7 +124,7 @@ func TestController_Create(t *testing.T) {
 	want := &task.Task{
 		Name: "foo", Description: "Fix X: when Y # Z", Type: "pr-review", Status: "doing",
 		Tags: []string{"a", "b"}, Assignees: []string{"octocat"}, Dir: "foo",
-		ClaudeSessions: []*task.ClaudeSession{}, SubTasks: []string{}, DerivedTasks: []string{},
+		SubTasks: []string{}, DerivedTasks: []string{},
 		Repositories: []string{}, Issues: []string{}, PullRequests: []string{},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
@@ -257,6 +256,8 @@ func TestController_Set_errors(t *testing.T) {
 		{name: "a list", in: &ctrl.SetInput{Key: "tags", Value: "a"}},
 		{name: "assignees", in: &ctrl.SetInput{Key: "assignees", Value: "a"}},
 		{name: "claude_sessions", in: &ctrl.SetInput{Key: "claude_sessions", Value: "a"}},
+		{name: "session", in: &ctrl.SetInput{Key: "session", Value: "a"}},
+		{name: "parent_session", in: &ctrl.SetInput{Key: "parent_session", Value: "a"}},
 		{name: "unknown key", in: &ctrl.SetInput{Key: "foo", Value: "a"}},
 	}
 	for _, tt := range tests {
@@ -350,6 +351,8 @@ func TestController_AddRemove_errors(t *testing.T) {
 		{name: "assignees", key: "assignees", values: []string{"a"}},
 		{name: "a scalar", key: "status", values: []string{"doing"}},
 		{name: "claude_sessions", key: "claude_sessions", values: []string{"a"}},
+		{name: "session", key: "session", values: []string{"a"}},
+		{name: "parent_session", key: "parent_session", values: []string{"a"}},
 		{name: "an empty value", key: "tags", values: []string{""}},
 		{name: "a tab", key: "tags", values: []string{"a\tb"}},
 	}
@@ -368,42 +371,63 @@ func TestController_AddRemove_errors(t *testing.T) {
 	}
 }
 
-func TestController_AddSession(t *testing.T) {
+func TestController_SetSession(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, baseYAML)
-	if err := f.ctrl.AddSession("foo", "s2", ""); err != nil {
-		t.Fatal(err)
+	steps := []*ctrl.SetSessionInput{
+		{ID: "foo", SessionID: "s2"},
+		{ID: "foo", SessionID: "p1", Parent: true},
+		{ID: "foo", SessionID: "s2"},
+		{ID: "foo", Parent: true, Clear: true, SessionID: "ignored"},
+		{ID: "foo", Parent: true, Clear: true},
+		{ID: "foo", SessionID: "s3"},
 	}
-	if err := f.ctrl.AddSession("foo", "s2", "second: design"); err != nil {
-		t.Fatal(err)
+	for _, in := range steps {
+		if err := f.ctrl.SetSession(in); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := f.ctrl.AddSession("foo", "s1", ""); err != nil {
-		t.Fatal(err)
+	got := readTask(t, f.path)
+	if got.Session != "s3" || got.ParentSession != "" {
+		t.Errorf("session = %q, parent_session = %q, want s3 and empty", got.Session, got.ParentSession)
 	}
-	want := []*task.ClaudeSession{
-		{ID: "s1", Description: "first"},
-		{ID: "s2", Description: "second: design"},
-	}
-	if diff := cmp.Diff(want, readTask(t, f.path).ClaudeSessions); diff != "" {
-		t.Errorf("claude_sessions (-want +got):\n%s", diff)
-	}
-	wantOut := `added the session s2 to claude_sessions of foo
-set the description of the session s2 in claude_sessions of foo
-claude_sessions of foo already has the session s1
+	wantOut := `replaced session of foo: s1 -> s2
+set parent_session of foo to p1
+session of foo is already s2
+cleared parent_session of foo (it was p1)
+parent_session of foo is already empty
+replaced session of foo: s2 -> s3
 `
 	if diff := cmp.Diff(wantOut, f.stdout.String()); diff != "" {
 		t.Errorf("stdout (-want +got):\n%s", diff)
 	}
 }
 
-func TestController_AddSession_unchanged(t *testing.T) {
+func TestController_SetSession_unchanged(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, baseYAML)
-	if err := f.ctrl.AddSession("foo", "s1", "first"); err != nil {
-		t.Fatal(err)
+	tests := []struct {
+		name    string
+		in      *ctrl.SetSessionInput
+		wantErr bool
+	}{
+		{name: "the same session", in: &ctrl.SetSessionInput{SessionID: "s1"}},
+		{name: "an empty session id", in: &ctrl.SetSessionInput{}, wantErr: true},
+		{name: "an empty parent session id", in: &ctrl.SetSessionInput{Parent: true}, wantErr: true},
+		{name: "a tab", in: &ctrl.SetSessionInput{SessionID: "a\tb"}, wantErr: true},
+		{name: "unknown task", in: &ctrl.SetSessionInput{ID: "bar", SessionID: "s2"}, wantErr: true},
 	}
-	f.assertUnchanged(t)
-	if err := f.ctrl.AddSession("foo", "", ""); err == nil {
-		t.Error("no error for an empty session id")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, baseYAML)
+			if tt.in.ID == "" {
+				tt.in.ID = "foo"
+			}
+			err := f.ctrl.SetSession(tt.in)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
+			}
+			f.assertUnchanged(t)
+		})
 	}
 }

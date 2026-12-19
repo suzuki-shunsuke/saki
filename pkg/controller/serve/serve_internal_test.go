@@ -116,7 +116,7 @@ func TestSessionJob(t *testing.T) {
 		agentPrefix: "session",
 		prompt: `Run "saki skill show dev-flow" and follow the instructions. This pane is dedicated to this task. Don't open another pane. ` +
 			"Work on the task in tasks/one in this new session. " +
-			"Add this session's ID to claude_sessions of the task by running `saki task add-session --tasks-dir /repo/saki/tasks one`.",
+			"Set session of the task to this session's ID by running `saki task set-session --tasks-dir /repo/saki/tasks one`.",
 		started: "Started a new Claude Code session for one in a new tab",
 	}
 	if diff := cmp.Diff(want, got, cmp.AllowUnexported(launchJob{})); diff != "" {
@@ -127,7 +127,7 @@ func TestSessionJob(t *testing.T) {
 func TestSessionJobReview(t *testing.T) {
 	t.Parallel()
 	const prefix = `Run "saki skill show pr-review" and follow the instructions. This pane is dedicated to this task. Don't open another pane. `
-	const appendSession = " Add this session's ID to claude_sessions of the task by running `saki task add-session --tasks-dir /repo/saki/tasks review_o_r_1`."
+	const appendSession = " Set session of the task to this session's ID by running `saki task set-session --tasks-dir /repo/saki/tasks review_o_r_1`."
 	tests := []struct {
 		name string
 		prs  []string

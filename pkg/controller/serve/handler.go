@@ -56,7 +56,9 @@ type row struct {
 	Repos   string
 	Issues  string
 	PRs     string
-	Cells   []cell
+	// HasSession tells that the task has a session, so that its new button is disabled.
+	HasSession bool
+	Cells      []cell
 }
 
 // searchValues returns the values assignee: or tag: matches, separated by newlines.
@@ -106,7 +108,7 @@ type pageData struct {
 }
 
 // columns are the columns of the task list, in the order they are shown.
-// claude_sessions is last because its values are long.
+// session and parent_session are last because their values are long.
 var columns = []column{ //nolint:gochecknoglobals
 	{Key: "name", cells: func(t *task.Task) []item { return texts(t.Name) }},
 	{Key: "description", cells: func(t *task.Task) []item { return texts(t.Description) }},
@@ -123,7 +125,8 @@ var columns = []column{ //nolint:gochecknoglobals
 	{Key: "repositories", cells: func(t *task.Task) []item { return links(t.Repositories) }},
 	{Key: "issues", cells: func(t *task.Task) []item { return links(t.Issues) }},
 	{Key: "pull_requests", cells: func(t *task.Task) []item { return links(t.PullRequests) }},
-	{Key: "claude_sessions", cells: claudeSessions},
+	{Key: task.KeySession, cells: func(t *task.Task) []item { return texts(t.Session) }},
+	{Key: task.KeyParentSession, cells: func(t *task.Task) []item { return texts(t.ParentSession) }},
 }
 
 // texts returns an item per non-empty value.
@@ -186,17 +189,6 @@ func shortGitHubRef(url string) (string, bool) {
 		ref += "#" + m[3]
 	}
 	return ref, true
-}
-
-func claudeSessions(t *task.Task) []item {
-	items := make([]item, 0, len(t.ClaudeSessions))
-	for _, s := range t.ClaudeSessions {
-		if s == nil {
-			continue
-		}
-		items = append(items, item{Text: s.ID + ": " + s.Description})
-	}
-	return items
 }
 
 // NewHandler returns the handler serving the list of the tasks.
@@ -287,6 +279,7 @@ func serveIndex(w http.ResponseWriter, logger *slog.Logger, data *pageData, task
 			Repos:       searchURLs(t.Repositories),
 			Issues:      searchURLs(t.Issues),
 			PRs:         searchURLs(t.PullRequests),
+			HasSession:  t.Session != "",
 			Cells:       cells,
 		})
 	}

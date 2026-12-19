@@ -255,8 +255,8 @@ func focusTasksDir(t *testing.T) string {
 	t.Helper()
 	dir := emptyTasksDir(t)
 	writeTask(t, dir, "none", "name: none\n")
-	writeTask(t, dir, "one", "name: one\nclaude_sessions:\n  - id: s1\n")
-	writeTask(t, dir, "two", "name: two\nclaude_sessions:\n  - id: s1\n  - id: s2\n")
+	writeTask(t, dir, "one", "name: one\nsession: s1\n")
+	writeTask(t, dir, "two", "name: two\nparent_session: s1\nsession: s2\n")
 	return dir
 }
 
@@ -295,20 +295,13 @@ func focusFoundCases() []focusCase {
 			wantFocused: []string{"w1:p1"},
 		},
 		{
-			// The session written last wins; other agents than claude are ignored, and the
-			// first pane herdr lists wins among panes with the same session.
-			name:        "the session written last",
+			// session wins over parent_session; other agents than claude are ignored, and
+			// the first pane herdr lists wins among panes with the same session.
+			name:        "session, not parent_session",
 			task:        "two",
 			herdr:       &fakeHerdr{agents: agents},
 			want:        focusResult{Result: "focused", Message: "Focused the pane of two"},
 			wantFocused: []string{"w1:p3"},
-		},
-		{
-			name:        "falls back to an earlier session with a pane",
-			task:        "two",
-			herdr:       &fakeHerdr{agents: agents[:2]},
-			want:        focusResult{Result: "focused", Message: "Focused the pane of two"},
-			wantFocused: []string{"w1:p1"},
 		},
 	}
 }
@@ -322,6 +315,13 @@ func focusNotFocusedCases() []focusCase {
 			task:  "none",
 			herdr: &fakeHerdr{agents: agents},
 			want:  focusResult{Result: "no_session", Message: "none has no Claude Code session"},
+		},
+		{
+			// The pane of parent_session, the session of another task, isn't focused.
+			name:  "only parent_session has a pane",
+			task:  "two",
+			herdr: &fakeHerdr{agents: agents[:2]},
+			want:  focusResult{Result: "not_found", Message: "No herdr pane for the sessions of two"},
 		},
 		{
 			name:  "no pane",

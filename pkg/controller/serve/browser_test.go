@@ -365,6 +365,8 @@ type pageState struct {
 	DeleteDisabled bool     `json:"deleteDisabled"`
 	Stored         *string  `json:"stored"`
 	Toast          *string  `json:"toast"`
+	// ToastSucceeded is whether the toast tells a success, or nil if it isn't shown.
+	ToastSucceeded *bool `json:"toastSucceeded"`
 	// Count is the count of the tasks next to the search box.
 	Count   string `json:"count"`
 	NoMatch bool   `json:"noMatch"`
@@ -439,6 +441,7 @@ const stateJS = `(() => {
     deleteDisabled: el("delete-query").disabled,
     stored,
     toast: shown(el("toast")) ? el("toast").textContent : null,
+    toastSucceeded: shown(el("toast")) ? el("toast").dataset.succeeded === "true" : null,
     count: el("search-count").textContent,
     noMatch: shown(el("no-match")),
     urlPage: new URL(location.href).searchParams.get("page"),

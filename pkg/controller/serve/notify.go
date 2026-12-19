@@ -327,18 +327,13 @@ func eventsPrompt(tasksDir string, events []*eventItem, tasks []*task.Task) stri
 		`. For each of these tasks, follow "` + notifySection + `" in its flow: ` + strings.Join(refs, ", ")
 }
 
-// findTaskPane returns the pane where the session of the task t runs, or "": the pane of the
-// session written last in claude_sessions that has one, the pane l resumed one of them in, or
+// findTaskPane returns the pane where the session of the task t runs, or "": the pane of
+// session of task.yaml, the pane l resumed it in, or
 // a Claude Code pane whose session herdr doesn't know in the task's tab. The tab of a review
 // of pr-review is that of the review of the pull request of ev. agents are the agents herdr
 // listed.
 func (l *Launcher) findTaskPane(ctx context.Context, agents []herdr.Agent, t *task.Task, ev *prEvent) (string, error) {
-	sessions := make([]string, 0, len(t.ClaudeSessions))
-	for _, s := range t.ClaudeSessions {
-		if s != nil && s.ID != "" {
-			sessions = append(sessions, s.ID)
-		}
-	}
+	sessions := taskSessions(t)
 	if paneID := findPane(agents, sessions); paneID != "" {
 		return paneID, nil
 	}

@@ -310,6 +310,24 @@ func TestBrowserReload(t *testing.T) { //nolint:funlen,cyclop // one scenario pe
 		checkState(t, "removed", s, map[string]any{"pageInfo": "Page 1 of 1", "urlPage": nil})
 	})
 
+	t.Run("a disabled new button of a task with a session doesn't stop the update", func(t *testing.T) {
+		t.Parallel()
+		p := openReload(t, t, b, reloadInterval)
+		taskDir := filepath.Join(p.tasksDir, "task00")
+		if err := os.MkdirAll(taskDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(taskDir, "task.yaml"), []byte("name: task00\nstatus: doing\nsession: s1\ntags:\n  - all\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		p.waitStatus("task00", "doing")
+		if got := p.state().Buttons["task00/new"]; got != "new (disabled)" {
+			t.Errorf("the new button of a task with a session = %q, want it disabled", got)
+		}
+		p.writeTask("task02", "in-review")
+		p.waitStatus("task02", "in-review")
+	})
+
 	t.Run("the list isn't replaced while an open button waits for its result", func(t *testing.T) {
 		t.Parallel()
 		p := openReload(t, t, b, reloadInterval)

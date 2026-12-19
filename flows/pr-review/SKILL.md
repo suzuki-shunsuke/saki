@@ -16,20 +16,20 @@ Start this flow when a human asks you to review or understand a pull request, ev
 
 Pull requests created and managed with dev-flow are out of scope: a pull request listed in `pull_requests` of a task in tasks/ whose `type` isn't `pr-review`. For those, follow the dev-flow flow (`saki skill show dev-flow`). A review's own task (`type: pr-review`) doesn't make its pull request out of scope.
 
+Work on each review in its own herdr pane. Decide this first: only the session in the review's own pane records itself in task.yaml and works on the review.
+
+- If your prompt contains "This pane is dedicated to this task. Don't open another pane.", you are already in that pane: proceed here without opening another pane
+- Otherwise, open a new pane in herdr, start Claude Code there, and give it the prompt `Run "saki skill show pr-review" and follow the instructions. This pane is dedicated to this task. Don't open another pane.` followed by the request
+
 1. Look for the review of the pull request in `tasks/<review id>/` (see "Review ID"). If you are given the directory of a review but not the pull request, as when a session is started with the review's new or open button in `saki serve`, get the pull request from `pull_requests` in its task.yaml, and ask the human if there is none
 1. If there is no such directory, start from step 1 of Steps
 1. If the directory has no task.yaml (the review stopped in step 1 before creating it), create task.yaml (see "task.yaml") and continue step 1
-1. Otherwise, append this session's ID to `claude_sessions` (see "task.yaml"), and resume according to `status`
+1. Otherwise, set `session` to this session (see "task.yaml"), and resume according to `status`
     - `doing` and details.md records that "When the Pull Request Is Updated" started without recording that it finished (the review stopped during the update): follow "When the Pull Request Is Updated" again from the beginning, with the diff from the Reviewed Head to the pull request's current head
     - `doing` otherwise (the review stopped in steps 1-4): determine the progress from which sections are filled in and the record in details.md, and continue from the next step. If review.md has no Reviewed Head yet, continue step 1. If it has one and the pull request's head is newer, first move to the new head: record the change in details.md, update the documents already written according to the diff (`git diff <reviewed head>..<new head>`), point the worktree and the code links at the new head, and update Reviewed Head. Then continue from the step where the review stopped. Don't use "When the Pull Request Is Updated", which is for reviews that finished step 4 and returns to step 5
     - `in-review` or `done`: compare the Reviewed Head recorded in the documents with the pull request's current head. If the pull request has been updated, follow "When the Pull Request Is Updated"; otherwise resume from step 5 of Steps
     - `pending` or `cancel`: ask the human whether to resume the review
     - In any case, if the work needs the worktree and it no longer exists (it was removed by "Cleaning Up a Finished Review"), check out the Reviewed Head (the new head when following "When the Pull Request Is Updated") with git worktree again, and record its path in details.md (see "Recording the Worktree")
-
-Work on each review in its own herdr pane.
-
-- If your prompt contains "This pane is dedicated to this task. Don't open another pane.", you are already in that pane: proceed here without opening another pane
-- Otherwise, open a new pane in herdr, start Claude Code there, and give it the prompt `Run "saki skill show pr-review" and follow the instructions. This pane is dedicated to this task. Don't open another pane.` followed by the request
 
 ## Document Layout
 
@@ -77,7 +77,8 @@ saki task create <review id> --type pr-review \
 | `status` | see below |
 | `tags` | may be empty (the human may add tags) |
 | `assignees` | the one login `saki assignee` prints (see below) |
-| `claude_sessions` | the sessions that worked on the review |
+| `session` | the session working on the review |
+| `parent_session` | empty |
 | `repositories` | `https://github.com/<owner>/<repo>` |
 | `issues` | the URLs of the issues the pull request closes (`closingIssuesReferences`), or empty |
 | `pull_requests` | `https://github.com/<owner>/<repo>/pull/<pr number>` |
@@ -85,7 +86,7 @@ saki task create <review id> --type pr-review \
 
 `saki task create` sets `assignees` to a list of the one login `saki assignee` prints. This tells whose review a review is when tasks/ is shared with git. If the login can't be decided, it leaves `assignees` empty with a warning: tell the human in a sentence with the warning, and continue. Don't retry. Don't change `assignees` afterwards, even when you resume a review created by someone else, and don't add it to a task.yaml that has none. The human edits it to add or change the people in charge.
 
-Every session that works on the review appends its ID (the environment variable `CLAUDE_CODE_SESSION_ID`) and a summary of the session to the end of `claude_sessions`, when it creates task.yaml or when it resumes the review, with `saki task add-session <review id> --description '<summary>'`. The command skips a session already listed, and then replaces its description with the one given, so a session that added itself without a summary can add one later. This lets the review's open button in `saki serve` focus the session's pane.
+The session in the review's own pane (your prompt contains "This pane is dedicated to this task. Don't open another pane.") sets `session` to itself with `saki task set-session <review id>`, which takes the ID from the environment variable `CLAUDE_CODE_SESSION_ID`, when it creates task.yaml and when it resumes the review, unless `session` is already this session. A session already there is replaced: this covers a human running `/clear` in the pane and asking you to resume the review, which changes the session ID. A session that isn't dedicated to the review doesn't write it, and opens a pane for the review instead (see "Starting the Flow"). `session` lets the review's open button in `saki serve` focus the session's pane, and keeps its new button from starting a second session. If `saki task add-session` is mentioned somewhere, it was removed: use `saki task set-session`.
 
 Create and update task.yaml only with `saki task`, as dev-flow's "Writing task.yaml" says (`saki skill show dev-flow`): `saki task set <review id> status <status>`, `saki task add <review id> <key> <value>...`, and so on. Don't write it with sed, an editor, or a heredoc: a value such as a description with `: ` can break the YAML, and then `saki serve` silently drops the review from its list. Give the tasks directory's absolute path with `--tasks-dir` when you have moved to another directory, such as a worktree.
 
@@ -109,7 +110,7 @@ Once a review is `done` or `cancel` and nothing is left for the human, clean it 
 
 1. Get the pull request's information
     - `gh pr view <number> -R <owner>/<repo> --json title,body,author,baseRefName,headRefName,headRefOid,files,additions,deletions,labels,closingIssuesReferences,url`
-    - Right after this, create `tasks/<review id>/task.yaml` and append this session's ID to `claude_sessions` (see "task.yaml")
+    - Right after this, create `tasks/<review id>/task.yaml` and set `session` to this session (see "task.yaml")
     - `gh pr diff <number> -R <owner>/<repo>`
     - Existing review comments and conversations (`gh pr view --comments`, `gh api repos/<owner>/<repo>/pulls/<number>/comments`)
     - CI results (`gh pr checks`)

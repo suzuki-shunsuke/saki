@@ -529,12 +529,14 @@ func TestLaunchContinuesAfterDisconnect(t *testing.T) {
 	}
 }
 
-// newTasksDir has the task "one", whose session is the one it was created in.
+// newTasksDir has the task "one" with a session, "two" without one, and "draft", which only
+// has the session it was created in as parent_session.
 func newTasksDir(t *testing.T) string {
 	t.Helper()
 	dir := emptyTasksDir(t)
-	writeTask(t, dir, "one", "name: one\nclaude_sessions:\n  - id: s1\n")
+	writeTask(t, dir, "one", "name: one\nsession: s1\n")
 	writeTask(t, dir, "two", "name: two\n")
+	writeTask(t, dir, "draft", "name: draft\nparent_session: s1\n")
 	return dir
 }
 
@@ -561,10 +563,10 @@ func TestNew(t *testing.T) {
 		name string
 		task string
 	}{
-		// The session the task was created in has a pane, but a new session is started
-		// anyway.
-		{name: "task with a session", task: "one"},
 		{name: "task without a session", task: "two"},
+		// The session the task was created in has a pane, but a new session is started:
+		// parent_session isn't the task's session.
+		{name: "task with only parent_session", task: "draft"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -581,6 +583,7 @@ func TestNew(t *testing.T) {
 				t.Errorf("response (-want +got):\n%s", diff)
 			}
 			wantCalls := []string{
+				"tab list",
 				"pane get w1:p1",
 				"tab create w1 /repo/saki task " + tt.task,
 				"agent start w1:p9", "agent start w1:p9",
@@ -592,7 +595,7 @@ func TestNew(t *testing.T) {
 			taskDir := filepath.ToSlash(filepath.Join(dir, tt.task))
 			wantPrompt := `Run "saki skill show dev-flow" and follow the instructions. This pane is dedicated to this task. Don't open another pane. ` +
 				"Work on the task in " + taskDir + " in this new session. " +
-				"Add this session's ID to claude_sessions of the task by running `saki task add-session --tasks-dir " + filepath.ToSlash(dir) + " " + tt.task + "`."
+				"Set session of the task to this session's ID by running `saki task set-session --tasks-dir " + filepath.ToSlash(dir) + " " + tt.task + "`."
 			if f.prompted != wantPrompt {
 				t.Errorf("prompt = %q, want %q", f.prompted, wantPrompt)
 			}
@@ -618,15 +621,15 @@ func TestNewNotStarted(t *testing.T) {
 	}{
 		{name: "unknown task", task: "three", herdr: &fakeHerdr{}, want: focusResult{Result: "unknown_task", Message: "three isn't found"}},
 		{name: "path", task: "../one", herdr: &fakeHerdr{}, want: focusResult{Result: "unknown_task", Message: "../one isn't found"}},
-		{name: "outside herdr", task: "one", paneID: "-", herdr: &fakeHerdr{}, want: focusResult{Result: "outside_herdr", Message: "saki serve isn't running in a herdr pane"}},
-		{name: "herdr not running", task: "one", herdr: &fakeHerdr{workspaceErr: notRunning}, want: focusResult{Result: "unavailable", Message: "herdr isn't running"}},
+		{name: "outside herdr", task: "two", paneID: "-", herdr: &fakeHerdr{}, want: focusResult{Result: "outside_herdr", Message: "saki serve isn't running in a herdr pane"}},
+		{name: "herdr not running", task: "two", herdr: &fakeHerdr{workspaceErr: notRunning}, want: focusResult{Result: "unavailable", Message: "herdr isn't running"}},
 		{
 			name:  "blocked",
-			task:  "one",
+			task:  "two",
 			herdr: &fakeHerdr{promptErr: &herdr.Error{Code: herdr.CodeAgentBlocked, Message: "blocked"}},
 			want:  focusResult{Result: "blocked", Message: "Claude Code is waiting for input in the new tab"},
 		},
-		{name: "tab fails", task: "one", herdr: &fakeHerdr{createErr: errors.New("boom")}, want: focusResult{Result: "error", Message: "Failed to start Claude Code: boom"}},
+		{name: "tab fails", task: "two", herdr: &fakeHerdr{createErr: errors.New("boom")}, want: focusResult{Result: "error", Message: "Failed to start Claude Code: boom"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

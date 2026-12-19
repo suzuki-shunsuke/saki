@@ -23,10 +23,10 @@ However, do not start it for small changes that need no design, such as typo fix
 If a human judges it necessary and explicitly invokes the skill, start the flow regardless of the size of the change.
 
 1. Look in tasks/ for a task corresponding to the request. Skip tasks whose `type` is `pr-review`: they are reviews of pull requests created by others, handled by the pr-review flow (`saki skill show pr-review`), not this flow. Also skip projects (`type: project`), unless the human asks about a project
-1. If there is none, create task.yaml with `saki task create` and generate the task documents from the templates before writing any code, write Background / What / Why / Scope / Out of Scope, and ask the human for a review (start from step 1 of Steps). If the request is too vague to write these, ask what they want implemented
+1. If there is none, create task.yaml with `saki task create`, record this session in its `session` if this pane is dedicated to the task (see "Recording the Session"), and generate the task documents from the templates before writing any code, write Background / What / Why / Scope / Out of Scope, and ask the human for a review (start from step 1 of Steps). If the request is too vague to write these, ask what they want implemented
     - If what to do (What) is not yet decided and investigation or organizing information is needed to decide it, start an investigation task (see "Investigation Tasks")
     - If the human asks to create a project, follow "Projects" instead
-1. If there is one, determine the progress from task.yaml's `type` and `status`, the Next Action at the top of `<task id>.md`, which sections are filled in, and the decision log in details.md, and resume from the next step. Name the herdr tab after the task (see "Naming the herdr Tab")
+1. If there is one, determine the progress from task.yaml's `type` and `status`, the Next Action at the top of `<task id>.md`, which sections are filled in, and the decision log in details.md, and resume from the next step. Name the herdr tab after the task (see "Naming the herdr Tab"). If this pane is dedicated to the task, record this session in its `session` unless it is already there (see "Recording the Session"): this also covers resuming the task after the human ran `/clear` in the pane
     - If the work needs the task's worktree and it no longer exists (it was removed by "Cleaning Up a Finished Task", for example when a cancelled task is resumed), create it again from the task's branch and record its path in details.md (see "Recording the Worktree")
 
 Work on each task in its own herdr pane.
@@ -83,6 +83,7 @@ In the original task's session (for a child project, follow "Nested Projects" in
 1. Decide the task id as "Task ID" says, create task.yaml with `saki task create` (see "Writing task.yaml"), and generate the documents from the templates
     - Set `type` to `implementation`, or to `investigation` if deciding what to do needs investigation, whichever way the task is created
     - For a row of a project's Checklist, set `project` to the project id, and write the project in Background
+    - Record this session in the draft's `parent_session` with `saki task set-session --parent <task id>` (see "Recording the Session"). Leave its `session` empty: it is the session the draft is started in later
     - Set `status` to `backlog`. The human raises it to `todo` to start the task this week
     - Write the short description, `assignees`, and the other fields as "The Head of the Task Document" and "task.yaml" say
 1. Write only what is known in this session in the overview: Background / What / Why / Scope / Out of Scope, and for an investigation task the Questions and Done When in What. Leave a section empty rather than guess
@@ -263,9 +264,8 @@ tags:
   - terraform
 assignees: # GitHub logins of the people in charge of the task
   - octocat
-claude_sessions:
-  - id: xxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
-    description: Summary of the session and how it relates to the task
+session: xxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx # the Claude Code session working on the task (see "Recording the Session")
+parent_session: "" # the Claude Code session that only created the task for another task, such as from its Follow-ups
 project: "" # the task id of the project the task belongs to (see "Projects")
 parent_task: "" # for a sub task, the parent's task id
 sub_tasks: [] # task ids of the children
@@ -301,11 +301,30 @@ A task is given by its task id, without `tasks/`. The tasks directory is `./task
 | Change `type` and `status` together | `saki task set <task id> type <type> --status <status>` |
 | Add to a list (`tags`, `sub_tasks`, `derived_tasks`, `repositories`, `issues`, `pull_requests`) | `saki task add <task id> <key> <value>...` |
 | Remove from a list | `saki task remove <task id> <key> <value>...` |
-| Add this session to `claude_sessions` | `saki task add-session <task id> [--description '<summary>']` |
+| Set `session` to this session (see "Recording the Session") | `saki task set-session <task id>` |
+| Set `parent_session` to this session | `saki task set-session --parent <task id>` |
+| Empty `session` | `saki task set-session --clear <task id>` |
 
 - Quote values for the shell, e.g. the description in single quotes. Put `--` before the arguments when a value starts with `-`, e.g. `saki task set -- <task id> description '-x ...'`, or it is read as a flag
 - `status` must be one of the values of the task's type, and values with a control character, such as a tab or a line break, are rejected. If a command fails, fix the arguments as its error says; don't fall back to editing the file
 - `assignees` can't be changed with `saki task`: it is set by `saki task create` and edited by humans afterwards
+- `session` and `parent_session` are written only with `saki task set-session`, which takes the session from the environment variable `CLAUDE_CODE_SESSION_ID`
+
+#### Recording the Session
+
+task.yaml records two Claude Code sessions, so that `saki serve` opens the right one:
+
+- `session`: the session working on the task. The task's open button in `saki serve` focuses or resumes it, the events of its pull requests are sent to it, and its new button can't start another session while it is set
+- `parent_session`: the session that only created the task for another task, to be worked on later in another session. It is a record to trace how the task came about: `saki serve` doesn't open it or send events to it
+
+The session that works on a task writes itself in `session`, and the session that only creates a task writes itself in `parent_session`:
+
+- In a pane dedicated to the task (your prompt contains "This pane is dedicated to this task. Don't open another pane."), run `saki task set-session <task id>` when you start working on the task, unless `session` is already this session: when you create the task (including a session started from the new task form of `saki serve`) and when you resume it. A session already there is replaced. This covers a human running `/clear` in the pane and asking you to resume the task: the session ID changes, and you write the new one
+- When this session goes on to work on a task it created for another task, such as a sub task, a task split off during design, or a task derived from an investigation task, run `saki task set-session <task id>` when you start working on it, but only if its `session` is empty or already this session. If another session is there, the task already has its own session: don't work on it here, and tell the human. Replacing a session is only for a pane dedicated to the task, not for taking a task from another live session
+- When you create a task to be worked on later in another session, run `saki task set-session --parent <task id>` right after creating its task.yaml. This covers drafts (see "Drafting a Task for Later") and sub tasks or split-off tasks you don't go on to work on in this session
+- A session that isn't dedicated to the task and doesn't work on it, such as one that opens a new pane for the task (see "Starting the Flow"), doesn't write `session`. It writes `parent_session` only when it created the task to be worked on later, as above
+
+If `saki task add-session` is mentioned somewhere, it was removed: use `saki task set-session` as above.
 
 ## Steps
 
@@ -644,7 +663,7 @@ A large project may have a child project for a row too large for one task.
 
 - Write `project: <parent project id>` in the child project's task.yaml, and make the parent's row link to the child project's document. A project belongs to at most one parent project. There is no limit to the depth, but don't make a cycle
 - A child project goes through its own flow (see "The Flow of a Project") and is approved in its own session
-- When creating a child project as a draft, decide its id as "Task ID" says, create task.yaml with `saki task create <project id> --type project --project <parent project id>` (`status` is `not-started`), generate `<project id>.md` from the templates (`templates/project.md`), and write only what the parent's row tells in the Goal, Why, and Background. Write the parent project in Background. The Checklist may be empty. The Next Action is "Write the project (an unreviewed draft exists)". Create details.md, and record which project and row it came from, and what the human said about it. In the child project's session, start from step 1 of "The Flow of a Project", revising the draft
+- When creating a child project as a draft, decide its id as "Task ID" says, create task.yaml with `saki task create <project id> --type project --project <parent project id>` (`status` is `not-started`), record this session in its `parent_session` with `saki task set-session --parent <project id>` (see "Recording the Session"), generate `<project id>.md` from the templates (`templates/project.md`), and write only what the parent's row tells in the Goal, Why, and Background. Write the parent project in Background. The Checklist may be empty. The Next Action is "Write the project (an unreviewed draft exists)". Create details.md, and record which project and row it came from, and what the human said about it. In the child project's session, start from step 1 of "The Flow of a Project", revising the draft
 
 ## Cleaning Up a Finished Task
 

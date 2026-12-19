@@ -70,26 +70,20 @@ type focusResponse struct {
 	Message string `json:"message"`
 }
 
-// openTask opens the task's Claude Code session, when its open button is clicked. It focuses
-// the herdr pane of the session: of the sessions with a pane, the one written last in
-// claude_sessions wins. When no session has a pane, it focuses the pane l resumed the session
-// written last in before, or a pane in the task's tab (see focusTaskTab), and otherwise l
-// resumes the session written last in a new tab; without l, only the task's tab is looked
-// for, and it's reported as not found. When the task has no session, l focuses a Claude Code
-// pane in the task's tab or starts a new session as the new button does (see
-// openWithoutSession); without l, it's reported as no session. dir is the task's directory
-// name.
+// openTask opens the task's Claude Code session, session of task.yaml, when its open button
+// is clicked. parent_session isn't opened. It focuses the herdr pane of the session. When the
+// session has no pane, it focuses the pane l resumed the session in before, or a pane in the
+// task's tab (see focusTaskTab), and otherwise l resumes the session in a new tab; without l,
+// only the task's tab is looked for, and it's reported as not found. When the task has no
+// session, l focuses a Claude Code pane in the task's tab or starts a new session as the new
+// button does (see openWithoutSession); without l, it's reported as no session. dir is the
+// task's directory name.
 func openTask(ctx context.Context, logger *slog.Logger, h Herdr, l *Launcher, tasksDir, dir string) *focusResponse {
 	t := findTask(tasksDir, dir)
 	if t == nil {
 		return &focusResponse{Result: focusUnknownTask, Message: dir + " isn't found"}
 	}
-	sessions := make([]string, 0, len(t.ClaudeSessions))
-	for _, s := range t.ClaudeSessions {
-		if s != nil && s.ID != "" {
-			sessions = append(sessions, s.ID)
-		}
-	}
+	sessions := taskSessions(t)
 	if len(sessions) == 0 {
 		if l == nil {
 			return &focusResponse{Result: focusNoSession, Message: dir + " has no Claude Code session"}
@@ -102,7 +96,11 @@ func openTask(ctx context.Context, logger *slog.Logger, h Herdr, l *Launcher, ta
 	}
 	paneID := findPane(agents, sessions)
 	if paneID == "" {
-		return resumeTask(ctx, logger, h, l, t, sessions[len(sessions)-1], agents)
+		res := resumeTask(ctx, logger, h, l, t, sessions[len(sessions)-1], agents)
+		if l != nil && cannotResume(res.Result) {
+			res.Message += clearSessionHint(l.absPath(tasksDir), t.Dir)
+		}
+		return res
 	}
 	if err := h.Focus(ctx, paneID); err != nil {
 		return herdrFailure(logger, err)
@@ -295,4 +293,14 @@ func writeJSON(w http.ResponseWriter, logger *slog.Logger, status int, v any) {
 	if err := json.NewEncoder(w).Encode(v); err != nil {
 		logger.Error("write the response", "error", err)
 	}
+}
+
+// taskSessions returns the sessions whose panes are looked for to open the task t or to send
+// it an event: session of task.yaml, or none when it's empty. parent_session isn't one of
+// them, because it's the session of another task.
+func taskSessions(t *task.Task) []string {
+	if t.Session == "" {
+		return nil
+	}
+	return []string{t.Session}
 }
