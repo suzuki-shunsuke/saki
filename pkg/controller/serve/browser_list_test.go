@@ -25,8 +25,8 @@ Storage.prototype.setItem = () => { throw new Error("blocked"); };`
 // conditions:
 //
 //   - alpha and beta have the same repository, and only alpha has its pull request #1
-//   - the values of the fields include upper case letters (Frontend, Doing, Owner/Repo), and
-//     so does the name of alpha
+//   - the values of the fields include upper case letters (Investigation, Frontend, Doing,
+//     Owner/Repo), and so does the name of alpha
 //   - proj is a project, which beta and gamma belong to
 //   - the description of gamma has foo:bar, a word with a key the search doesn't know
 //   - every task has the tag all
@@ -44,7 +44,7 @@ pull_requests: [https://github.com/Owner/Repo/pull/1]
 `)
 	writeBrowserTask(t, dir, "beta", `name: beta
 description: Update the docs
-type: investigation
+type: Investigation
 status: in-review
 project: proj
 tags: [docs, all]
