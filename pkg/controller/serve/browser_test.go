@@ -293,8 +293,15 @@ func (p *browserPage) setStored(value string) {
 // text is typed as Backspace on the selected text.
 func (p *browserPage) typeQuery(text string) {
 	p.t.Helper()
+	p.typeInto("search", text)
+}
+
+// typeInto replaces the text of the input or the textarea of the id as typing does, with
+// input events. An empty text is typed as Backspace on the selected text.
+func (p *browserPage) typeInto(id, text string) {
+	p.t.Helper()
 	// select() works on every OS, while the key of select all differs.
-	p.eval(`(() => { const i = document.getElementById("search"); i.focus(); i.select(); })()`)
+	p.eval(fmt.Sprintf(`(() => { const i = document.getElementById(%s); i.focus(); i.select(); })()`, jsString(id)))
 	if text == "" {
 		for _, typ := range []input.DispatchKeyEventType{input.DispatchKeyEventTypeKeyDown, input.DispatchKeyEventTypeKeyUp} {
 			if _, err := chromedp.Call(p.ctx, input.DispatchKeyEvent, input.DispatchKeyEventParams{
@@ -377,6 +384,16 @@ type pageState struct {
 	Unchecked []string `json:"unchecked"`
 	// StoredHidden is the hidden columns saved in localStorage.
 	StoredHidden *string `json:"storedHidden"`
+	// FetchCount is how many times the page has called fetch, counted by countFetch.
+	FetchCount int `json:"fetchCount"`
+	// LaunchText, LaunchLabel, and LaunchDisabled are the text and the button of the form to
+	// create a task.
+	LaunchText     string `json:"launchText"`
+	LaunchLabel    string `json:"launchLabel"`
+	LaunchDisabled bool   `json:"launchDisabled"`
+	// Buttons are the labels of the buttons of each row, keyed by "<directory>/<mo|new|open>".
+	// The label of a button which can't be clicked ends with " (disabled)".
+	Buttons map[string]string `json:"buttons"`
 }
 
 const stateJS = `(() => {
@@ -428,6 +445,15 @@ const stateJS = `(() => {
     mixedColumns,
     unchecked: boxes.filter((b) => !b.checked).map((b) => b.dataset.col),
     storedHidden: read("saki.tasks.hiddenColumns"),
+    fetchCount: window.sakiTestFetchCount ?? 0,
+    launchText: el("launch-text").value,
+    launchLabel: el("launch-button").textContent,
+    launchDisabled: el("launch-button").disabled,
+    buttons: Object.fromEntries([...document.querySelectorAll("tbody tr")].flatMap((tr) =>
+      ["mo", "new", "open"].map((kind) => {
+        const b = tr.querySelector("." + kind + "-button");
+        return [tr.dataset.dir + "/" + kind, b.textContent + (b.disabled ? " (disabled)" : "")];
+      }))),
   };
 })()`
 
