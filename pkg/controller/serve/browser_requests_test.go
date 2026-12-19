@@ -322,6 +322,19 @@ func (p *requestPage) waitMoTab(label, u string) target.ID {
 	return tabs[0].TargetID
 }
 
+// windowName returns the window name of the tab.
+func (p *requestPage) windowName(id target.ID) string {
+	p.t.Helper()
+	// The tab is left open when the context is canceled.
+	ctx, cancel := chromedp.NewContext(p.ctx, chromedp.WithTargetID(id), chromedp.WithDetachOnCancel())
+	defer cancel()
+	name, err := chromedp.Run(ctx, chromedp.Evaluate[string]("window.name"))
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	return name
+}
+
 // waitNoMoTab waits until no tab opened for mo is left.
 func (p *requestPage) waitNoMoTab(label string) {
 	p.t.Helper()
@@ -367,6 +380,9 @@ func TestBrowserMo(t *testing.T) { //nolint:funlen,cyclop // one scenario per su
 		p.clearToast()
 		p.clickRow("dir-a", "mo")
 		tab := p.waitMoTab("opened", e.moURL+"/dir-a")
+		if got := p.windowName(tab); got != moWindowName {
+			t.Errorf("the name of the tab for mo is %q, want %q", got, moWindowName)
+		}
 		p.checkRequests("opened", fakeRequest{Path: "/mo", Body: taskBody("dir-a")})
 		checkState(t, "opened", p.state(), map[string]any{"toast": nil})
 
