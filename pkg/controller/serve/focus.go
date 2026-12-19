@@ -75,8 +75,9 @@ type focusResponse struct {
 // claude_sessions wins. When no session has a pane, it focuses the pane l resumed the session
 // written last in before, or a pane in the task's tab (see focusTaskTab), and otherwise l
 // resumes the session written last in a new tab; without l, only the task's tab is looked
-// for, and it's reported as not found. When the task has no session, l starts a new one as
-// the new button does; without l, it's reported as no session. dir is the task's directory
+// for, and it's reported as not found. When the task has no session, l focuses a Claude Code
+// pane in the task's tab or starts a new session as the new button does (see
+// openWithoutSession); without l, it's reported as no session. dir is the task's directory
 // name.
 func openTask(ctx context.Context, logger *slog.Logger, h Herdr, l *Launcher, tasksDir, dir string) *focusResponse {
 	t := findTask(tasksDir, dir)
@@ -93,7 +94,7 @@ func openTask(ctx context.Context, logger *slog.Logger, h Herdr, l *Launcher, ta
 		if l == nil {
 			return &focusResponse{Result: focusNoSession, Message: dir + " has no Claude Code session"}
 		}
-		return l.startSession(ctx, logger, tasksDir, t)
+		return l.openWithoutSession(ctx, logger, tasksDir, t)
 	}
 	agents, err := h.ListAgents(ctx)
 	if err != nil {
@@ -154,7 +155,7 @@ func focusTaskTab(ctx context.Context, logger *slog.Logger, h Herdr, agents []he
 		return nil
 	}
 	label := sessionTabPrefix + t.Dir
-	paneID, err := findLabeledTabPane(ctx, h, agents, func(l string) bool { return l == label })
+	paneID, err := findLabeledTabPane(ctx, h, agents, isUnknownClaude, func(l string) bool { return l == label })
 	if err != nil {
 		return herdrFailure(logger, err)
 	}
@@ -167,11 +168,11 @@ func focusTaskTab(ctx context.Context, logger *slog.Logger, h Herdr, agents []he
 	return &focusResponse{Result: focusFocused, Message: "Focused the pane in the tab " + label}
 }
 
-// findLabeledTabPane returns the first Claude Code pane whose session herdr doesn't know in a
-// tab whose label match accepts, or "". The tabs aren't listed when no Claude Code pane has
-// an unknown session. agents are the agents herdr listed.
-func findLabeledTabPane(ctx context.Context, h Herdr, agents []herdr.Agent, match func(label string) bool) (string, error) {
-	if !slices.ContainsFunc(agents, isUnknownClaude) {
+// findLabeledTabPane returns the first pane that accept accepts in a tab whose label match
+// accepts, or "". The tabs aren't listed when accept accepts no agent. agents are the agents
+// herdr listed.
+func findLabeledTabPane(ctx context.Context, h Herdr, agents []herdr.Agent, accept func(herdr.Agent) bool, match func(label string) bool) (string, error) {
+	if !slices.ContainsFunc(agents, accept) {
 		return "", nil
 	}
 	tabs, err := h.ListTabs(ctx)
@@ -184,7 +185,12 @@ func findLabeledTabPane(ctx context.Context, h Herdr, agents []herdr.Agent, matc
 			tabIDs[tab.TabID] = struct{}{}
 		}
 	}
-	return findTabPane(agents, tabIDs), nil
+	return findTabPane(agents, accept, tabIDs), nil
+}
+
+// isClaude reports whether the agent is Claude Code.
+func isClaude(a herdr.Agent) bool {
+	return a.Kind == claudeAgent
 }
 
 // isUnknownClaude reports whether the agent is Claude Code whose session herdr doesn't know.
@@ -192,11 +198,10 @@ func isUnknownClaude(a herdr.Agent) bool {
 	return a.Kind == claudeAgent && a.SessionID == ""
 }
 
-// findTabPane returns the first Claude Code pane in one of the tabs whose session herdr
-// doesn't know, or "".
-func findTabPane(agents []herdr.Agent, tabIDs map[string]struct{}) string {
+// findTabPane returns the first pane that accept accepts in one of the tabs, or "".
+func findTabPane(agents []herdr.Agent, accept func(herdr.Agent) bool, tabIDs map[string]struct{}) string {
 	for _, a := range agents {
-		if !isUnknownClaude(a) {
+		if !accept(a) {
 			continue
 		}
 		if _, ok := tabIDs[a.TabID]; ok {
