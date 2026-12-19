@@ -123,10 +123,11 @@ func browserTasks(t *testing.T) string {
 
 // serveTasks serves the task list of the tasks directory, and returns its URL. The server is
 // closed when the top-level test ends, so that no later subtest gets its port, and with it
-// the origin and the localStorage of this one.
+// the origin and the localStorage of this one. The automatic update of the list is off, as
+// the tests of the automatic update have their own server.
 func serveTasks(t *testing.T, tasksDir string) string {
 	t.Helper()
-	srv := httptest.NewServer(serve.NewHandler(slog.New(slog.DiscardHandler), "", tasksDir, nil, nil, nil, nil))
+	srv := httptest.NewServer(serve.NewHandler(slog.New(slog.DiscardHandler), "", tasksDir, nil, nil, nil, nil, serve.WithReloadInterval(0)))
 	t.Cleanup(srv.Close)
 	return srv.URL + "/"
 }
@@ -391,6 +392,11 @@ type pageState struct {
 	LaunchText     string `json:"launchText"`
 	LaunchLabel    string `json:"launchLabel"`
 	LaunchDisabled bool   `json:"launchDisabled"`
+	// ReloadStatus is the text next to the version telling the automatic update of the list
+	// failed or stopped, or nil if it isn't shown.
+	ReloadStatus *string `json:"reloadStatus"`
+	// Statuses are the status of each task in the list, keyed by its directory.
+	Statuses map[string]string `json:"statuses"`
 	// Buttons are the labels of the buttons of each row, keyed by "<directory>/<mo|new|open>".
 	// The label of a button which can't be clicked ends with " (disabled)".
 	Buttons map[string]string `json:"buttons"`
@@ -449,6 +455,8 @@ const stateJS = `(() => {
     launchText: el("launch-text").value,
     launchLabel: el("launch-button").textContent,
     launchDisabled: el("launch-button").disabled,
+    reloadStatus: shown(el("reload-status")) ? el("reload-status").textContent : null,
+    statuses: Object.fromEntries([...document.querySelectorAll("tbody tr")].map((tr) => [tr.dataset.dir, tr.dataset.status])),
     buttons: Object.fromEntries([...document.querySelectorAll("tbody tr")].flatMap((tr) =>
       ["mo", "new", "open"].map((kind) => {
         const b = tr.querySelector("." + kind + "-button");

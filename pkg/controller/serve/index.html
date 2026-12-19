@@ -25,6 +25,10 @@ body {
   font-size: 0.8em;
   color: #666;
 }
+#reload-status {
+  font-size: 0.8em;
+  color: #b00;
+}
 #repo-link {
   margin-left: auto;
 }
@@ -106,10 +110,11 @@ th {
 }
 </style>
 </head>
-<body>
+<body data-instance="{{.Instance}}" data-fingerprint="{{.Fingerprint}}" data-reload-interval="{{.ReloadInterval}}">
 <header id="header">
 <span id="logo">saki</span>
 <span id="version">{{.Version}}</span>
+<span id="reload-status" role="status" hidden></span>
 <a id="repo-link" href="https://github.com/suzuki-shunsuke/saki" target="_blank" rel="noopener noreferrer">GitHub</a>
 </header>
 <form id="launch">
@@ -198,6 +203,13 @@ th {
       saveHidden(hidden);
     });
   }
+  // The rows replaced by the automatic update are shown with every column, so the hidden
+  // columns are hidden again.
+  document.addEventListener("saki:rows-replaced", () => {
+    for (const box of document.querySelectorAll("#columns input[data-col]")) {
+      apply(box.dataset.col, box.checked);
+    }
+  });
 })();
 
 (() => {
@@ -212,7 +224,8 @@ th {
   const input = document.getElementById("search");
   const count = document.getElementById("search-count");
   const noMatch = document.getElementById("no-match");
-  const rows = [...document.querySelectorAll("tbody tr")];
+  // rows are replaced when the automatic update replaces the rows of the list.
+  let rows = [...document.querySelectorAll("tbody tr")];
 
   // terms splits the query by white space (including full-width spaces) into lowercase
   // terms. An empty or blank query has no terms.
@@ -619,6 +632,13 @@ th {
   pageSizeSelect.value = pageSizes.includes(stored) ? stored : defaultPageSize;
   page = parsePage(params.get("page"));
   render();
+
+  // The automatic update replaced the rows: filter and page the new rows. The query and the
+  // page are kept, and the page moves to the last one if it no longer exists.
+  document.addEventListener("saki:rows-replaced", () => {
+    rows = [...document.querySelectorAll("tbody tr")];
+    render();
+  });
 })();
 
 // The results of requests (focusing a pane, starting Claude Code) pop up for a few seconds,
@@ -855,6 +875,161 @@ const postJSON = (path, body) => fetch(path, {
   });
   // The browser may restore the text when the page is reloaded.
   update();
+})();
+
+(() => {
+  // The list is updated without a reload. The page asks saki serve for the fingerprint of the
+  // tasks directory at an interval, and only when it differs from the one the list was read
+  // with, it gets the page again and replaces the rows of the list with its rows. The tbody
+  // itself is kept, so the listeners of the row buttons keep working, and nothing outside it
+  // is touched, so the text being typed, the query, and the scroll position are kept.
+  // Asking stops while the tab is hidden, and once saki serve has been restarted, as the new
+  // rows may not fit this page.
+  const interval = Number(document.body.dataset.reloadInterval);
+  if (!(interval > 0)) {
+    return;
+  }
+  const tbody = document.querySelector("tbody");
+  const status = document.getElementById("reload-status");
+  const instance = document.body.dataset.instance;
+
+  let timer = null;
+  let running = false;
+  let stopped = false;
+
+  const showStatus = (text) => {
+    status.textContent = text;
+    status.hidden = text === "";
+  };
+
+  // stop stops asking for good and asks for a reload: saki serve was restarted, or replaced
+  // with a version without the automatic update.
+  const stop = () => {
+    stopped = true;
+    clearTimeout(timer);
+    timer = null;
+    showStatus("saki serve was restarted. Reload the page.");
+  };
+
+  // busy reports whether replacing the rows now would lose what the user is doing: a new or
+  // open button waiting for its result would become clickable again, and the text selected in
+  // the list would be unselected. The selection counts only while this window has the focus:
+  // after moving to another window (e.g. to paste what was copied) it would otherwise stop
+  // the update until the page is clicked.
+  const busy = () => {
+    if (tbody.querySelector(".new-button:disabled, .open-button:disabled") !== null) {
+      return true;
+    }
+    if (!document.hasFocus()) {
+      return false;
+    }
+    const sel = document.getSelection();
+    if (sel === null || sel.isCollapsed) {
+      return false;
+    }
+    for (let i = 0; i < sel.rangeCount; i++) {
+      if (sel.getRangeAt(i).intersectsNode(tbody)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // check asks for the fingerprint and replaces the rows if it changed. It returns false when
+  // it didn't ask because the user is busy, and throws when it can't ask; the next check tries
+  // again.
+  const check = async () => {
+    if (busy()) {
+      return false;
+    }
+    const res = await fetch("/fingerprint", { cache: "no-store" });
+    if (res.status === 404) {
+      stop();
+      return true;
+    }
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const body = await res.json();
+    if (body.instance !== instance) {
+      stop();
+      return true;
+    }
+    if (body.fingerprint === document.body.dataset.fingerprint) {
+      return true;
+    }
+    const pageRes = await fetch("/", { cache: "no-store" });
+    if (!pageRes.ok) {
+      throw new Error(`HTTP ${pageRes.status}`);
+    }
+    const doc = new DOMParser().parseFromString(await pageRes.text(), "text/html");
+    if (doc.body.dataset.instance !== instance) {
+      stop();
+      return true;
+    }
+    const newBody = doc.querySelector("tbody");
+    if (newBody === null) {
+      throw new Error("the page has no list");
+    }
+    // A button may have been clicked or text selected while the page was got: keep the
+    // fingerprint as it was, so that the next check gets the page again.
+    if (busy()) {
+      return true;
+    }
+    tbody.replaceChildren(...newBody.children);
+    document.body.dataset.fingerprint = doc.body.dataset.fingerprint;
+    document.dispatchEvent(new Event("saki:rows-replaced"));
+    return true;
+  };
+
+  // schedule reserves the next check, unless asking is stopped or the tab is hidden.
+  const schedule = () => {
+    clearTimeout(timer);
+    timer = null;
+    if (stopped || document.hidden) {
+      return;
+    }
+    timer = setTimeout(run, interval);
+  };
+
+  // run checks once and reserves the next check when it's done, so checks never overlap.
+  const run = async () => {
+    timer = null;
+    if (stopped || running || document.hidden) {
+      return;
+    }
+    running = true;
+    try {
+      // A failure shown stays until saki serve answers again: a check skipped while the user
+      // is busy doesn't tell that it recovered.
+      if ((await check()) && !stopped) {
+        showStatus("");
+      }
+    } catch {
+      showStatus("Can't update the list from saki serve");
+    } finally {
+      running = false;
+      schedule();
+    }
+  };
+
+  document.addEventListener("visibilitychange", () => {
+    if (stopped) {
+      return;
+    }
+    if (document.hidden) {
+      clearTimeout(timer);
+      timer = null;
+      return;
+    }
+    // A check running now reserves the next one when it's done.
+    if (!running) {
+      clearTimeout(timer);
+      run();
+    }
+  });
+
+  schedule();
 })();
 </script>
 </body>

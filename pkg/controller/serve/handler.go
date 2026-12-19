@@ -92,8 +92,17 @@ func searchURLs(urls []string) string {
 
 type pageData struct {
 	Version string
-	Columns []column
-	Rows    []row
+	// Instance identifies the running saki serve, so that the page tells when saki serve is
+	// restarted and its list may no longer fit the page.
+	Instance string
+	// Fingerprint is the fingerprint of the tasks directory taken before the tasks are read,
+	// which the page compares with the current one to tell whether to update the list.
+	Fingerprint string
+	// ReloadInterval is how often the page asks whether the tasks have changed, in
+	// milliseconds. Zero turns the automatic update off.
+	ReloadInterval int64
+	Columns        []column
+	Rows           []row
 }
 
 // columns are the columns of the task list, in the order they are shown.
@@ -191,27 +200,48 @@ func claudeSessions(t *task.Task) []item {
 }
 
 // NewHandler returns the handler serving the list of the tasks.
-// It reads the tasks of tasksDir on every request, so changes to task.yaml show up on
-// reload. version is the version of saki, shown in the page header. initialFailures
+// It reads the tasks of tasksDir on every request of the page. The page asks the handler for
+// the fingerprint of tasksDir at an interval and updates its list when it changes, so changes
+// to the tasks show up without a reload. version is the version of saki, shown in the page header. initialFailures
 // are the failures of the read at startup, which NewHandler warns about so that the
 // first request doesn't repeat the warnings. When a task's open
 // button is clicked, h focuses the herdr pane of the task's session, l resumes the session in
 // a new tab when no pane is found, and l starts a new session when the task has none. m opens
 // a task's documents in mo when its mo button is clicked, and l starts Claude Code in a new
 // tab to create a task, or to start a new session for a task when its new button is clicked.
-func NewHandler(logger *slog.Logger, version, tasksDir string, initialFailures []*task.Failure, h Herdr, m Mo, l *Launcher) http.Handler {
+func NewHandler(logger *slog.Logger, version, tasksDir string, initialFailures []*task.Failure, h Herdr, m Mo, l *Launcher, opts ...HandlerOption) http.Handler {
+	cfg := &handlerConfig{reloadInterval: DefaultReloadInterval}
+	for _, opt := range opts {
+		opt(cfg)
+	}
+	if cfg.instance == "" {
+		cfg.instance = newInstanceID()
+	}
 	reporter := newFailureReporter(logger, initialFailures)
+	fpReporter := &fingerprintReporter{logger: logger}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
-		result, err := reporter.read(tasksDir)
+		// The fingerprint is taken before the tasks are read, so that a change made while they
+		// are read changes the fingerprint the page compares next, rather than being missed.
+		fp, err := task.Fingerprint(tasksDir)
 		if err != nil {
-			// The tasks directory was removed or became unreadable after startup.
-			// The server keeps running and recovers once the directory is back.
-			logger.Error("read the tasks", "error", err)
-			http.Error(w, "failed to read the tasks directory", http.StatusInternalServerError)
+			serveReadError(w, logger, err)
 			return
 		}
-		serveIndex(w, logger, version, result.Tasks)
+		result, err := reporter.read(tasksDir)
+		if err != nil {
+			serveReadError(w, logger, err)
+			return
+		}
+		serveIndex(w, logger, &pageData{
+			Version:        version,
+			Instance:       cfg.instance,
+			Fingerprint:    fp,
+			ReloadInterval: cfg.reloadInterval.Milliseconds(),
+		}, result.Tasks)
+	})
+	mux.HandleFunc("GET /fingerprint", func(w http.ResponseWriter, _ *http.Request) {
+		serveFingerprint(w, fpReporter, cfg.instance, tasksDir)
 	})
 	mux.HandleFunc("POST /open", func(w http.ResponseWriter, r *http.Request) {
 		serveOpen(w, r, logger, h, l, tasksDir)
@@ -228,12 +258,18 @@ func NewHandler(logger *slog.Logger, version, tasksDir string, initialFailures [
 	return checkHost(mux)
 }
 
-func serveIndex(w http.ResponseWriter, logger *slog.Logger, version string, tasks []*task.Task) {
-	data := &pageData{
-		Version: version,
-		Columns: columns,
-		Rows:    make([]row, 0, len(tasks)),
-	}
+// serveReadError responds to a request of the page when the tasks directory can't be read.
+func serveReadError(w http.ResponseWriter, logger *slog.Logger, err error) {
+	// The tasks directory was removed or became unreadable after startup.
+	// The server keeps running and recovers once the directory is back.
+	logger.Error("read the tasks", "error", err)
+	http.Error(w, "failed to read the tasks directory", http.StatusInternalServerError)
+}
+
+// serveIndex renders the page. data has the fields other than Columns and Rows.
+func serveIndex(w http.ResponseWriter, logger *slog.Logger, data *pageData, tasks []*task.Task) {
+	data.Columns = columns
+	data.Rows = make([]row, 0, len(tasks))
 	for _, t := range tasks {
 		cells := make([]cell, 0, len(columns))
 		for _, c := range columns {

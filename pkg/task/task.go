@@ -135,8 +135,8 @@ func updatedAt(dir string) time.Time {
 		if err != nil || d.IsDir() {
 			return walkDirAction(path, dir, d, err)
 		}
-		if t, ok := modTime(d); ok && t.After(latest) {
-			latest = t
+		if info, ok := countedFile(d); ok && info.ModTime().After(latest) {
+			latest = info.ModTime()
 		}
 		return nil
 	})
@@ -155,17 +155,17 @@ func walkDirAction(path, root string, d fs.DirEntry, err error) error {
 	return nil
 }
 
-// modTime returns the modification time of a file, and false if the file isn't counted.
-func modTime(d fs.DirEntry) (time.Time, bool) {
+// countedFile returns the information of a file, and false if the file isn't counted.
+func countedFile(d fs.DirEntry) (fs.FileInfo, bool) {
 	name := d.Name()
 	if !d.Type().IsRegular() || strings.HasPrefix(name, ".") || strings.HasSuffix(name, "~") {
-		return time.Time{}, false
+		return nil, false
 	}
 	info, err := d.Info()
 	if err != nil {
-		return time.Time{}, false
+		return nil, false
 	}
-	return info.ModTime(), true
+	return info, true
 }
 
 // ReadTask reads the task.yaml of the task directory dir.
