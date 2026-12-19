@@ -201,7 +201,14 @@ th {
 })();
 
 (() => {
-  // The search box filters the rows by name and description as it's typed.
+  // The search box filters the rows as it's typed. A task must match every term. A word
+  // is looked for in the name and the description; the URL of a pull request or an issue
+  // also matches a task with the same number of that repository in its pull_requests or
+  // issues (pull and issues aren't told apart), and the URL of any other page in a
+  // repository matches a task with that repository in its repositories. "<key>:<values>"
+  // and "-<key>:<values>" keep or drop tasks by a field (see parseQuery and matches). The
+  // matched rows are paged, the query and the page are kept in the URL, and queries can be
+  // saved with a name.
   const input = document.getElementById("search");
   const count = document.getElementById("search-count");
   const noMatch = document.getElementById("no-match");
