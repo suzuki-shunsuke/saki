@@ -68,6 +68,7 @@ func TestHandlerIndex(t *testing.T) {
 	writeTask(t, dir, "alpha", `name: alpha
 description: first <task>
 status: doing
+assignees: [octocat, "", hubot]
 tags: [saki, web]
 repositories: [https://github.com/suzuki-shunsuke/saki]
 issues: [owner/repo#1, "https://github.com/suzuki-shunsuke/saki/issues/1#issuecomment-2"]
@@ -104,6 +105,8 @@ claude_sessions:
 		`<td data-col="description"><div>first &lt;task&gt;</div></td>`,
 		// A list has one line per element.
 		`<td data-col="tags"><div>saki</div><div>web</div></td>`,
+		// Assignees are text, in the order written, and an empty value isn't shown.
+		`<td data-col="assignees"><div>octocat</div><div>hubot</div></td>`,
 		// An http(s) URL is a link opened in a new tab, with the URL as its title.
 		// The text of a link to a GitHub repository, issue, or pull request is shortened.
 		`<a href="https://github.com/suzuki-shunsuke/saki" title="https://github.com/suzuki-shunsuke/saki" target="_blank" rel="noopener noreferrer">suzuki-shunsuke/saki</a>`,
@@ -230,6 +233,7 @@ func TestHandlerSearchBox(t *testing.T) {
 description: '<b>"quoted" & more</b>'
 type: project
 status: in-review
+assignees: [octocat, hubot]
 project: parent
 tags: [saki, web]
 repositories: [https://github.com/suzuki-shunsuke/saki]
@@ -239,7 +243,7 @@ pull_requests: [https://github.com/suzuki-shunsuke/saki/pull/105, https://github
 	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, nil, nil, nil)
 	body := getIndex(h).Body.String()
 	for _, want := range []string{
-		`<input type="search" id="search" placeholder="Filter by name or description, or by type:, status:, project:, tag:, repo:, issue:, pr:" aria-label="Filter by name or description, or by type:, status:, project:, tag:, repo:, issue:, pr:" autocomplete="off">`,
+		`<input type="search" id="search" placeholder="Filter by name or description, or by type:, status:, assignee:, project:, tag:, repo:, issue:, pr:" aria-label="Filter by name or description, or by type:, status:, assignee:, project:, tag:, repo:, issue:, pr:" autocomplete="off">`,
 		`<span id="search-count" aria-live="polite"></span>`,
 		// The button to save the query and the dropdown of the saved queries, hidden until a
 		// query is saved.
@@ -263,9 +267,10 @@ pull_requests: [https://github.com/suzuki-shunsuke/saki/pull/105, https://github
 		`<option value="100">100</option>`,
 		`<option value="all">All</option>`,
 		// The search box matches the name and the description kept in the row, escaped.
-		// tag:, repo:, issue:, and pr: match the values separated by newlines: each URL and its
+		// assignee:, tag:, repo:, issue:, and pr: match the values separated by newlines: each URL and its
 		// short form, or only the URL if it has no short form.
 		`<tr data-dir="alpha" data-name="alpha" data-description="&lt;b&gt;&#34;quoted&#34; &amp; more&lt;/b&gt;" data-type="project" data-status="in-review" ` +
+			"data-assignees=\"octocat\nhubot\" " +
 			// project: matches the project the task belongs to and, for a project, its own name.
 			"data-project=\"parent\nalpha\" " +
 			"data-tags=\"saki\nweb\" " +
@@ -291,8 +296,8 @@ func TestHandlerColumnOrder(t *testing.T) {
 		got = append(got, m[1])
 	}
 	want := []string{
-		"name", "description", "type", "status", "project", "updated_at", "tags", "parent_task", "sub_tasks",
-		"derived_from", "derived_tasks", "repositories", "issues", "pull_requests", "claude_sessions",
+		"name", "description", "type", "status", "assignees", "project", "updated_at", "tags", "parent_task",
+		"sub_tasks", "derived_from", "derived_tasks", "repositories", "issues", "pull_requests", "claude_sessions",
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("columns (-want +got):\n%s", diff)

@@ -37,8 +37,10 @@ type Task struct {
 	Type        string `yaml:"type"`
 	Status      string `yaml:"status"`
 	// Project is the task id of the project the task belongs to, or empty if none.
-	Project        string           `yaml:"project"`
-	Tags           []string         `yaml:"tags"`
+	Project string   `yaml:"project"`
+	Tags    []string `yaml:"tags"`
+	// Assignees are the GitHub logins of the people in charge of the task.
+	Assignees      []string         `yaml:"assignees"`
 	ClaudeSessions []*ClaudeSession `yaml:"claude_sessions"`
 	ParentTask     string           `yaml:"parent_task"`
 	SubTasks       []string         `yaml:"sub_tasks"`

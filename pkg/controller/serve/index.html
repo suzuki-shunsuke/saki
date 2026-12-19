@@ -117,7 +117,7 @@ th {
 <button type="submit" id="launch-button" disabled>Create task</button>
 </form>
 <div id="search-box">
-<input type="search" id="search" placeholder="Filter by name or description, or by type:, status:, project:, tag:, repo:, issue:, pr:" aria-label="Filter by name or description, or by type:, status:, project:, tag:, repo:, issue:, pr:" autocomplete="off">
+<input type="search" id="search" placeholder="Filter by name or description, or by type:, status:, assignee:, project:, tag:, repo:, issue:, pr:" aria-label="Filter by name or description, or by type:, status:, assignee:, project:, tag:, repo:, issue:, pr:" autocomplete="off">
 <button type="button" id="save-query" title="Save the query in the search box with a name" disabled>Save</button>
 <span id="search-count" aria-live="polite"></span>
 <span id="pager">
@@ -148,7 +148,7 @@ th {
 <tr>{{range .Columns}}<th data-col="{{.Key}}">{{.Key}}</th>{{end}}</tr>
 </thead>
 <tbody>
-{{range .Rows}}<tr data-dir="{{.Dir}}" data-name="{{.Name}}" data-description="{{.Description}}" data-type="{{.Type}}" data-status="{{.Status}}" data-project="{{.Project}}" data-tags="{{.Tags}}" data-repos="{{.Repos}}" data-issues="{{.Issues}}" data-prs="{{.PRs}}">{{range .Cells}}<td data-col="{{.Key}}">{{if eq .Key "name"}}<button type="button" class="mo-button" title="Open the documents in mo">mo</button><button type="button" class="new-button" title="Start a new Claude Code session for this task in a new herdr tab">new</button><button type="button" class="open-button" title="Open the Claude Code session of this task: focus its herdr pane, resume it in a new herdr tab if it has no pane, or start a new session if the task has none">open</button>{{end}}{{range .Items}}<div>{{if .URL}}<a href="{{.URL}}" title="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}</div>{{end}}</td>{{end}}</tr>
+{{range .Rows}}<tr data-dir="{{.Dir}}" data-name="{{.Name}}" data-description="{{.Description}}" data-type="{{.Type}}" data-status="{{.Status}}" data-assignees="{{.Assignees}}" data-project="{{.Project}}" data-tags="{{.Tags}}" data-repos="{{.Repos}}" data-issues="{{.Issues}}" data-prs="{{.PRs}}">{{range .Cells}}<td data-col="{{.Key}}">{{if eq .Key "name"}}<button type="button" class="mo-button" title="Open the documents in mo">mo</button><button type="button" class="new-button" title="Start a new Claude Code session for this task in a new herdr tab">new</button><button type="button" class="open-button" title="Open the Claude Code session of this task: focus its herdr pane, resume it in a new herdr tab if it has no pane, or start a new session if the task has none">open</button>{{end}}{{range .Items}}<div>{{if .URL}}<a href="{{.URL}}" title="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}</div>{{end}}</td>{{end}}</tr>
 {{end}}</tbody>
 </table>
 <p id="no-match" hidden>No tasks match.</p>
@@ -220,7 +220,7 @@ th {
 
   // fieldKeys are the keys of "<key>:<values>", each with the data attribute of the row
   // holding the values it matches.
-  const fieldKeys = ["type", "status", "project", "tag", "repo", "issue", "pr"];
+  const fieldKeys = ["type", "status", "assignee", "project", "tag", "repo", "issue", "pr"];
 
   // githubRefPattern matches the URL of a GitHub pull request or issue, optionally followed
   // by a path, a query, or a fragment (.../pull/1/files, .../pull/1#issuecomment-2).
@@ -299,6 +299,7 @@ th {
     return {
       type: new Set(tr.dataset.type ? [tr.dataset.type.toLowerCase()] : []),
       status: new Set(tr.dataset.status ? [tr.dataset.status.toLowerCase()] : []),
+      assignee: list(tr.dataset.assignees),
       project: list(tr.dataset.project),
       tag: list(tr.dataset.tags),
       repo: list(tr.dataset.repos),

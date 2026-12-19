@@ -39,7 +39,7 @@ type cell struct {
 }
 
 // row is a row of the task list. The fields other than Cells are what the search box
-// matches. Tags, Repos, Issues, and PRs are values separated by newlines.
+// matches. Assignees, Tags, Repos, Issues, and PRs are values separated by newlines.
 type row struct {
 	// Dir is the task's directory name, which the row's buttons send to the server.
 	Dir         string
@@ -47,6 +47,7 @@ type row struct {
 	Description string
 	Status      string
 	Type        string
+	Assignees   string
 	// Project is the values project: matches, separated by newlines: the project the task
 	// belongs to, and the task's own name if it is a project, so that a project is listed
 	// with its tasks.
@@ -58,7 +59,7 @@ type row struct {
 	Cells   []cell
 }
 
-// searchValues returns the values tag: matches, separated by newlines.
+// searchValues returns the values assignee: or tag: matches, separated by newlines.
 func searchValues(values []string) string {
 	return strings.Join(values, "\n")
 }
@@ -102,6 +103,7 @@ var columns = []column{ //nolint:gochecknoglobals
 	{Key: "description", cells: func(t *task.Task) []item { return texts(t.Description) }},
 	{Key: "type", cells: func(t *task.Task) []item { return texts(t.Type) }},
 	{Key: "status", cells: func(t *task.Task) []item { return texts(t.Status) }},
+	{Key: "assignees", cells: func(t *task.Task) []item { return texts(t.Assignees...) }},
 	{Key: "project", cells: func(t *task.Task) []item { return texts(t.Project) }},
 	{Key: "updated_at", cells: updatedAt},
 	{Key: "tags", cells: func(t *task.Task) []item { return texts(t.Tags...) }},
@@ -243,6 +245,7 @@ func serveIndex(w http.ResponseWriter, logger *slog.Logger, version string, task
 			Description: t.Description,
 			Status:      t.Status,
 			Type:        t.Type,
+			Assignees:   searchValues(t.Assignees),
 			Project:     searchValues(projectValues(t)),
 			Tags:        searchValues(t.Tags),
 			Repos:       searchURLs(t.Repositories),

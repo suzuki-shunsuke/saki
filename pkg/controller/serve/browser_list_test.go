@@ -37,6 +37,7 @@ func searchTasks(t *testing.T) string {
 description: Fix the Login page
 type: implementation
 status: doing
+assignees: [Octocat]
 tags: [Frontend, all]
 repositories: [https://github.com/Owner/Repo]
 issues: [https://github.com/Owner/Repo/issues/2]
@@ -46,6 +47,7 @@ pull_requests: [https://github.com/Owner/Repo/pull/1]
 description: Update the docs
 type: Investigation
 status: in-review
+assignees: [octocat, hubot]
 project: proj
 tags: [docs, all]
 repositories: [https://github.com/Owner/Repo]
@@ -53,6 +55,7 @@ pull_requests: [https://github.com/Owner/Repo/pull/3]
 `)
 	writeBrowserTask(t, dir, "delta", `name: delta
 status: todo
+assignees: [hubot]
 tags: [frontend, backend, all]
 repositories: [https://github.com/other/thing]
 issues: [https://github.com/other/thing/issues/9]
@@ -274,6 +277,17 @@ func TestBrowserSearch(t *testing.T) { //nolint:funlen // one table of queries
 		{query: "tag:", rows: all, count: "1-5 of 5 tasks"},
 		{query: "-tag:", rows: all, count: "1-5 of 5 tasks"},
 		{query: "tag:all", rows: all, count: "1-5 of 5 tasks (filtered from 5)"},
+		{query: "assignee:octocat", rows: []string{"Alpha", "beta"}, count: "1-2 of 2 tasks (filtered from 5)"},
+		{query: "assignee:OCTOCAT", rows: []string{"Alpha", "beta"}},
+		{query: "assignee:octocat,hubot", rows: []string{"Alpha", "beta", "delta"}},
+		// An exclusion keeps the tasks without assignees.
+		{query: "-assignee:octocat", rows: []string{"delta", "gamma", "proj"}},
+		// A login matches only as a whole.
+		{query: "assignee:octo", rows: []string{}},
+		{query: "assignee:", rows: all, count: "1-5 of 5 tasks"},
+		{query: "assignee:hubot status:todo", rows: []string{"delta"}},
+		// The plural isn't a key, so it's a word looked for in the name and the description.
+		{query: "assignees:octocat", rows: []string{}},
 		{query: "foo:bar", rows: []string{"gamma"}},
 		{query: "tag:frontend delta", rows: []string{"delta"}},
 		{query: "status:doing type:project", rows: []string{"proj"}},
