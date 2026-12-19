@@ -62,7 +62,6 @@ func (s *reloadServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	s.counts[r.URL.Path]++
-	h := s.h
 	var hold *fakeReply
 	if r.URL.Path == "/" {
 		hold = s.holdPage
@@ -77,6 +76,11 @@ func (s *reloadServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// The handler is taken after the hold, so that a handler replaced meanwhile, as a restart
+	// does, answers the held request.
+	s.mu.Lock()
+	h := s.h
+	s.mu.Unlock()
 	h.ServeHTTP(w, r)
 }
 
@@ -200,7 +204,7 @@ func (p *reloadPage) selectCell(dir, col string) {
 })()`, jsString(dir), jsString(col)))
 }
 
-func TestBrowserReload(t *testing.T) { //nolint:maintidx,funlen,cyclop // one scenario per subtest
+func TestBrowserReload(t *testing.T) { //nolint:funlen,cyclop // one scenario per subtest
 	t.Parallel()
 	b := startBrowser(t)
 
@@ -344,6 +348,13 @@ func TestBrowserReload(t *testing.T) { //nolint:maintidx,funlen,cyclop // one sc
 		p.writeTask("task02", "done")
 		p.waitStatus("task02", "done")
 	})
+}
+
+// TestBrowserReloadStatus tests what the page shows and does when it can't update the list,
+// and when asking stops.
+func TestBrowserReloadStatus(t *testing.T) { //nolint:funlen // one scenario per subtest
+	t.Parallel()
+	b := startBrowser(t)
 
 	t.Run("a failure is shown, and the list is updated once it recovers", func(t *testing.T) {
 		t.Parallel()
@@ -369,8 +380,46 @@ func TestBrowserReload(t *testing.T) { //nolint:maintidx,funlen,cyclop // one sc
 		p.srv.setHandler(reloadHandler(p.tasksDir, "second", reloadInterval))
 		p.writeTask("task02", "in-review")
 		s := p.waitState(func(s *pageState) bool { return s.ReloadStatus != nil })
+		checkState(t, "restarted", s, map[string]any{"reloadStatus": restartedStatus, "rows": allRows()})
+		p.checkStopped()
+		if got := p.state().Statuses["task02"]; got != "done" {
+			t.Errorf("the status of task02 after the restart = %q, want the list kept", got)
+		}
+	})
+
+	t.Run("a restart while the page is got stops the update too", func(t *testing.T) {
+		t.Parallel()
+		p := openReload(t, t, b, reloadInterval)
+		page := p.srv.holdNextPage()
+		p.writeTask("task02", "in-review")
+		<-page.received
+		p.srv.setHandler(reloadHandler(p.tasksDir, "second", reloadInterval))
+		close(page.release)
+		s := p.waitState(func(s *pageState) bool { return s.ReloadStatus != nil })
 		checkState(t, "restarted", s, map[string]any{"reloadStatus": restartedStatus})
 		p.checkStopped()
+		if got := p.state().Statuses["task02"]; got != "done" {
+			t.Errorf("the status of task02 after the restart = %q, want the list kept", got)
+		}
+	})
+
+	t.Run("a failure stays shown while the user is busy", func(t *testing.T) {
+		t.Parallel()
+		p := openReload(t, t, b, reloadInterval)
+		moved := p.tasksDir + ".moved"
+		if err := os.Rename(p.tasksDir, moved); err != nil {
+			t.Fatal(err)
+		}
+		p.waitState(func(s *pageState) bool { return s.ReloadStatus != nil })
+		p.selectCell("task03", "name")
+		time.Sleep(quietPeriod)
+		checkState(t, "busy", p.state(), map[string]any{"reloadStatus": cantUpdate})
+		if err := os.Rename(moved, p.tasksDir); err != nil {
+			t.Fatal(err)
+		}
+		p.eval(`document.getSelection().removeAllRanges()`)
+		s := p.waitState(func(s *pageState) bool { return s.ReloadStatus == nil })
+		checkState(t, "recovered", s, map[string]any{"reloadStatus": nil})
 	})
 
 	t.Run("saki serve without the automatic update asks for a reload", func(t *testing.T) {

@@ -935,16 +935,17 @@ const postJSON = (path, body) => fetch(path, {
     return false;
   };
 
-  // check asks for the fingerprint and replaces the rows if it changed. It returns normally
-  // when it can't, and the next check tries again.
+  // check asks for the fingerprint and replaces the rows if it changed. It returns false when
+  // it didn't ask because the user is busy, and throws when it can't ask; the next check tries
+  // again.
   const check = async () => {
     if (busy()) {
-      return;
+      return false;
     }
     const res = await fetch("/fingerprint", { cache: "no-store" });
     if (res.status === 404) {
       stop();
-      return;
+      return true;
     }
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
@@ -952,10 +953,10 @@ const postJSON = (path, body) => fetch(path, {
     const body = await res.json();
     if (body.instance !== instance) {
       stop();
-      return;
+      return true;
     }
     if (body.fingerprint === document.body.dataset.fingerprint) {
-      return;
+      return true;
     }
     const pageRes = await fetch("/", { cache: "no-store" });
     if (!pageRes.ok) {
@@ -964,7 +965,7 @@ const postJSON = (path, body) => fetch(path, {
     const doc = new DOMParser().parseFromString(await pageRes.text(), "text/html");
     if (doc.body.dataset.instance !== instance) {
       stop();
-      return;
+      return true;
     }
     const newBody = doc.querySelector("tbody");
     if (newBody === null) {
@@ -973,11 +974,12 @@ const postJSON = (path, body) => fetch(path, {
     // A button may have been clicked or text selected while the page was got: keep the
     // fingerprint as it was, so that the next check gets the page again.
     if (busy()) {
-      return;
+      return true;
     }
     tbody.replaceChildren(...newBody.children);
     document.body.dataset.fingerprint = doc.body.dataset.fingerprint;
     document.dispatchEvent(new Event("saki:rows-replaced"));
+    return true;
   };
 
   // schedule reserves the next check, unless asking is stopped or the tab is hidden.
@@ -998,8 +1000,9 @@ const postJSON = (path, body) => fetch(path, {
     }
     running = true;
     try {
-      await check();
-      if (!stopped) {
+      // A failure shown stays until saki serve answers again: a check skipped while the user
+      // is busy doesn't tell that it recovered.
+      if ((await check()) && !stopped) {
         showStatus("");
       }
     } catch {
