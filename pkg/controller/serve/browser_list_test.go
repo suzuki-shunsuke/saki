@@ -197,10 +197,16 @@ func TestBrowserColumns(t *testing.T) { //nolint:funlen // one scenario per subt
 		t.Parallel()
 		p, _ := b.openOn(t, top, tasksDir)
 		p.setPageSize("10")
+		p.toggleColumn("name")
+		// task11, on the second page, has the column hidden too.
+		checkState(t, "paged out", p.state(), map[string]any{
+			"hiddenColumns": []string{"name"}, "mixedColumns": []string{}, "rows": names("task%02d", 10),
+		})
+		p.toggleColumn("name")
 		p.typeQuery("status:doing")
 		p.toggleColumn("name")
-		// The rows filtered out and on the second page have the column hidden too.
-		checkState(t, "hidden", p.state(), map[string]any{
+		// The rows filtered out have the column hidden too.
+		checkState(t, "filtered out", p.state(), map[string]any{
 			"hiddenColumns": []string{"name"}, "mixedColumns": []string{}, "rows": doingRows,
 		})
 	})
