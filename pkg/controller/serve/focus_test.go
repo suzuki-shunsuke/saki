@@ -23,10 +23,16 @@ import (
 type fakeHerdr struct {
 	mu sync.Mutex
 
-	agents   []herdr.Agent
-	listErr  error
-	focusErr error
-	focused  []string
+	agents  []herdr.Agent
+	listErr error
+	// agentLists counts the calls of ListAgents, which aren't recorded in calls.
+	agentLists int
+	// agentsListed, if not nil, is sent to when ListAgents is called, and agentsRelease, if
+	// not nil, holds ListAgents until it's closed after that.
+	agentsListed  chan struct{}
+	agentsRelease chan struct{}
+	focusErr      error
+	focused       []string
 
 	// For launching. calls records the calls in order.
 	workspaceErr error
@@ -193,7 +199,18 @@ func (f *fakeHerdr) PaneAgent(_ context.Context, paneID string) (*herdr.Agent, e
 }
 
 func (f *fakeHerdr) ListAgents(context.Context) ([]herdr.Agent, error) {
-	return f.agents, f.listErr
+	f.mu.Lock()
+	f.agentLists++
+	f.mu.Unlock()
+	if f.agentsListed != nil {
+		f.agentsListed <- struct{}{}
+	}
+	if f.agentsRelease != nil {
+		<-f.agentsRelease
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.agents), f.listErr
 }
 
 func (f *fakeHerdr) Focus(_ context.Context, paneID string) error {
@@ -421,7 +438,11 @@ func TestOpenStartsNewSession(t *testing.T) {
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("response (-want +got):\n%s", diff)
 	}
-	// herdr's agents aren't listed: the task has no session to look for.
+	// herdr's agents are listed once to look for a Claude Code pane in the tab "task two".
+	// No agent is Claude Code, so the tabs aren't listed.
+	if f.agentLists != 1 {
+		t.Errorf("ListAgents was called %d times, want 1", f.agentLists)
+	}
 	wantCalls := []string{
 		"pane get w1:p1",
 		"tab create w1 /repo/saki task two",

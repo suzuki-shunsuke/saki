@@ -112,6 +112,13 @@ type Launcher struct {
 	resuming map[string]struct{}
 	// resumedPanes maps a session to the pane of the tab created to resume it.
 	resumedPanes map[string]string
+
+	// startingMu guards startingSessions.
+	startingMu sync.Mutex
+	// startingSessions holds the directories of the tasks a new session is being started for,
+	// so that a second new or open request for the task while one is starting, from another
+	// browser tab for example, doesn't start two sessions.
+	startingSessions map[string]struct{}
 }
 
 type launchRequest struct {
@@ -530,12 +537,89 @@ func serveNew(w http.ResponseWriter, r *http.Request, logger *slog.Logger, l *La
 }
 
 // startSession starts a new Claude Code session for the task t in a new herdr tab, when its
-// new button is clicked, or its open button is clicked and it has no session yet.
+// new button is clicked, or its open button is clicked and it has no session yet. While a
+// session is being started for a task other than a review of pr-review, another one isn't:
+// the result is already_starting. A review of pr-review focuses the tab already reviewing
+// the pull request instead (see reviewSessionJob).
 func (l *Launcher) startSession(ctx context.Context, logger *slog.Logger, tasksDir string, t *task.Task) *focusResponse {
+	if t.Type != task.TypePRReview {
+		if !l.markStartingSession(t.Dir) {
+			return alreadyStartingSession(t.Dir)
+		}
+		defer l.endStartingSession(t.Dir)
+	}
+	return l.launchSession(ctx, logger, tasksDir, t)
+}
+
+// openWithoutSession opens the task t, which has no session in claude_sessions, when its
+// open button is clicked. It focuses a Claude Code pane in the task's tab, "task <task id>",
+// and otherwise starts a new session as the new button does. The pane is focused whether or
+// not herdr knows its session: with no session written, there is none to compare with. It
+// is the session started by the new button or the open button that hasn't written its ID
+// yet, or the session started from the new task form, which never writes it. A review of
+// pr-review is started as the new button does (see startSession).
+func (l *Launcher) openWithoutSession(ctx context.Context, logger *slog.Logger, tasksDir string, t *task.Task) *focusResponse {
+	if t.Type == task.TypePRReview {
+		return l.startSession(ctx, logger, tasksDir, t)
+	}
+	if l.PaneID == "" {
+		return &focusResponse{Result: launchOutsideHerdr, Message: outsideHerdrMessage}
+	}
+	// Marked before looking for the pane, so that a request for the task while this one is
+	// looking or starting doesn't start another session.
+	if !l.markStartingSession(t.Dir) {
+		return alreadyStartingSession(t.Dir)
+	}
+	defer l.endStartingSession(t.Dir)
+	agents, err := l.Herdr.ListAgents(ctx)
+	if err != nil {
+		return herdrFailure(logger, err)
+	}
+	label := sessionTabPrefix + t.Dir
+	paneID, err := findLabeledTabPane(ctx, l.Herdr, agents, isClaude, func(s string) bool { return s == label })
+	if err != nil {
+		return herdrFailure(logger, err)
+	}
+	if paneID == "" {
+		return l.launchSession(ctx, logger, tasksDir, t)
+	}
+	if err := l.Herdr.Focus(ctx, paneID); err != nil {
+		return herdrFailure(logger, err)
+	}
+	return &focusResponse{Result: focusFocused, Message: "Focused the pane in the tab " + label}
+}
+
+// launchSession starts a new Claude Code session for the task t in a new herdr tab.
+func (l *Launcher) launchSession(ctx context.Context, logger *slog.Logger, tasksDir string, t *task.Task) *focusResponse {
 	// As with serveLaunch, starting goes on even if the browser goes away.
 	res := l.launch(context.WithoutCancel(ctx), logger, sessionJob(tasksDir, t))
 	if res.Result != launchError {
 		logger.Info("start a new Claude Code session for the task in a new herdr tab", "task", t.Dir, "result", res.Result, "message", res.Message)
 	}
 	return res
+}
+
+func alreadyStartingSession(dir string) *focusResponse {
+	return &focusResponse{Result: resumeAlreadyStarting, Message: "A new session of " + dir + " is already starting"}
+}
+
+// markStartingSession marks a new session being started for the task in the directory dir,
+// and returns false if one already is.
+func (l *Launcher) markStartingSession(dir string) bool {
+	l.startingMu.Lock()
+	defer l.startingMu.Unlock()
+	if _, ok := l.startingSessions[dir]; ok {
+		return false
+	}
+	if l.startingSessions == nil {
+		l.startingSessions = map[string]struct{}{}
+	}
+	l.startingSessions[dir] = struct{}{}
+	return true
+}
+
+func (l *Launcher) endStartingSession(dir string) {
+	l.startingMu.Lock()
+	defer l.startingMu.Unlock()
+	delete(l.startingSessions, dir)
 }
