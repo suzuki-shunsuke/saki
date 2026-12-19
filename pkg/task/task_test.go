@@ -31,6 +31,8 @@ status: doing
 project: proj
 tags:
   - saki
+assignees:
+  - octocat
 claude_sessions:
   - id: abc
     description: wrote the overview
@@ -62,6 +64,7 @@ unknown_key: ignored
 	}
 	writeFile(t, filepath.Join(dir, "invalid", "task.yaml"), "name: [\n")
 	writeFile(t, filepath.Join(dir, "wrong_list", "task.yaml"), "tags: foo\n")
+	writeFile(t, filepath.Join(dir, "wrong_assignees", "task.yaml"), "assignees: octocat\n")
 	writeFile(t, filepath.Join(dir, "wrong_session", "task.yaml"), "claude_sessions:\n  - abc\n")
 	return dir
 }
@@ -98,6 +101,7 @@ func TestRead(t *testing.T) {
 			Status:      "doing",
 			Project:     "proj",
 			Tags:        []string{"saki"},
+			Assignees:   []string{"octocat"},
 			ClaudeSessions: []*task.ClaudeSession{
 				{ID: "abc", Description: "wrote the overview"},
 			},
@@ -125,7 +129,7 @@ func TestRead(t *testing.T) {
 		}
 		gotFailures = append(gotFailures, f.Dir)
 	}
-	wantFailures := []string{"dir", "invalid", "missing", "wrong_list", "wrong_session"}
+	wantFailures := []string{"dir", "invalid", "missing", "wrong_assignees", "wrong_list", "wrong_session"}
 	if diff := cmp.Diff(wantFailures, gotFailures); diff != "" {
 		t.Errorf("Failures (-want +got):\n%s", diff)
 	}
