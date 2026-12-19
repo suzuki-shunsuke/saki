@@ -137,9 +137,23 @@ func openReload(t, top *testing.T, b *testBrowser, interval time.Duration) *relo
 
 // writeTask writes the task.yaml of the task, with taskTime as its modification time, so that
 // the change is noticed by its size and the order of the rows is kept.
+// The file is written under a hidden name, which the fingerprint ignores, and renamed, so that
+// the page, asking every reloadInterval, never sees it empty or with another modification time.
 func (p *reloadPage) writeTask(dir, status string) {
 	p.t.Helper()
-	writeBrowserTask(p.t, p.tasksDir, dir, fmt.Sprintf("name: %s\nstatus: %s\ntags:\n  - all\n", dir, status))
+	taskDir := filepath.Join(p.tasksDir, dir)
+	if err := os.MkdirAll(taskDir, 0o755); err != nil {
+		p.t.Fatal(err)
+	}
+	tmp := filepath.Join(taskDir, ".task.yaml.tmp")
+	content := fmt.Sprintf("name: %s\nstatus: %s\ntags:\n  - all\n", dir, status)
+	if err := os.WriteFile(tmp, []byte(content), 0o600); err != nil {
+		p.t.Fatal(err)
+	}
+	setMtime(p.t, tmp, taskTime)
+	if err := os.Rename(tmp, filepath.Join(taskDir, "task.yaml")); err != nil {
+		p.t.Fatal(err)
+	}
 }
 
 func (p *reloadPage) removeTask(dir string) {
