@@ -260,6 +260,11 @@ func typeStatus(in *SetInput, t *task.Task) (string, error) {
 		return "", err
 	}
 	if !in.HasStatus {
+		if _, known := task.Statuses(t.Type); !known {
+			// A task.yaml with an empty or unknown type is being fixed: its status isn't
+			// checked, so that the type can be set first.
+			return t.Status, nil
+		}
 		if err := checkStatus(in.Value, t.Status); err != nil {
 			return "", fmt.Errorf("the current %w. Change both with --status", err)
 		}
@@ -350,6 +355,9 @@ func addSession(sessions []*task.ClaudeSession, sessionID, description string) (
 func (c *Controller) taskDir(id string) (string, error) {
 	if id == "" || id == "." || id == ".." || strings.ContainsAny(id, `/\`) {
 		return "", fmt.Errorf("invalid task id %q: give the name of the task's directory, without tasks/", id)
+	}
+	if err := checkValue("the task id", id); err != nil {
+		return "", err
 	}
 	info, err := os.Stat(c.tasksDir)
 	if err != nil {

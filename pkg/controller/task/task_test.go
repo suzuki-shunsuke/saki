@@ -165,6 +165,7 @@ func TestController_Create_errors(t *testing.T) {
 		{name: "status of another type", in: &ctrl.CreateInput{ID: "foo", Description: "d", Type: "implementation", Status: "completed"}},
 		{name: "a tab", in: &ctrl.CreateInput{ID: "foo", Description: "a\tb", Type: "implementation"}},
 		{name: "a path as the id", in: &ctrl.CreateInput{ID: "tasks/foo", Description: "d", Type: "implementation"}},
+		{name: "a line break in the id", in: &ctrl.CreateInput{ID: "foo\n", Description: "d", Type: "implementation"}},
 		{name: "an empty tag", in: &ctrl.CreateInput{ID: "foo", Description: "d", Type: "implementation", Tags: []string{""}}},
 	}
 	for _, tt := range tests {
@@ -291,8 +292,10 @@ func TestController_Set_unknownType(t *testing.T) {
 	if err := f.ctrl.Set(&ctrl.SetInput{ID: "foo", Key: "status", Value: "unknown"}); err == nil {
 		t.Error("no error for a status of no type")
 	}
-	if err := f.ctrl.Set(&ctrl.SetInput{ID: "foo", Key: "type", Value: "implementation"}); err == nil {
-		t.Error("no error for type whose statuses don't have the current one")
+	// The status isn't checked when the current type is unknown, so that the type can be
+	// set first.
+	if err := f.ctrl.Set(&ctrl.SetInput{ID: "foo", Key: "type", Value: "implementation"}); err != nil {
+		t.Errorf("set type: %v", err)
 	}
 }
 

@@ -345,6 +345,11 @@ func writeFile(path string, src []byte, mode fs.FileMode) (gErr error) {
 		_ = f.Close()
 		return fmt.Errorf("write a temporary file: %w", err)
 	}
+	// Flushed before the rename, so that a power failure doesn't leave an empty task.yaml.
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("flush a temporary file: %w", err)
+	}
 	if err := f.Close(); err != nil {
 		return fmt.Errorf("close a temporary file: %w", err)
 	}

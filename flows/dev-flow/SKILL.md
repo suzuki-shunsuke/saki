@@ -303,7 +303,7 @@ A task is given by its task id, without `tasks/`. The tasks directory is `./task
 | Remove from a list | `saki task remove <task id> <key> <value>...` |
 | Add this session to `claude_sessions` | `saki task add-session <task id> [--description '<summary>']` |
 
-- Quote values for the shell, e.g. the description in single quotes
+- Quote values for the shell, e.g. the description in single quotes. Put `--` before the arguments when a value starts with `-`, e.g. `saki task set -- <task id> description '-x ...'`, or it is read as a flag
 - `status` must be one of the values of the task's type, and values with a control character, such as a tab or a line break, are rejected. If a command fails, fix the arguments as its error says; don't fall back to editing the file
 - `assignees` can't be changed with `saki task`: it is set by `saki task create` and edited by humans afterwards
 

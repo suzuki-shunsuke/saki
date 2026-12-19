@@ -43,7 +43,8 @@ The commands fail when the tasks directory doesn't exist.
 
 When updating task.yaml, only the lines of the changed key are rewritten, and the other
 lines, including comments, are kept. Nothing is written when nothing changes. Values with
-a control character, such as a tab or a line break, are rejected.`,
+a control character, such as a tab or a line break, are rejected. Put -- before the
+arguments when a value starts with "-", or it is read as a flag.`,
 	}
 	cmd.PersistentFlags().StringVar(&tasksDir, "tasks-dir", task.DefaultDir, "the directory holding the task directories")
 	newCtrl := func(c *cobra.Command) *ctrl.Controller {
