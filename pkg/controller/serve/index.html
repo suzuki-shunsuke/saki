@@ -651,6 +651,8 @@ let toastTimer = null;
 const showToast = (text, succeeded) => {
   clearTimeout(toastTimer);
   toast.textContent = text;
+  // Whether it tells a success, which shows it for a shorter time.
+  toast.dataset.succeeded = String(succeeded);
   toast.hidden = false;
   toastTimer = setTimeout(() => {
     toast.hidden = true;

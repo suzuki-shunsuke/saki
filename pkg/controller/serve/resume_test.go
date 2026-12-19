@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sync"
 	"testing"
@@ -146,28 +147,28 @@ func resumeCases() []resumeCase {
 			task: "one",
 			dirs: []string{"/work/mid"},
 			pane: "w1:p1",
-			want: focusResult{Result: "no_dir", Message: "The directories of the session of one no longer exist. Run 'saki task set-session --clear one' to start a new session with the open or new button"},
+			want: focusResult{Result: "no_dir", Message: "The directories of the session of one no longer exist. Run 'saki task set-session --tasks-dir <tasks> --clear one' to start a new session with the open or new button"},
 		},
 		{
 			name: "no working directory in the record",
 			task: "nocwd",
 			dirs: []string{"/work/first", "/work/last"},
 			pane: "w1:p1",
-			want: focusResult{Result: "no_dir", Message: "The directories of the session of nocwd no longer exist. Run 'saki task set-session --clear nocwd' to start a new session with the open or new button"},
+			want: focusResult{Result: "no_dir", Message: "The directories of the session of nocwd no longer exist. Run 'saki task set-session --tasks-dir <tasks> --clear nocwd' to start a new session with the open or new button"},
 		},
 		{
 			name: "no record",
 			task: "norecord",
 			dirs: []string{"/work/first", "/work/last"},
 			pane: "w1:p1",
-			want: focusResult{Result: "no_record", Message: "No record of the session " + noRecordSession + " of norecord. Run 'saki task set-session --clear norecord' to start a new session with the open or new button"},
+			want: focusResult{Result: "no_record", Message: "No record of the session " + noRecordSession + " of norecord. Run 'saki task set-session --tasks-dir <tasks> --clear norecord' to start a new session with the open or new button"},
 		},
 		{
 			name: "invalid session ID",
 			task: "invalid",
 			dirs: []string{"/work/first", "/work/last"},
 			pane: "w1:p1",
-			want: focusResult{Result: "invalid_session", Message: "The session ID of invalid is invalid: x; rm -rf ~. Run 'saki task set-session --clear invalid' to start a new session with the open or new button"},
+			want: focusResult{Result: "invalid_session", Message: "The session ID of invalid is invalid: x; rm -rf ~. Run 'saki task set-session --tasks-dir <tasks> --clear invalid' to start a new session with the open or new button"},
 		},
 		{
 			name: "outside herdr",
@@ -186,7 +187,7 @@ func TestResumeNotStarted(t *testing.T) {
 			f := &fakeHerdr{agents: noPaneAgents()}
 			l := newResumeLauncher(t, f, tt.dirs...)
 			l.PaneID = tt.pane
-			got := postFocusTask(t, newResumeHandler(t, f, l), tt.task)
+			got := maskTasksDir(postFocusTask(t, newResumeHandler(t, f, l), tt.task))
 			if diff := cmp.Diff(tt.want, got); diff != "" {
 				t.Errorf("response (-want +got):\n%s", diff)
 			}
@@ -455,4 +456,14 @@ func TestResumeKeepsResumedPaneOnHerdrFailure(t *testing.T) {
 			}
 		})
 	}
+}
+
+// tasksDirPattern is the tasks directory in the hint to empty session, which is a temporary
+// directory in the tests.
+var tasksDirPattern = regexp.MustCompile(`--tasks-dir \S+ `)
+
+// maskTasksDir replaces the tasks directory in the message with <tasks>.
+func maskTasksDir(r focusResult) focusResult {
+	r.Message = tasksDirPattern.ReplaceAllString(r.Message, "--tasks-dir <tasks> ")
+	return r
 }

@@ -96,7 +96,11 @@ func openTask(ctx context.Context, logger *slog.Logger, h Herdr, l *Launcher, ta
 	}
 	paneID := findPane(agents, sessions)
 	if paneID == "" {
-		return resumeTask(ctx, logger, h, l, t, sessions[len(sessions)-1], agents)
+		res := resumeTask(ctx, logger, h, l, t, sessions[len(sessions)-1], agents)
+		if l != nil && cannotResume(res.Result) {
+			res.Message += clearSessionHint(l.absPath(tasksDir), t.Dir)
+		}
+		return res
 	}
 	if err := h.Focus(ctx, paneID); err != nil {
 		return herdrFailure(logger, err)

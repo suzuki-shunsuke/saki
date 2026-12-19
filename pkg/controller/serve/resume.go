@@ -46,7 +46,7 @@ func (l *Launcher) resume(ctx context.Context, logger *slog.Logger, t *task.Task
 	}
 	if !claudesession.IsValidID(session) {
 		// The ID is typed into a shell by herdr, so only a UUID is passed.
-		return &focusResponse{Result: resumeInvalidSession, Message: "The session ID of " + t.Dir + " is invalid: " + session + clearSessionHint(t.Dir)}
+		return &focusResponse{Result: resumeInvalidSession, Message: "The session ID of " + t.Dir + " is invalid: " + session}
 	}
 	return l.resumeInTab(ctx, logger, t, session)
 }
@@ -56,7 +56,7 @@ func (l *Launcher) resumeInTab(ctx context.Context, logger *slog.Logger, t *task
 	record, err := claudesession.Find(l.ConfigDir, session)
 	if err != nil {
 		if errors.Is(err, claudesession.ErrNotFound) {
-			return &focusResponse{Result: resumeNoRecord, Message: "No record of the session " + session + " of " + t.Dir + clearSessionHint(t.Dir)}
+			return &focusResponse{Result: resumeNoRecord, Message: "No record of the session " + session + " of " + t.Dir}
 		}
 		return l.resumeError(logger, err)
 	}
@@ -66,7 +66,7 @@ func (l *Launcher) resumeInTab(ctx context.Context, logger *slog.Logger, t *task
 	}
 	dir, fallback := l.resumeDir(first, last)
 	if dir == "" {
-		return &focusResponse{Result: resumeNoDir, Message: "The directories of the session of " + t.Dir + " no longer exist" + clearSessionHint(t.Dir)}
+		return &focusResponse{Result: resumeNoDir, Message: "The directories of the session of " + t.Dir + " no longer exist"}
 	}
 	label, reuse, _ := sessionTab(t)
 	job := &launchJob{
@@ -220,8 +220,17 @@ func (l *Launcher) forgetPane(session string) {
 	delete(l.resumedPanes, session)
 }
 
-// clearSessionHint tells how to start a new session for the task in the directory dir when
-// its session can't be resumed: emptying session lets the open and new buttons start one.
-func clearSessionHint(dir string) string {
-	return ". Run 'saki task set-session --clear " + dir + "' to start a new session with the open or new button"
+// clearSessionHint tells how to start a new session for the task in the directory dir of
+// absTasksDir when its session can't be resumed: emptying session lets the open and new
+// buttons start one. The tasks directory is given, so that the command works wherever it is
+// run.
+func clearSessionHint(absTasksDir, dir string) string {
+	return ". Run 'saki task set-session --tasks-dir " + shellQuote(filepath.ToSlash(absTasksDir)) + " --clear " + shellQuote(dir) +
+		"' to start a new session with the open or new button"
+}
+
+// cannotResume reports whether the result tells that the session can't be resumed at all, so
+// that emptying session is the way to go on.
+func cannotResume(result string) bool {
+	return result == resumeInvalidSession || result == resumeNoRecord || result == resumeNoDir
 }

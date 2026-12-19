@@ -22,6 +22,7 @@ const notifyPR = "https://github.com/aquaproj/aqua/pull/1"
 //   - review_aquaproj_aqua_1: a review whose session herdr doesn't know, in its review tab
 //   - stopped: a task whose session s9 doesn't run
 //   - other: a task with another pull request, whose session s2 runs in w1:p2
+//   - draft: a task without a session, created by the session s2 (parent_session)
 func notifyTasksDir(t *testing.T, dirs ...string) string {
 	t.Helper()
 	tasks := map[string]string{
@@ -31,6 +32,7 @@ func notifyTasksDir(t *testing.T, dirs ...string) string {
 		"review_aquaproj_aqua_1": "name: review_aquaproj_aqua_1\ntype: pr-review\nsession: s3\npull_requests:\n  - " + notifyPR + "\n",
 		"stopped":                "name: stopped\nsession: s9\npull_requests:\n  - " + notifyPR + "#issuecomment-1\n",
 		"other":                  "name: other\nsession: s2\npull_requests:\n  - https://github.com/aquaproj/aqua/pull/2\n",
+		"draft":                  "name: draft\nparent_session: s2\npull_requests:\n  - " + notifyPR + "\n",
 	}
 	dir := emptyTasksDir(t)
 	for _, d := range dirs {
@@ -153,6 +155,17 @@ func TestNotify(t *testing.T) { //nolint:funlen
 				}
 			},
 			wantFocused: []string{"w1:p3"},
+		},
+		{
+			// parent_session is the session of another task: the event isn't sent to its pane.
+			name: "parent_session isn't notified",
+			dirs: []string{"dev", "draft"},
+			text: "notify " + notifyPR,
+			want: focusResult{Result: "partially_notified", Message: "Notified the session of dev\nThe session of draft isn't running"},
+			wantPrompts: func(d string) []string {
+				return []string{"w1:p1: " + notifyPrompt("updated", notifyPR, filepath.Join(d, "dev")+" (`saki skill show dev-flow`)")}
+			},
+			wantFocused: []string{"w1:p1"},
 		},
 		{
 			name: "no session notified",
