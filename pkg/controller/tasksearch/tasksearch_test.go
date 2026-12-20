@@ -251,7 +251,8 @@ func TestSearch_matches(t *testing.T) {
 	t.Parallel()
 	tasksDir := filepath.Join(t.TempDir(), "tasks")
 	now := time.Now()
-	long := strings.Repeat("x", 300) + "needle" + strings.Repeat("y", 300)
+	// The multi-byte runes before the word check that the cut is by runes, not bytes.
+	long := strings.Repeat("\u3042", 300) + "needle" + strings.Repeat("y", 300)
 	writeTask(t, tasksDir, "foo", taskYAML("foo", "desc", "draft", ""), map[string]string{
 		"foo.md":            "needle 1\n",
 		"details.md":        "a\n" + long + "\nneedle 3\nneedle 4\n",
@@ -264,7 +265,7 @@ func TestSearch_matches(t *testing.T) {
 	want := []*tasksearch.Match{
 		{File: "foo.md", Line: 1, Text: "needle 1"},
 		// start+length/2-100 = 300+3-100 = 203.
-		{File: "details.md", Line: 2, Text: "…" + strings.Repeat("x", 97) + "needle" + strings.Repeat("y", 97) + "…"},
+		{File: "details.md", Line: 2, Text: "…" + strings.Repeat("\u3042", 97) + "needle" + strings.Repeat("y", 97) + "…"},
 		{File: "details.md", Line: 3, Text: "needle 3"},
 	}
 	if diff := cmp.Diff(want, out.Tasks[0].Matches); diff != "" {
