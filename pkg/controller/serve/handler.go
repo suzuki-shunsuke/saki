@@ -198,10 +198,11 @@ func shortGitHubRef(url string) (string, bool) {
 // are the failures of the read at startup, which NewHandler warns about so that the
 // first request doesn't repeat the warnings. When a task's open
 // button is clicked, h focuses the herdr pane of the task's session, l resumes the session in
-// a new tab when no pane is found, and l starts a new session when the task has none. m opens
-// a task's documents in mo when its mo button is clicked, and l starts Claude Code in a new
-// tab to create a task, or to start a new session for a task when its new button is clicked.
-func NewHandler(logger *slog.Logger, version, tasksDir string, initialFailures []*task.Failure, h Herdr, m Mo, l *Launcher, opts ...HandlerOption) http.Handler {
+// a new tab when no pane is found, and l starts a new session when the task has none. l starts
+// Claude Code in a new tab to create a task, or to start a new session for a task when its
+// new button is clicked. The page shows a task's documents in its panel, rendered from
+// Markdown by GET /tasks/{dir}/docs/{file}.
+func NewHandler(logger *slog.Logger, version, tasksDir string, initialFailures []*task.Failure, h Herdr, l *Launcher, opts ...HandlerOption) http.Handler {
 	cfg := &handlerConfig{reloadInterval: DefaultReloadInterval}
 	for _, opt := range opts {
 		opt(cfg)
@@ -238,8 +239,11 @@ func NewHandler(logger *slog.Logger, version, tasksDir string, initialFailures [
 	mux.HandleFunc("POST /open", func(w http.ResponseWriter, r *http.Request) {
 		serveOpen(w, r, logger, h, l, tasksDir)
 	})
-	mux.HandleFunc("POST /mo", func(w http.ResponseWriter, r *http.Request) {
-		serveMo(w, r, logger, m, tasksDir)
+	mux.HandleFunc("GET /tasks/{dir}/docs", func(w http.ResponseWriter, r *http.Request) {
+		serveDocs(w, r, logger, cfg.instance, tasksDir)
+	})
+	mux.HandleFunc("GET /tasks/{dir}/docs/{file}", func(w http.ResponseWriter, r *http.Request) {
+		serveDoc(w, r, logger, tasksDir)
 	})
 	mux.HandleFunc("POST /launch", func(w http.ResponseWriter, r *http.Request) {
 		serveLaunch(w, r, logger, l, tasksDir)

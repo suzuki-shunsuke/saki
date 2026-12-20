@@ -27,7 +27,7 @@ func startingTasksDir(t *testing.T) string {
 
 func newStartingHandler(t *testing.T, f *fakeHerdr) http.Handler {
 	t.Helper()
-	return serve.NewHandler(slog.New(slog.DiscardHandler), "", startingTasksDir(t), nil, f, nil, newLauncher(f))
+	return serve.NewHandler(slog.New(slog.DiscardHandler), "", startingTasksDir(t), nil, f, newLauncher(f))
 }
 
 // postSession sends a new or open request for the task.
@@ -233,7 +233,7 @@ func TestNewWithSession(t *testing.T) {
 	dir := emptyTasksDir(t)
 	writeTask(t, dir, "one", "name: one\nsession: s1\n")
 	writeTask(t, dir, "draft", "name: draft\nparent_session: s1\n")
-	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, f, nil, newLauncher(f))
+	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, f, newLauncher(f))
 	got := postNew(t, h, "one")
 	want := focusResult{
 		Result:  "has_session",
@@ -342,7 +342,7 @@ func TestOpenWithoutSessionNotStarted(t *testing.T) {
 			if tt.paneID == "-" {
 				l.PaneID = ""
 			}
-			h := serve.NewHandler(slog.New(slog.DiscardHandler), "", startingTasksDir(t), nil, tt.herdr, nil, l)
+			h := serve.NewHandler(slog.New(slog.DiscardHandler), "", startingTasksDir(t), nil, tt.herdr, l)
 			got := postFocusTask(t, h, "one")
 			if diff := cmp.Diff(tt.want, got); diff != "" {
 				t.Errorf("response (-want +got):\n%s", diff)

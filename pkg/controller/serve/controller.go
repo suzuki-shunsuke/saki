@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/suzuki-shunsuke/saki/pkg/herdr"
-	"github.com/suzuki-shunsuke/saki/pkg/mo"
 	"github.com/suzuki-shunsuke/saki/pkg/task"
 )
 
@@ -70,7 +69,7 @@ func Serve(ctx context.Context, logger *slog.Logger, param *Param) error {
 		Dir:       param.Dir,
 		ConfigDir: param.ClaudeConfigDir,
 	}
-	handler := NewHandler(logger, param.Version, param.TasksDir, result.Failures, h, mo.New(), launcher)
+	handler := NewHandler(logger, param.Version, param.TasksDir, result.Failures, h, launcher)
 
 	addr := net.JoinHostPort(host, strconv.Itoa(param.Port))
 	lc := &net.ListenConfig{}

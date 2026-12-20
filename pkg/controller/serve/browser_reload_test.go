@@ -56,7 +56,7 @@ type reloadServer struct {
 
 func (s *reloadServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
-	case "/mo", "/new", "/open", "/launch":
+	case "/new", "/open", "/launch":
 		s.fake.ServeHTTP(w, r)
 		return
 	}
@@ -113,7 +113,7 @@ type reloadPage struct {
 }
 
 func reloadHandler(tasksDir, instance string, interval time.Duration) http.Handler {
-	return serve.NewHandler(slog.New(slog.DiscardHandler), "", tasksDir, nil, nil, nil, nil,
+	return serve.NewHandler(slog.New(slog.DiscardHandler), "", tasksDir, nil, nil, nil,
 		serve.WithInstance(instance), serve.WithReloadInterval(interval))
 }
 

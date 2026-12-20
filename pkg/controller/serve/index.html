@@ -88,7 +88,7 @@ th {
   max-width: 100%;
   font: inherit;
 }
-.mo-button, .new-button, .open-button {
+.docs-button, .new-button, .open-button {
   float: right;
   margin-left: 8px;
   font-size: 0.8em;
@@ -108,9 +108,138 @@ th {
 .hidden, .filtered-out, .paged-out {
   display: none;
 }
+tr.doc-shown {
+  background: #fff8c5;
+}
+/* While the panel is open, the page's contents take the left half and scroll in it, and the
+   panel takes the right half. */
+body.panel-open {
+  margin: 0;
+  overflow: hidden;
+}
+body.panel-open #main {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 50vw;
+  height: 100vh;
+  overflow: auto;
+  padding: 16px;
+  box-sizing: border-box;
+}
+body.panel-open #toast {
+  right: calc(50vw + 16px);
+}
+#doc-panel {
+  position: fixed;
+  right: 0;
+  top: 0;
+  width: 50vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid #ccc;
+  background: #fff;
+  box-sizing: border-box;
+}
+#doc-panel[hidden] {
+  display: none;
+}
+#doc-head {
+  flex: none;
+  border-bottom: 1px solid #ccc;
+  padding: 8px 16px;
+}
+#doc-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#doc-name {
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+#doc-close {
+  margin-left: auto;
+  font-size: 1.2em;
+  line-height: 1;
+}
+#doc-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+#doc-tabs:empty {
+  display: none;
+}
+.doc-tab.active {
+  font-weight: bold;
+}
+#doc-status {
+  margin-top: 8px;
+  font-size: 0.9em;
+  color: #b00;
+}
+#doc-body {
+  flex: auto;
+  overflow: auto;
+  padding: 16px 24px;
+  line-height: 1.5;
+  overflow-wrap: break-word;
+}
+#doc-body h1, #doc-body h2 {
+  border-bottom: 1px solid #ddd;
+  padding-bottom: 0.3em;
+}
+#doc-body h1 { font-size: 2em; }
+#doc-body h2 { font-size: 1.5em; }
+#doc-body h3 { font-size: 1.25em; }
+#doc-body code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+  background: #f0f1f2;
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+}
+#doc-body pre {
+  background: #f6f8fa;
+  padding: 12px 16px;
+  border-radius: 6px;
+  overflow: auto;
+}
+#doc-body pre code {
+  background: none;
+  padding: 0;
+  font-size: 0.85em;
+}
+#doc-body table {
+  margin: 1em 0;
+}
+#doc-body th {
+  position: static;
+}
+#doc-body blockquote {
+  margin: 0;
+  padding: 0 1em;
+  color: #555;
+  border-left: 4px solid #ddd;
+}
+#doc-body img {
+  max-width: 100%;
+}
+#doc-body .raw-html {
+  white-space: pre-wrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85em;
+}
+#doc-body .doc-message {
+  color: #666;
+}
 </style>
 </head>
 <body data-instance="{{.Instance}}" data-fingerprint="{{.Fingerprint}}" data-reload-interval="{{.ReloadInterval}}">
+<div id="main">
 <header id="header">
 <span id="logo">saki</span>
 <span id="version">{{.Version}}</span>
@@ -153,10 +282,19 @@ th {
 <tr>{{range .Columns}}<th data-col="{{.Key}}">{{.Key}}</th>{{end}}</tr>
 </thead>
 <tbody>
-{{range .Rows}}{{$hasSession := .HasSession}}<tr data-dir="{{.Dir}}" data-name="{{.Name}}" data-description="{{.Description}}" data-type="{{.Type}}" data-status="{{.Status}}" data-assignees="{{.Assignees}}" data-project="{{.Project}}" data-tags="{{.Tags}}" data-repos="{{.Repos}}" data-issues="{{.Issues}}" data-prs="{{.PRs}}">{{range .Cells}}<td data-col="{{.Key}}">{{if eq .Key "name"}}<button type="button" class="mo-button" title="Open the documents in mo">mo</button>{{if $hasSession}}<button type="button" class="new-button" title="This task already has a session: use open. To start over with a clean context, run /clear in its pane" disabled>new</button>{{else}}<button type="button" class="new-button" title="Start a new Claude Code session for this task in a new herdr tab, or focus the Claude Code pane in the tab of the task if there is one">new</button>{{end}}<button type="button" class="open-button" title="Open the Claude Code session of this task (session in task.yaml): focus its herdr pane, resume it in a new herdr tab if it has no pane, or start a new session if the task has none">open</button>{{end}}{{range .Items}}<div>{{if .URL}}<a href="{{.URL}}" title="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}</div>{{end}}</td>{{end}}</tr>
+{{range .Rows}}{{$hasSession := .HasSession}}<tr data-dir="{{.Dir}}" data-name="{{.Name}}" data-description="{{.Description}}" data-type="{{.Type}}" data-status="{{.Status}}" data-assignees="{{.Assignees}}" data-project="{{.Project}}" data-tags="{{.Tags}}" data-repos="{{.Repos}}" data-issues="{{.Issues}}" data-prs="{{.PRs}}">{{range .Cells}}<td data-col="{{.Key}}">{{if eq .Key "name"}}<button type="button" class="docs-button" title="Show the documents in the panel">docs</button>{{if $hasSession}}<button type="button" class="new-button" title="This task already has a session: use open. To start over with a clean context, run /clear in its pane" disabled>new</button>{{else}}<button type="button" class="new-button" title="Start a new Claude Code session for this task in a new herdr tab, or focus the Claude Code pane in the tab of the task if there is one">new</button>{{end}}<button type="button" class="open-button" title="Open the Claude Code session of this task (session in task.yaml): focus its herdr pane, resume it in a new herdr tab if it has no pane, or start a new session if the task has none">open</button>{{end}}{{range .Items}}<div>{{if .URL}}<a href="{{.URL}}" title="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}</div>{{end}}</td>{{end}}</tr>
 {{end}}</tbody>
 </table>
 <p id="no-match" hidden>No tasks match.</p>
+</div>
+<aside id="doc-panel" aria-label="Documents" hidden>
+<div id="doc-head">
+<div id="doc-title"><span id="doc-name"></span><button type="button" id="doc-close" title="Close the panel (Esc)" aria-label="Close the panel">×</button></div>
+<div id="doc-tabs" role="tablist"></div>
+<div id="doc-status" role="status" aria-live="polite" hidden></div>
+</div>
+<div id="doc-body"></div>
+</aside>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <script>
 (() => {
@@ -683,71 +821,547 @@ const postJSON = (path, body) => fetch(path, {
 });
 
 (() => {
-  // Clicking a mo button opens the task's documents in mo, in the one tab this page keeps
-  // for mo: the tab is found by its name, so every task replaces the page in the same tab.
-  // The tab is taken before the request, while the click still allows opening a window, and
-  // shows mo's page once the server has opened the documents. A tab opened for a failed
-  // request is closed; an existing tab is left as it is.
-  const moWindowName = "saki-mo";
+  // Clicking a docs button opens the panel on the right half of the page, which shows the
+  // task's documents rendered by saki serve: the main document, details.md, and
+  // pr-explanation.md, one tab each. The task and the document are kept in the URL (task and
+  // doc), so that a reload or a link opens the same panel. The panel checks for saved
+  // documents at the interval of the list, on its own timer: the list's check stops while
+  // the list is busy, which mustn't stop the panel.
+  const main = document.getElementById("main");
+  const panel = document.getElementById("doc-panel");
+  const nameEl = document.getElementById("doc-name");
+  const tabsEl = document.getElementById("doc-tabs");
+  const statusEl = document.getElementById("doc-status");
+  const bodyEl = document.getElementById("doc-body");
+  const closeButton = document.getElementById("doc-close");
+  const tbody = document.querySelector("tbody");
+  const instance = document.body.dataset.instance;
+  const interval = Number(document.body.dataset.reloadInterval);
+  const cantUpdate = "Can't update the documents from saki serve";
+  const restartedText = "saki serve was restarted. Reload the page.";
 
-  // isBlankWindow reports whether the window is a blank tab window.open has just opened.
-  // A blank tab has this page's origin, while reading the location of mo's page throws.
-  const isBlankWindow = (w) => {
-    try {
-      return w.location.href === "about:blank";
-    } catch {
-      return false;
-    }
+  const state = {
+    // task is the directory name of the task shown, or null when the panel is closed.
+    task: null,
+    // doc is the file name of the document chosen, or null for the first one.
+    doc: null,
+    // docs are the documents of the task, in the order of the tabs.
+    docs: [],
+    // fingerprint is the fingerprint of the tasks directory the documents shown were read
+    // with. It's null when they have to be read again.
+    fingerprint: null,
+    // html is the rendered document shown, or null when no document is shown.
+    html: null,
+    // pending counts the requests of the user's actions waiting for their responses; the
+    // automatic update waits for them.
+    pending: 0,
+    restarted: false,
+    timer: null,
+    running: false,
   };
 
-  // moResult returns the server's response, or a failure for a response which isn't one.
-  const moResult = async (res) => {
-    if (res.ok) {
-      try {
-        const body = await res.json();
-        if (typeof body.message === "string") {
-          return body;
-        }
-      } catch {
-        // Not JSON: fall through to the HTTP status.
+  const showStatus = (text) => {
+    statusEl.textContent = text;
+    statusEl.hidden = text === "";
+  };
+
+  const showMessage = (text) => {
+    state.html = null;
+    const p = document.createElement("p");
+    p.className = "doc-message";
+    p.textContent = text;
+    bodyEl.replaceChildren(p);
+  };
+
+  const clearBody = () => {
+    state.html = null;
+    bodyEl.replaceChildren();
+    bodyEl.scrollTop = 0;
+  };
+
+  const shownDoc = () => (state.doc !== null && state.docs.includes(state.doc) ? state.doc : state.docs[0] ?? null);
+
+  // updateURL keeps the task and the document in the URL without adding a history entry. doc
+  // is left out for the first document.
+  const updateURL = () => {
+    const url = new URL(location.href);
+    if (state.task === null) {
+      url.searchParams.delete("task");
+      url.searchParams.delete("doc");
+    } else {
+      url.searchParams.set("task", state.task);
+      const first = state.docs[0] ?? null;
+      if (state.doc === null || state.doc === first) {
+        url.searchParams.delete("doc");
+      } else {
+        url.searchParams.set("doc", state.doc);
       }
     }
-    return { result: "", message: `Failed to request opening in mo: HTTP ${res.status}` };
+    history.replaceState(null, "", url);
   };
 
-  document.querySelector("tbody").addEventListener("click", async (e) => {
-    const button = e.target.closest(".mo-button");
+  const highlight = () => {
+    for (const tr of tbody.querySelectorAll("tr.doc-shown")) {
+      tr.classList.remove("doc-shown");
+    }
+    if (state.task === null) {
+      return;
+    }
+    for (const tr of tbody.querySelectorAll("tr")) {
+      if (tr.dataset.dir === state.task) {
+        tr.classList.add("doc-shown");
+      }
+    }
+  };
+
+  const renderTabs = () => {
+    const current = shownDoc();
+    tabsEl.replaceChildren(...state.docs.map((name) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "doc-tab";
+      b.dataset.doc = name;
+      b.textContent = name;
+      if (name === current) {
+        b.classList.add("active");
+        b.setAttribute("aria-current", "true");
+      }
+      return b;
+    }));
+  };
+
+  const clearTabs = () => {
+    state.docs = [];
+    tabsEl.replaceChildren();
+  };
+
+  // isStale reports whether a response to a request made for the task and the document
+  // shouldn't be shown: the panel shows another one now, it was closed, or saki serve was
+  // restarted.
+  const isStale = (task, doc) => state.restarted || state.task !== task || (doc !== undefined && shownDoc() !== doc);
+
+  const markRestarted = () => {
+    state.restarted = true;
+    clearTimeout(state.timer);
+    state.timer = null;
+    showStatus(restartedText);
+  };
+
+  // reason returns the reason of a failed response: its message, or the HTTP status.
+  const reason = async (res, json) => {
+    try {
+      if (json) {
+        const body = await res.json();
+        if (typeof body.message === "string" && body.message !== "") {
+          return body.message;
+        }
+      } else {
+        const text = (await res.text()).trim();
+        if (text !== "") {
+          return text;
+        }
+      }
+    } catch {
+      // Fall through to the HTTP status.
+    }
+    return `HTTP ${res.status}`;
+  };
+
+  // loadDoc gets the shown document and shows it. user is true for the user's action, which
+  // shows a failure in place of the document; a failure of the automatic update keeps the
+  // document shown. fingerprint is remembered only when the document was shown.
+  const loadDoc = async (user, fingerprint) => {
+    const task = state.task;
+    const doc = shownDoc();
+    if (doc === null) {
+      return;
+    }
+    if (user) {
+      state.pending++;
+    }
+    let html = null;
+    let failure = null;
+    try {
+      const res = await fetch(`/tasks/${encodeURIComponent(task)}/docs/${encodeURIComponent(doc)}`, { cache: "no-store" });
+      if (res.ok) {
+        html = await res.text();
+      } else {
+        failure = await reason(res, false);
+      }
+    } catch (err) {
+      failure = String(err);
+    } finally {
+      if (user) {
+        state.pending--;
+      }
+    }
+    if (isStale(task, doc)) {
+      return;
+    }
+    if (failure !== null) {
+      state.fingerprint = null;
+      if (user || state.html === null) {
+        showMessage(`Failed to load ${doc}: ${failure}`);
+      } else {
+        showStatus(cantUpdate);
+      }
+      return;
+    }
+    showStatus("");
+    state.fingerprint = fingerprint;
+    // An unchanged document isn't replaced, so that the browser's find, the focus, and the
+    // images stay.
+    if (html === state.html) {
+      return;
+    }
+    const top = bodyEl.scrollTop;
+    bodyEl.innerHTML = html;
+    bodyEl.scrollTop = top;
+    state.html = html;
+  };
+
+  // loadDocs gets the documents of the shown task, and then the shown document.
+  const loadDocs = async (user) => {
+    const task = state.task;
+    if (user) {
+      state.pending++;
+    }
+    let res = null;
+    let body = null;
+    let failure = null;
+    try {
+      res = await fetch(`/tasks/${encodeURIComponent(task)}/docs`, { cache: "no-store" });
+      try {
+        body = await res.clone().json();
+      } catch {
+        body = null;
+      }
+      if (!res.ok && res.status !== 404) {
+        failure = await reason(res, true);
+      }
+    } catch (err) {
+      failure = String(err);
+    } finally {
+      if (user) {
+        state.pending--;
+      }
+    }
+    if (isStale(task)) {
+      return;
+    }
+    if (body !== null && typeof body.instance === "string" && body.instance !== instance) {
+      markRestarted();
+      if (user) {
+        showRestartedOnly();
+      }
+      return;
+    }
+    if (failure === null && (body === null || !Array.isArray(body.docs))) {
+      failure = `HTTP ${res.status}`;
+    }
+    if (failure !== null) {
+      state.fingerprint = null;
+      if (user || state.html === null) {
+        clearTabs();
+        showMessage(`Failed to load ${task}: ${failure}`);
+      } else {
+        showStatus(cantUpdate);
+      }
+      return;
+    }
+    showStatus("");
+    if (res.status === 404) {
+      state.fingerprint = body.fingerprint;
+      nameEl.textContent = task;
+      clearTabs();
+      showMessage(`${task} isn't found`);
+      return;
+    }
+    if (body.docs.length === 0) {
+      state.fingerprint = body.fingerprint;
+      nameEl.textContent = body.name || task;
+      clearTabs();
+      showMessage(`${task} has no document`);
+      return;
+    }
+    nameEl.textContent = body.name || task;
+    const before = shownDoc();
+    const changed = state.docs.join("\n") !== body.docs.join("\n");
+    state.docs = body.docs;
+    // A document which doesn't exist shows the first one, and is removed from the URL.
+    if (state.doc !== null && !state.docs.includes(state.doc)) {
+      state.doc = null;
+    }
+    if (changed || before !== shownDoc()) {
+      renderTabs();
+    }
+    if (before !== shownDoc()) {
+      clearBody();
+    }
+    updateURL();
+    await loadDoc(user, body.fingerprint);
+  };
+
+  // showRestartedOnly empties the panel but for the notice to reload, after saki serve was
+  // restarted: the documents of the new saki serve aren't shown until a reload.
+  const showRestartedOnly = () => {
+    nameEl.textContent = state.task ?? "";
+    clearTabs();
+    clearBody();
+    showStatus(restartedText);
+  };
+
+  // check asks for the fingerprint and gets the documents again if it changed. It's skipped
+  // while the user's request waits for its response, and while text in the panel is
+  // selected in the focused window, so that the selection isn't lost.
+  const selecting = () => {
+    if (!document.hasFocus()) {
+      return false;
+    }
+    const sel = document.getSelection();
+    if (sel === null || sel.isCollapsed) {
+      return false;
+    }
+    for (let i = 0; i < sel.rangeCount; i++) {
+      if (sel.getRangeAt(i).intersectsNode(bodyEl)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const check = async () => {
+    if (state.task === null || state.restarted || state.pending > 0 || selecting()) {
+      return;
+    }
+    const task = state.task;
+    let body;
+    try {
+      const res = await fetch("/fingerprint", { cache: "no-store" });
+      if (res.status === 404) {
+        if (!isStale(task)) {
+          markRestarted();
+        }
+        return;
+      }
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      body = await res.json();
+    } catch {
+      if (!isStale(task)) {
+        showStatus(cantUpdate);
+      }
+      return;
+    }
+    if (isStale(task)) {
+      return;
+    }
+    if (body.instance !== instance) {
+      markRestarted();
+      return;
+    }
+    if (statusEl.textContent === cantUpdate && state.fingerprint !== null) {
+      showStatus("");
+    }
+    if (body.fingerprint === state.fingerprint || state.pending > 0 || selecting()) {
+      return;
+    }
+    await loadDocs(false);
+  };
+
+  const schedule = () => {
+    clearTimeout(state.timer);
+    state.timer = null;
+    if (!(interval > 0) || state.task === null || state.restarted || document.hidden) {
+      return;
+    }
+    state.timer = setTimeout(run, interval);
+  };
+
+  const run = async () => {
+    state.timer = null;
+    if (state.running || state.task === null || state.restarted || document.hidden) {
+      return;
+    }
+    state.running = true;
+    try {
+      await check();
+    } finally {
+      state.running = false;
+      schedule();
+    }
+  };
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      clearTimeout(state.timer);
+      state.timer = null;
+      return;
+    }
+    if (!state.running) {
+      run();
+    }
+  });
+
+  // anchorScroll keeps the row at the same height while the layout changes, as the list's
+  // width changes and its rows wrap differently. scroll scrolls the list after the change.
+  const anchorScroll = (row, change, scroll) => {
+    if (row === null) {
+      change();
+      return;
+    }
+    const before = row.getBoundingClientRect().top;
+    change();
+    const after = row.getBoundingClientRect().top;
+    scroll(after - before);
+  };
+
+  const visibleRow = (tr) => {
+    if (tr === null || tr.offsetParent === null) {
+      return false;
+    }
+    const r = tr.getBoundingClientRect();
+    const m = main.getBoundingClientRect();
+    return r.bottom > m.top && r.top < m.bottom;
+  };
+
+  const firstVisibleRow = () => {
+    for (const tr of tbody.querySelectorAll("tr")) {
+      if (visibleRow(tr)) {
+        return tr;
+      }
+    }
+    return null;
+  };
+
+  // open shows the task's document in the panel. row is the row whose button was clicked,
+  // kept at its height when the panel opens.
+  const open = (task, doc, row = null) => {
+    const wasOpen = state.task !== null;
+    if (wasOpen && task === state.task) {
+      if (doc !== null && doc !== shownDoc()) {
+        selectDoc(doc);
+      }
+      return;
+    }
+    state.task = task;
+    state.doc = doc;
+    state.fingerprint = null;
+    nameEl.textContent = task;
+    clearTabs();
+    clearBody();
+    if (!state.restarted) {
+      showStatus("");
+    }
+    highlight();
+    if (!wasOpen) {
+      panel.hidden = false;
+      anchorScroll(row, () => document.body.classList.add("panel-open"), (d) => {
+        main.scrollTop += d;
+      });
+    }
+    updateURL();
+    if (state.restarted) {
+      showRestartedOnly();
+      return;
+    }
+    loadDocs(true).finally(schedule);
+  };
+
+  // selectDoc shows another document of the shown task.
+  const selectDoc = (doc) => {
+    state.doc = state.docs.includes(doc) ? doc : null;
+    updateURL();
+    clearBody();
+    if (state.restarted) {
+      return;
+    }
+    renderTabs();
+    loadDoc(true, state.fingerprint);
+  };
+
+  const close = () => {
+    if (state.task === null) {
+      return;
+    }
+    const shown = tbody.querySelector("tr.doc-shown");
+    const row = visibleRow(shown) ? shown : firstVisibleRow();
+    state.task = null;
+    state.doc = null;
+    state.fingerprint = null;
+    clearTimeout(state.timer);
+    state.timer = null;
+    clearTabs();
+    clearBody();
+    if (!state.restarted) {
+      showStatus("");
+    }
+    highlight();
+    anchorScroll(row, () => {
+      document.body.classList.remove("panel-open");
+      panel.hidden = true;
+    }, (d) => {
+      window.scrollBy(0, d);
+    });
+    updateURL();
+  };
+
+  tbody.addEventListener("click", (e) => {
+    const button = e.target.closest(".docs-button");
     if (!button) {
       return;
     }
     const tr = button.closest("tr");
-    const w = window.open("", moWindowName);
-    const blank = w !== null && isBlankWindow(w);
-    let body;
-    try {
-      const res = await fetch("/mo", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ task: tr.dataset.dir ?? "" }),
-      });
-      body = await moResult(res);
-    } catch (err) {
-      body = { result: "", message: `Failed to request opening in mo: ${err}` };
-    }
-    if (body.result === "opened" && typeof body.url === "string") {
-      if (w === null) {
-        showToast(`The browser blocked the tab for mo. Open ${body.url}`, false);
-        return;
-      }
-      w.location.href = body.url;
+    open(tr.dataset.dir ?? "", null, tr);
+  });
+
+  tabsEl.addEventListener("click", (e) => {
+    const tab = e.target.closest(".doc-tab");
+    if (!tab || tab.dataset.doc === shownDoc()) {
       return;
     }
-    // Check again: a click on another task may have shown mo's page in the tab meanwhile.
-    if (blank && isBlankWindow(w)) {
-      w.close();
-    }
-    showToast(body.message, false);
+    selectDoc(tab.dataset.doc);
   });
+
+  // A link to a document opens it in the panel. A click with a modifier key or another
+  // button is left to the browser, which opens the link's URL, the task list showing it.
+  bodyEl.addEventListener("click", (e) => {
+    const a = e.target.closest("a[data-task]");
+    if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+      return;
+    }
+    e.preventDefault();
+    if (a.dataset.task === state.task) {
+      if (a.dataset.doc !== shownDoc()) {
+        selectDoc(a.dataset.doc);
+      }
+      return;
+    }
+    open(a.dataset.task, a.dataset.doc);
+  });
+
+  closeButton.addEventListener("click", close);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || state.task === null || e.isComposing) {
+      return;
+    }
+    const t = e.target;
+    if (t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) {
+      return;
+    }
+    close();
+  });
+
+  // The automatic update of the list replaced the rows: highlight the shown task again.
+  document.addEventListener("saki:rows-replaced", highlight);
+
+  const params = new URLSearchParams(location.search);
+  const initial = params.get("task");
+  if (initial !== null && initial !== "") {
+    open(initial, params.get("doc"));
+  }
 })();
 
 (() => {

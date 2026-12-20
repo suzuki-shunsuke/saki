@@ -1,0 +1,182 @@
+package serve_test
+
+import (
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/suzuki-shunsuke/saki/pkg/controller/serve"
+	"github.com/suzuki-shunsuke/saki/pkg/task"
+)
+
+// writeDoc writes a document of the task dir.
+func writeDoc(t *testing.T, tasksDir, dir, name, content string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(tasksDir, dir, name), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// docsTasksDir writes the tasks of the tests of the documents.
+func docsTasksDir(t *testing.T) string {
+	t.Helper()
+	dir := emptyTasksDir(t)
+	writeTask(t, dir, "full", "name: Full task\n")
+	writeDoc(t, dir, "full", "full.md", "# Full\n\nSee [details](details.md).\n")
+	writeDoc(t, dir, "full", "README.md", "# old\n")
+	writeDoc(t, dir, "full", "details.md", "# Details\n")
+	writeDoc(t, dir, "full", "pr-explanation.md", "# PR\n")
+	writeDoc(t, dir, "full", "notes.md", "# Notes\n")
+	writeTask(t, dir, "old", "")
+	writeDoc(t, dir, "old", "README.md", "# Old\n")
+	writeDoc(t, dir, "old", "pr-explanation.md", "# PR\n")
+	writeTask(t, dir, "review", "type: pr-review\n")
+	writeDoc(t, dir, "review", "review.md", "# Review\n")
+	writeDoc(t, dir, "review", "review.md~", "# backup\n")
+	writeTask(t, dir, "empty", "name: Empty\n")
+	writeTask(t, dir, "broken", "name: [\n")
+	writeDoc(t, dir, "broken", "broken.md", "# Broken\n")
+	return dir
+}
+
+type docsBody struct {
+	Instance    string   `json:"instance"`
+	Fingerprint string   `json:"fingerprint"`
+	Name        string   `json:"name"`
+	Docs        []string `json:"docs"`
+	Message     string   `json:"message"`
+}
+
+func getPath(h http.Handler, path string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, newRequest(path, "127.0.0.1:8080"))
+	return rec
+}
+
+func TestServeDocs(t *testing.T) {
+	t.Parallel()
+	dir := docsTasksDir(t)
+	fp, err := task.Fingerprint(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, nil, nil, serve.WithInstance("abc"))
+	tests := []struct {
+		name   string
+		dir    string
+		status int
+		want   *docsBody
+	}{
+		{name: "the main document first", dir: "full", status: http.StatusOK, want: &docsBody{Name: "Full task", Docs: []string{"full.md", "details.md", "pr-explanation.md"}}},
+		{name: "README.md of an old task, and the directory as the name", dir: "old", status: http.StatusOK, want: &docsBody{Name: "old", Docs: []string{"README.md", "pr-explanation.md"}}},
+		{name: "review.md of a review", dir: "review", status: http.StatusOK, want: &docsBody{Name: "review", Docs: []string{"review.md"}}},
+		{name: "no document", dir: "empty", status: http.StatusOK, want: &docsBody{Name: "Empty", Docs: []string{}}},
+		{name: "unknown task", dir: "unknown", status: http.StatusNotFound, want: &docsBody{Docs: []string{}, Message: "unknown isn't found"}},
+		{name: "a path isn't a task", dir: "..%2Ffull", status: http.StatusNotFound, want: &docsBody{Docs: []string{}, Message: "../full isn't found"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			rec := getPath(h, "/tasks/"+tt.dir+"/docs")
+			if rec.Code != tt.status {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, tt.status, rec.Body)
+			}
+			got := &docsBody{}
+			if err := json.Unmarshal(rec.Body.Bytes(), got); err != nil {
+				t.Fatal(err)
+			}
+			tt.want.Instance = "abc"
+			tt.want.Fingerprint = fp
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("(-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestServeDocsBrokenTask(t *testing.T) {
+	t.Parallel()
+	dir := docsTasksDir(t)
+	fp, err := task.Fingerprint(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, nil, nil, serve.WithInstance("abc"))
+	// A broken task.yaml isn't a task which doesn't exist.
+	{
+		rec := getPath(h, "/tasks/broken/docs")
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want 500: %s", rec.Code, rec.Body)
+		}
+		got := &docsBody{}
+		if err := json.Unmarshal(rec.Body.Bytes(), got); err != nil {
+			t.Fatal(err)
+		}
+		if got.Instance != "abc" || got.Fingerprint != fp || !strings.HasPrefix(got.Message, "failed to read task.yaml: ") {
+			t.Errorf("unexpected body: %+v", got)
+		}
+	}
+}
+
+func TestServeDoc(t *testing.T) {
+	t.Parallel()
+	dir := docsTasksDir(t)
+	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, nil, nil)
+	tests := []struct {
+		name   string
+		path   string
+		status int
+		body   string
+	}{
+		{
+			name:   "rendered",
+			path:   "/tasks/full/docs/full.md",
+			status: http.StatusOK,
+			body:   "<h1>Full</h1>\n<p>See <a href=\"/?doc=details.md&amp;task=full\" data-task=\"full\" data-doc=\"details.md\">details</a>.</p>\n",
+		},
+		{name: "another document", path: "/tasks/full/docs/details.md", status: http.StatusOK, body: "<h1>Details</h1>\n"},
+		{name: "README.md isn't a document when the main document exists", path: "/tasks/full/docs/README.md", status: http.StatusNotFound},
+		{name: "not a document", path: "/tasks/full/docs/notes.md", status: http.StatusNotFound},
+		{name: "task.yaml isn't a document", path: "/tasks/full/docs/task.yaml", status: http.StatusNotFound},
+		{name: "a backup isn't a document", path: "/tasks/review/docs/review.md~", status: http.StatusNotFound},
+		{name: "a path isn't a document", path: "/tasks/full/docs/..%2Ffull%2Ffull.md", status: http.StatusNotFound},
+		{name: "unknown task", path: "/tasks/unknown/docs/details.md", status: http.StatusNotFound},
+		{name: "broken task.yaml", path: "/tasks/broken/docs/broken.md", status: http.StatusInternalServerError},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			rec := getPath(h, tt.path)
+			if rec.Code != tt.status {
+				t.Fatalf("status = %d, want %d: %s", rec.Code, tt.status, rec.Body)
+			}
+			if tt.status != http.StatusOK {
+				return
+			}
+			if got := rec.Header().Get("Content-Type"); got != "text/html; charset=utf-8" {
+				t.Errorf("Content-Type = %q", got)
+			}
+			if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+				t.Errorf("Cache-Control = %q", got)
+			}
+			if diff := cmp.Diff(tt.body, rec.Body.String()); diff != "" {
+				t.Errorf("(-want +got):\n%s", diff)
+			}
+		})
+	}
+
+	t.Run("another host is rejected", func(t *testing.T) {
+		t.Parallel()
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, newRequest("/tasks/full/docs/full.md", "evil.example.com"))
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("status = %d, want 403", rec.Code)
+		}
+	})
+}
