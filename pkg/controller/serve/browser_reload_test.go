@@ -56,7 +56,7 @@ type reloadServer struct {
 
 func (s *reloadServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
-	case "/new", "/open", "/launch":
+	case "/parent", "/open", "/launch":
 		s.fake.ServeHTTP(w, r)
 		return
 	}
@@ -310,7 +310,7 @@ func TestBrowserReload(t *testing.T) { //nolint:funlen,cyclop // one scenario pe
 		checkState(t, "removed", s, map[string]any{"pageInfo": "Page 1 of 1", "urlPage": nil})
 	})
 
-	t.Run("a disabled new button of a task with a session doesn't stop the update", func(t *testing.T) {
+	t.Run("a disabled parent button of a task without parent_session doesn't stop the update", func(t *testing.T) {
 		t.Parallel()
 		p := openReload(t, t, b, reloadInterval)
 		taskDir := filepath.Join(p.tasksDir, "task00")
@@ -321,8 +321,8 @@ func TestBrowserReload(t *testing.T) { //nolint:funlen,cyclop // one scenario pe
 			t.Fatal(err)
 		}
 		p.waitStatus("task00", "doing")
-		if got := p.state().Buttons["task00/new"]; got != "new (disabled)" {
-			t.Errorf("the new button of a task with a session = %q, want it disabled", got)
+		if got := p.state().Buttons["task00/parent"]; got != "parent (disabled)" {
+			t.Errorf("the parent button of a task without parent_session = %q, want it disabled", got)
 		}
 		p.writeTask("task02", "in-review")
 		p.waitStatus("task02", "in-review")

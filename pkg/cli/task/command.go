@@ -185,10 +185,10 @@ func newSetSession(newCtrl func(*cobra.Command) *ctrl.Controller, getenv func(st
 		Short: "Set session or parent_session of task.yaml",
 		Long: `Set session of task.yaml to a Claude Code session, or parent_session with --parent.
 
-session is the session working on the task: saki serve's open button opens it, its new
-button doesn't start another session while it is set, and the events of the task's pull
-requests are sent to it. parent_session is the session that only created the task for
-another task, such as from its Follow-ups: it is a record, which saki serve doesn't open.
+session is the session working on the task: saki serve's open button opens it, and the
+events of the task's pull requests are sent to it. parent_session is the session that only
+created the task for another task, such as from its Follow-ups: saki serve's parent button
+opens it, to look back at how the task came about, and no events are sent to it.
 
 The session is the one in CLAUDE_CODE_SESSION_ID, which Claude Code sets, unless --id is
 given. A session already there is replaced. --clear empties the key instead, so that

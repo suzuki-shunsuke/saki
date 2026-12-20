@@ -461,7 +461,7 @@ const stateJS = `(() => {
     reloadStatus: shown(el("reload-status")) ? el("reload-status").textContent : null,
     statuses: Object.fromEntries([...document.querySelectorAll("tbody tr")].map((tr) => [tr.dataset.dir, tr.dataset.status])),
     buttons: Object.fromEntries([...document.querySelectorAll("tbody tr")].flatMap((tr) =>
-      ["docs", "new", "open"].map((kind) => {
+      ["docs", "parent", "open"].map((kind) => {
         const b = tr.querySelector("." + kind + "-button");
         return [tr.dataset.dir + "/" + kind, b.textContent + (b.disabled ? " (disabled)" : "")];
       }))),

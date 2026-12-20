@@ -540,13 +540,14 @@ func newTasksDir(t *testing.T) string {
 	return dir
 }
 
-func postNew(t *testing.T, h http.Handler, task string) focusResult {
+// postParent sends a request of the parent button for the task.
+func postParent(t *testing.T, h http.Handler, task string) focusResult {
 	t.Helper()
 	body, err := json.Marshal(map[string]string{"task": task})
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := postFocusPath(t, h, "/new", string(body), "application/json", "http://127.0.0.1:8080")
+	rec := postFocusPath(t, h, "/parent", string(body), "application/json", "http://127.0.0.1:8080")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
@@ -557,7 +558,9 @@ func postNew(t *testing.T, h http.Handler, task string) focusResult {
 	return got
 }
 
-func TestNew(t *testing.T) {
+// TestOpenStartsNewSession opens a task without a session: a new session is started in the
+// task's tab.
+func TestOpenStartsNewSession(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
@@ -565,7 +568,7 @@ func TestNew(t *testing.T) {
 	}{
 		{name: "task without a session", task: "two"},
 		// The session the task was created in has a pane, but a new session is started:
-		// parent_session isn't the task's session.
+		// parent_session isn't the task's session, and the open button doesn't open it.
 		{name: "task with only parent_session", task: "draft"},
 	}
 	for _, tt := range tests {
@@ -577,7 +580,7 @@ func TestNew(t *testing.T) {
 				startErrs: []error{busy()},
 			}
 			h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, f, newLauncher(f))
-			got := postNew(t, h, tt.task)
+			got := postFocusTask(t, h, tt.task)
 			want := focusResult{Result: "started", Message: "Started a new Claude Code session for " + tt.task + " in a new tab"}
 			if diff := cmp.Diff(want, got); diff != "" {
 				t.Errorf("response (-want +got):\n%s", diff)
@@ -609,7 +612,8 @@ func TestNew(t *testing.T) {
 	}
 }
 
-func TestNewNotStarted(t *testing.T) {
+// TestOpenNotStarted checks the open requests that start no session.
+func TestOpenNotStarted(t *testing.T) {
 	t.Parallel()
 	notRunning := &herdr.Error{Code: herdr.CodeServerNotRunning, Message: "not running"}
 	tests := []struct {
@@ -639,7 +643,7 @@ func TestNewNotStarted(t *testing.T) {
 				l.PaneID = ""
 			}
 			h := serve.NewHandler(slog.New(slog.DiscardHandler), "", newTasksDir(t), nil, tt.herdr, l)
-			got := postNew(t, h, tt.task)
+			got := postFocusTask(t, h, tt.task)
 			if diff := cmp.Diff(tt.want, got); diff != "" {
 				t.Errorf("response (-want +got):\n%s", diff)
 			}
@@ -650,7 +654,9 @@ func TestNewNotStarted(t *testing.T) {
 	}
 }
 
-func TestNewRejected(t *testing.T) {
+// TestParentRejected checks that the parent button's requests are rejected as the open
+// button's are.
+func TestParentRejected(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name        string
@@ -669,7 +675,7 @@ func TestNewRejected(t *testing.T) {
 			t.Parallel()
 			f := &fakeHerdr{}
 			h := serve.NewHandler(slog.New(slog.DiscardHandler), "", newTasksDir(t), nil, f, newLauncher(f))
-			rec := postFocusPath(t, h, "/new", tt.body, tt.contentType, tt.origin)
+			rec := postFocusPath(t, h, "/parent", tt.body, tt.contentType, tt.origin)
 			if rec.Code != tt.want {
 				t.Errorf("status = %d, want %d", rec.Code, tt.want)
 			}
@@ -680,9 +686,10 @@ func TestNewRejected(t *testing.T) {
 	}
 }
 
-// TestNewReview starts a session for a review of pr-review: its tab has the label of the
-// form's review, so a tab already reviewing the pull request is focused instead.
-func TestNewReview(t *testing.T) {
+// TestOpenReviewWithoutSession starts a session for a review of pr-review without a session:
+// its tab has the label of the form's review, so a tab already reviewing the pull request is
+// focused instead.
+func TestOpenReviewWithoutSession(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
@@ -701,7 +708,7 @@ func TestNewReview(t *testing.T) {
 			// The repository's workspace exists, named in another case.
 			f := &fakeHerdr{tabs: tt.tabs, startErrs: []error{busy()}, workspaces: []herdr.Workspace{{WorkspaceID: "w1", Label: "saki"}, {WorkspaceID: "w3", Label: "Aqua"}}}
 			h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, f, newLauncher(f))
-			got := postNew(t, h, "review_aquaproj_aqua_1234")
+			got := postFocusTask(t, h, "review_aquaproj_aqua_1234")
 			if tt.focus != "" {
 				want := focusResult{Result: "focused_existing", Message: "A tab is already reviewing AquaProj/Aqua#1234: focused it"}
 				if diff := cmp.Diff(want, got); diff != "" {

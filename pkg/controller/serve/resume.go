@@ -24,39 +24,91 @@ const (
 	resumeAlreadyStarting = "already_starting"
 )
 
+// The kinds of a session to a task, which the messages about resuming it tell.
+const (
+	kindSession       = "session"
+	kindParentSession = "parent session"
+)
+
+// resumeTarget is a session to resume and how to tell of it.
+type resumeTarget struct {
+	session string
+	// dir is the directory name of the task the session is opened for, and kind is what the
+	// session is to the task, "session" or "parent session", which the messages tell.
+	dir  string
+	kind string
+	// tabLabel and reuseTab are the label of the tab to resume the session in, and whether
+	// a tab already labeled so is focused instead (see sessionTab). repo is the repository
+	// whose workspace the tab is created in.
+	tabLabel string
+	reuseTab bool
+	repo     string
+}
+
+// taskResumeTarget returns the target to resume session, session of task.yaml of the task t.
+func taskResumeTarget(t *task.Task, session string) *resumeTarget {
+	label, reuse, _ := sessionTab(t)
+	return &resumeTarget{
+		session:  session,
+		dir:      t.Dir,
+		kind:     kindSession,
+		tabLabel: label,
+		reuseTab: reuse,
+		repo:     taskRepo(t),
+	}
+}
+
+// subject is what the messages call the session, such as "the session of foo".
+func (r *resumeTarget) subject() string {
+	return "the " + r.kind + " of " + r.dir
+}
+
 // resume starts Claude Code resuming the session in a new tab, because no pane of the task
 // t's sessions was found. Before that, it focuses the pane it resumed the session in before,
 // or a pane in the task's tab (see focusTaskTab). session is session of task.yaml, and
 // agents are the agents herdr listed.
 func (l *Launcher) resume(ctx context.Context, logger *slog.Logger, t *task.Task, session string, agents []herdr.Agent) *focusResponse {
+	return l.resumeSession(ctx, logger, taskResumeTarget(t, session), func() *focusResponse {
+		return focusTaskTab(ctx, logger, l.Herdr, agents, t)
+	})
+}
+
+// resumeSession starts Claude Code resuming the session of target in a new tab, because no
+// pane of the session was found. Before that, it focuses the pane it resumed the session in
+// before, or the pane focusTab focuses, unless focusTab is nil or returns nil.
+func (l *Launcher) resumeSession(ctx context.Context, logger *slog.Logger, target *resumeTarget, focusTab func() *focusResponse) *focusResponse {
 	// Marked before looking for a pane, so that a click while the session is being resumed,
 	// when herdr doesn't see Claude Code in its pane yet, doesn't forget the pane.
-	if !l.startResuming(session) {
-		return &focusResponse{Result: resumeAlreadyStarting, Message: "The session of " + t.Dir + " is already starting"}
+	if !l.startResuming(target.session) {
+		return &focusResponse{Result: resumeAlreadyStarting, Message: "The " + target.kind + " of " + target.dir + " is already starting"}
 	}
-	defer l.endResuming(session)
-	if res := l.focusResumedPane(ctx, logger, t, session); res != nil {
+	defer l.endResuming(target.session)
+	if res := l.focusResumedPane(ctx, logger, target); res != nil {
 		return res
 	}
-	if res := focusTaskTab(ctx, logger, l.Herdr, agents, t); res != nil {
-		return res
+	if focusTab != nil {
+		if res := focusTab(); res != nil {
+			return res
+		}
 	}
 	if l.PaneID == "" {
 		return &focusResponse{Result: launchOutsideHerdr, Message: outsideHerdrMessage}
 	}
-	if !claudesession.IsValidID(session) {
+	if !claudesession.IsValidID(target.session) {
 		// The ID is typed into a shell by herdr, so only a UUID is passed.
-		return &focusResponse{Result: resumeInvalidSession, Message: "The session ID of " + t.Dir + " is invalid: " + session}
+		return &focusResponse{Result: resumeInvalidSession, Message: "The " + target.kind + " ID of " + target.dir + " is invalid: " + target.session}
 	}
-	return l.resumeInTab(ctx, logger, t, session)
+	return l.resumeInTab(ctx, logger, target)
 }
 
-// resumeInTab resumes the session, which no other request is resuming, in a new tab.
-func (l *Launcher) resumeInTab(ctx context.Context, logger *slog.Logger, t *task.Task, session string) *focusResponse {
+// resumeInTab resumes the session of target, which no other request is resuming, in a new
+// tab.
+func (l *Launcher) resumeInTab(ctx context.Context, logger *slog.Logger, target *resumeTarget) *focusResponse {
+	session := target.session
 	record, err := claudesession.Find(l.ConfigDir, session)
 	if err != nil {
 		if errors.Is(err, claudesession.ErrNotFound) {
-			return &focusResponse{Result: resumeNoRecord, Message: "No record of the session " + session + " of " + t.Dir}
+			return &focusResponse{Result: resumeNoRecord, Message: "No record of the " + target.kind + " " + session + " of " + target.dir}
 		}
 		return l.resumeError(logger, err)
 	}
@@ -66,17 +118,16 @@ func (l *Launcher) resumeInTab(ctx context.Context, logger *slog.Logger, t *task
 	}
 	dir, fallback := l.resumeDir(first, last)
 	if dir == "" {
-		return &focusResponse{Result: resumeNoDir, Message: "The directories of the session of " + t.Dir + " no longer exist"}
+		return &focusResponse{Result: resumeNoDir, Message: "The directories of " + target.subject() + " no longer exist"}
 	}
-	label, reuse, _ := sessionTab(t)
 	job := &launchJob{
-		tabLabel:      label,
-		reuseTab:      reuse,
+		tabLabel:      target.tabLabel,
+		reuseTab:      target.reuseTab,
 		agentPrefix:   "resume",
 		cwd:           dir,
 		args:          []string{"--resume", session},
 		failurePrefix: "Failed to resume the session: ",
-		repo:          taskRepo(t),
+		repo:          target.repo,
 	}
 	paneID, res := l.openTab(ctx, logger, job)
 	if res != nil {
@@ -92,10 +143,10 @@ func (l *Launcher) resumeInTab(ctx context.Context, logger *slog.Logger, t *task
 	if fallback {
 		return &focusResponse{
 			Result:  resumeResumedFallback,
-			Message: "Resumed the session of " + t.Dir + " in " + dir + ", because " + last + " no longer exists",
+			Message: "Resumed " + target.subject() + " in " + dir + ", because " + last + " no longer exists",
 		}
 	}
-	return &focusResponse{Result: resumeResumed, Message: "Resumed the session of " + t.Dir + " in a new tab"}
+	return &focusResponse{Result: resumeResumed, Message: "Resumed " + target.subject() + " in a new tab"}
 }
 
 func (l *Launcher) resumedPaneFailure(logger *slog.Logger, err error) *focusResponse {
@@ -141,8 +192,8 @@ func (l *Launcher) isDir(path string) bool {
 // session's any more, it forgets the pane and returns nil to resume the session. When herdr
 // fails otherwise, the pane is kept and the failure is returned: the session may still be
 // starting there, and resuming it again would attach two Claude Code to it.
-func (l *Launcher) focusResumedPane(ctx context.Context, logger *slog.Logger, t *task.Task, session string) *focusResponse {
-	paneID, err := l.liveResumedPane(ctx, session)
+func (l *Launcher) focusResumedPane(ctx context.Context, logger *slog.Logger, target *resumeTarget) *focusResponse {
+	paneID, err := l.liveResumedPane(ctx, target.session)
 	if err != nil {
 		return l.resumedPaneFailure(logger, err)
 	}
@@ -152,7 +203,7 @@ func (l *Launcher) focusResumedPane(ctx context.Context, logger *slog.Logger, t 
 	if err := l.Herdr.Focus(ctx, paneID); err != nil {
 		return l.resumedPaneFailure(logger, err)
 	}
-	return &focusResponse{Result: resumeFocusedResumed, Message: "Focused the tab where the session of " + t.Dir + " was resumed"}
+	return &focusResponse{Result: resumeFocusedResumed, Message: "Focused the tab where " + target.subject() + " was resumed"}
 }
 
 // liveResumedPane returns the pane l resumed the session in, while Claude Code there still
@@ -221,12 +272,12 @@ func (l *Launcher) forgetPane(session string) {
 }
 
 // clearSessionHint tells how to start a new session for the task in the directory dir of
-// absTasksDir when its session can't be resumed: emptying session lets the open and new
-// buttons start one. The tasks directory is given, so that the command works wherever it is
+// absTasksDir when its session can't be resumed: emptying session lets the open button start
+// one. The tasks directory is given, so that the command works wherever it is
 // run.
 func clearSessionHint(absTasksDir, dir string) string {
 	return ". Run 'saki task set-session --tasks-dir " + shellQuote(filepath.ToSlash(absTasksDir)) + " --clear " + shellQuote(dir) +
-		"' to start a new session with the open or new button"
+		"' to start a new session with the open button"
 }
 
 // cannotResume reports whether the result tells that the session can't be resumed at all, so
