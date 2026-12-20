@@ -127,6 +127,11 @@ body.panel-open #main {
   padding: 16px;
   box-sizing: border-box;
 }
+/* A sticky element stops at the padding of its scroll container: the head of the list is
+   moved up over the padding of #main, so that rows don't show above it. */
+body.panel-open th {
+  top: -16px;
+}
 body.panel-open #toast {
   right: calc(50vw + 16px);
 }
@@ -1271,10 +1276,13 @@ const postJSON = (path, body) => fetch(path, {
 
   // selectDoc shows another document of the shown task.
   const selectDoc = (doc) => {
-    state.doc = state.docs.includes(doc) ? doc : null;
+    // After a restart the documents aren't known: the URL follows the click, and the panel
+    // shows only the notice to reload.
+    state.doc = state.restarted || state.docs.includes(doc) ? doc : null;
     updateURL();
     clearBody();
     if (state.restarted) {
+      showRestartedOnly();
       return;
     }
     renderTabs();

@@ -53,10 +53,11 @@ func TestRenderMarkdown(t *testing.T) { //nolint:funlen // one case per row
 		},
 		{
 			name: "links to the documents of this task",
-			src:  "[d](details.md) [p](./pr-explanation.md#x) [m](my-task.md?a=b)\n",
+			src:  "[d](details.md) [p](./pr-explanation.md#x) [m](my-task.md?a=b) [c](details.md#a:b)\n",
 			want: "<p><a href=\"/?doc=details.md&amp;task=my-task\" data-task=\"my-task\" data-doc=\"details.md\">d</a> " +
 				"<a href=\"/?doc=pr-explanation.md&amp;task=my-task\" data-task=\"my-task\" data-doc=\"pr-explanation.md\">p</a> " +
-				"<a href=\"/?doc=my-task.md&amp;task=my-task\" data-task=\"my-task\" data-doc=\"my-task.md\">m</a></p>\n",
+				"<a href=\"/?doc=my-task.md&amp;task=my-task\" data-task=\"my-task\" data-doc=\"my-task.md\">m</a> " +
+				"<a href=\"/?doc=details.md&amp;task=my-task\" data-task=\"my-task\" data-doc=\"details.md\">c</a></p>\n",
 		},
 		{
 			name: "links to the documents of another task",

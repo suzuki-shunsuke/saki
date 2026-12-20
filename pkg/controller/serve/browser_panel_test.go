@@ -387,6 +387,11 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 		if !strings.Contains(s.Body, "Alpha main") {
 			t.Errorf("the document isn't kept: %+v", s)
 		}
+		p.clickTab("details.md")
+		s = p.panel()
+		if s.Body != "" || len(s.Tabs) != 0 || *s.Status != restartedText || s.URLDoc == nil || *s.URLDoc != "details.md" {
+			t.Errorf("unexpected panel after a tab is clicked after the restart: %+v", s)
+		}
 		p.clickDocs("beta")
 		s = p.panel()
 		if s.Body != "" || *s.Status != restartedText || *s.URLTask != "beta" || strings.Join(s.Highlighted, ",") != "beta" {
@@ -416,6 +421,59 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 		time.Sleep(5 * panelInterval)
 		if s := p.panel(); s.Name != "Beta" || !strings.Contains(s.Body, "Beta main") || strings.Join(s.Tabs, ",") != "beta.md" {
 			t.Errorf("the stale response was shown: %+v", s)
+		}
+	})
+
+	t.Run("the update waits while text in the panel is selected", func(t *testing.T) {
+		t.Parallel()
+		p := openPanel(t, t, b, "?task=alpha")
+		p.waitPanel("opened", shows("Alpha main"))
+		p.eval(`(() => {
+  const range = document.createRange();
+  range.selectNodeContents(document.querySelector("#doc-body h1"));
+  const sel = document.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+})()`)
+		writePanelDoc(t, p.tasksDir, "alpha", "alpha.md", "# Alpha updated\n")
+		time.Sleep(5 * panelInterval)
+		if s := p.panel(); !strings.Contains(s.Body, "Alpha main") {
+			t.Errorf("the panel was updated while text was selected: %+v", s)
+		}
+		p.eval(`document.getSelection().removeAllRanges()`)
+		p.waitPanel("updated", shows("Alpha updated"))
+	})
+
+	t.Run("the panel's head and the list's head stay", func(t *testing.T) {
+		t.Parallel()
+		p := openPanel(t, t, b, "?task=alpha")
+		p.waitPanel("opened", shows("Alpha main"))
+		writePanelDoc(t, p.tasksDir, "alpha", "alpha.md", "# Alpha long\n\n"+strings.Repeat("line\n\n", 300))
+		p.waitPanel("long", shows("Alpha long"))
+		p.setPageSize("all")
+		tops, err := chromedp.Run(p.ctx, chromedp.Evaluate[[]float64](`(() => {
+  const body = document.getElementById("doc-body");
+  body.scrollTop = body.scrollHeight;
+  const main = document.getElementById("main");
+  main.scrollTop = main.scrollHeight;
+  return [
+    document.getElementById("doc-close").getBoundingClientRect().top,
+    document.querySelector("thead th").getBoundingClientRect().top,
+    body.scrollTop,
+    main.scrollTop,
+  ];
+})()`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tops[0] < 0 || tops[0] > 50 {
+			t.Errorf("the close button scrolled away: top = %v", tops[0])
+		}
+		if tops[1] < -1 || tops[1] > 1 {
+			t.Errorf("the list's head isn't at the top: top = %v", tops[1])
+		}
+		if tops[2] == 0 || tops[3] == 0 {
+			t.Errorf("the body or the list didn't scroll: %v", tops)
 		}
 	})
 

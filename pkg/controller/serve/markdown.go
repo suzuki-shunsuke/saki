@@ -203,12 +203,13 @@ func (r *docRenderer) documentLink(dest string) (string, string, bool) {
 // leading "./", and false if the link isn't a relative path, such as one with a scheme or
 // only a fragment.
 func relativePath(dest string) (string, bool) {
-	if dest == "" || strings.HasPrefix(dest, "#") || strings.HasPrefix(dest, "?") || strings.Contains(dest, ":") {
-		return "", false
-	}
 	p := dest
 	if i := strings.IndexAny(p, "?#"); i >= 0 {
 		p = p[:i]
+	}
+	// A colon in the fragment or the query, such as of a heading, doesn't make a scheme.
+	if p == "" || strings.Contains(p, ":") {
+		return "", false
 	}
 	return strings.TrimPrefix(p, "./"), true
 }
