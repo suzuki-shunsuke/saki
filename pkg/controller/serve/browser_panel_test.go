@@ -368,6 +368,30 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 		}
 	})
 
+	t.Run("documents created after all were removed show the first tab", func(t *testing.T) {
+		t.Parallel()
+		p := openPanel(t, t, b, "?task=zeta")
+		writeBrowserTask(t, p.tasksDir, "zeta", "name: Zeta\n")
+		writePanelDoc(t, p.tasksDir, "zeta", "details.md", "# Zeta details\n")
+		p.waitPanel("details", shows("Zeta details"))
+		// An update of the shown document makes the panel keep it as the shown one.
+		writePanelDoc(t, p.tasksDir, "zeta", "details.md", "# Zeta details 2\n")
+		p.waitPanel("updated", shows("Zeta details 2"))
+		if err := os.Remove(filepath.Join(p.tasksDir, "zeta", "details.md")); err != nil {
+			t.Fatal(err)
+		}
+		p.waitPanel("no document", shows("zeta has no document"))
+		// Both documents appear in one check.
+		release := p.srv.holdPath("/fingerprint")
+		writePanelDoc(t, p.tasksDir, "zeta", "zeta.md", "# Zeta main\n")
+		writePanelDoc(t, p.tasksDir, "zeta", "details.md", "# Zeta details 3\n")
+		release()
+		s := p.waitPanel("created", shows("Zeta main"))
+		if s.URLDoc != nil || s.Active != "zeta.md" {
+			t.Errorf("unexpected panel: %+v", s)
+		}
+	})
+
 	t.Run("a task created after the panel opened", func(t *testing.T) {
 		t.Parallel()
 		p := openPanel(t, t, b, "?task=delta")

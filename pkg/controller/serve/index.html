@@ -1085,7 +1085,10 @@ const postJSON = (path, body) => fetch(path, {
     if (body.docs.length === 0) {
       state.fingerprint = body.fingerprint;
       nameEl.textContent = body.name || task;
+      // The documents are gone: documents created later show the first tab.
+      state.doc = null;
       clearTabs();
+      updateURL();
       showMessage(`${task} has no document`);
       return;
     }
