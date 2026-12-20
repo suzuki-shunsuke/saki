@@ -44,6 +44,18 @@ func failSearch(h http.Handler) http.Handler {
 	})
 }
 
+// failPages makes every request of the list fail, with or without a query, while the
+// fingerprint is still answered.
+func failPages(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			http.Error(w, "failed", http.StatusInternalServerError)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
 func TestBrowserServerSearch(t *testing.T) { //nolint:funlen // one scenario per subtest
 	t.Parallel()
 	b := startBrowser(t)
@@ -118,6 +130,21 @@ func TestBrowserServerSearch(t *testing.T) { //nolint:funlen // one scenario per
 		p.srv.setHandler(reloadHandler(p.tasksDir, "first", reloadInterval))
 		s = p.waitState(func(s *pageState) bool { return s.ReloadStatus == nil })
 		checkState(t, "recovered", s, map[string]any{"dataQuery": "zebra", "order": zebraOrder, "urlQuery": "zebra"})
+	})
+
+	t.Run("a failed search of the query shown is retried too", func(t *testing.T) {
+		t.Parallel()
+		p := openReloadAt(t, t, b, zebraTasks(t), reloadInterval, "/")
+		p.srv.setHandler(failPages(reloadHandler(p.tasksDir, "first", reloadInterval)))
+		p.typeInto("search", "zebra")
+		p.waitState(func(s *pageState) bool { return s.ReloadStatus != nil })
+		// Going back to the query of the rows shown searches it, which fails too.
+		p.typeInto("search", "")
+		time.Sleep(quietPeriod)
+		checkState(t, "failing", p.state(), map[string]any{"reloadStatus": cantSearch, "dataQuery": "", "query": ""})
+		p.srv.setHandler(reloadHandler(p.tasksDir, "first", reloadInterval))
+		s := p.waitState(func(s *pageState) bool { return s.ReloadStatus == nil })
+		checkState(t, "recovered", s, map[string]any{"reloadStatus": nil, "dataQuery": "", "order": zebraAll})
 	})
 
 	t.Run("a failed search isn't retried without the automatic update", func(t *testing.T) {

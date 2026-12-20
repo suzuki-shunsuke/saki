@@ -462,6 +462,7 @@ const rowSource = (() => {
     busy,
     stop,
     isStopped: () => stopped,
+    isSearchFailed: () => searchFailed,
     setSearchFailed: (v) => {
       searchFailed = v;
       showStatus();
@@ -877,13 +878,15 @@ const listSearch = (() => {
   });
 
   return {
-    // retry searches lastQuery again if its search failed: the rows shown aren't of it, and
-    // no search waits or runs. The automatic update calls it at each check.
+    // retry searches lastQuery again if its search failed, or the rows shown aren't of it,
+    // and no search waits or runs. The failure is checked too, because the query typed after
+    // a failure may be the query of the rows shown, and only a search clears the failure.
+    // The automatic update calls it at each check.
     retry: () => {
       if (searchTimer !== null || searchAbort !== null || held !== null) {
         return;
       }
-      if ((document.body.dataset.query ?? "") !== lastQuery) {
+      if (rowSource.isSearchFailed() || (document.body.dataset.query ?? "") !== lastQuery) {
         search(0);
       }
     },
