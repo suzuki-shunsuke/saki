@@ -448,8 +448,8 @@ const stateJS = `(() => {
     query: el("search").value,
     urlQuery: new URL(location.href).searchParams.get("q"),
     pageInfo: el("page-info").textContent,
-    rows: [...document.querySelectorAll("tbody tr")].filter(shown).map(cellText("name")).sort(),
-    order: [...document.querySelectorAll("tbody tr")].filter(shown).map(cellText("name")),
+    rows: [...document.querySelectorAll("#task-rows tr")].filter(shown).map(cellText("name")).sort(),
+    order: [...document.querySelectorAll("#task-rows tr")].filter(shown).map(cellText("name")),
     dataQuery: document.body.dataset.query,
     boxShown: shown(el("saved-queries-box")),
     selected: select.value,
@@ -476,8 +476,8 @@ const stateJS = `(() => {
     launchLabel: el("launch-button").textContent,
     launchDisabled: el("launch-button").disabled,
     reloadStatus: shown(el("reload-status")) ? el("reload-status").textContent : null,
-    statuses: Object.fromEntries([...document.querySelectorAll("tbody tr")].map((tr) => [tr.dataset.dir, cellText("status")(tr)])),
-    buttons: Object.fromEntries([...document.querySelectorAll("tbody tr")].flatMap((tr) =>
+    statuses: Object.fromEntries([...document.querySelectorAll("#task-rows tr")].map((tr) => [tr.dataset.dir, cellText("status")(tr)])),
+    buttons: Object.fromEntries([...document.querySelectorAll("#task-rows tr")].flatMap((tr) =>
       ["docs", "parent", "open"].map((kind) => {
         const b = tr.querySelector("." + kind + "-button");
         return [tr.dataset.dir + "/" + kind, b.textContent + (b.disabled ? " (disabled)" : "")];

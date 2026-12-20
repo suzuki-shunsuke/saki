@@ -413,7 +413,7 @@ body.panel-resizing, body.panel-resizing * {
 <thead>
 <tr>{{range .Columns}}<th data-col="{{.Key}}">{{.Key}}</th>{{end}}</tr>
 </thead>
-<tbody>
+<tbody id="task-rows">
 {{range .Rows}}{{$hasParentSession := .HasParentSession}}<tr data-dir="{{.Dir}}">{{range .Cells}}<td data-col="{{.Key}}">{{if eq .Key "name"}}<button type="button" class="docs-button" title="Show the documents in the panel">docs</button>{{if $hasParentSession}}<button type="button" class="parent-button" title="Open the Claude Code session that created this task (parent_session in task.yaml): focus its herdr pane, or resume it in a new herdr tab if it has no pane">parent</button>{{else}}<button type="button" class="parent-button" title="This task has no parent_session" disabled>parent</button>{{end}}<button type="button" class="open-button" title="Open the Claude Code session of this task (session in task.yaml): focus its herdr pane, resume it in a new herdr tab if it has no pane, or start a new session if the task has none">open</button>{{end}}{{range .Items}}<div>{{if .URL}}<a href="{{.URL}}" title="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}</div>{{end}}</td>{{end}}</tr>
 {{end}}</tbody>
 </table>
@@ -545,7 +545,7 @@ body.panel-resizing, body.panel-resizing * {
 // and the number of all the tasks (data-total). It also keeps the status shown in the header:
 // that saki serve was restarted, which stays, and that a search or an update failed.
 const rowSource = (() => {
-  const tbody = document.querySelector("tbody");
+  const tbody = document.getElementById("task-rows");
   const statusEl = document.getElementById("reload-status");
   const instance = document.body.dataset.instance;
   let stopped = false;
@@ -589,7 +589,7 @@ const rowSource = (() => {
       stop();
       return null;
     }
-    if (doc.querySelector("tbody") === null) {
+    if (doc.getElementById("task-rows") === null) {
       throw new Error("the page has no list");
     }
     return doc;
@@ -600,7 +600,7 @@ const rowSource = (() => {
   // working. resetPage tells the list to show the first page (a new query) rather than keep
   // the page (an update of the same query).
   const replace = (doc, resetPage) => {
-    tbody.replaceChildren(...doc.querySelector("tbody").children);
+    tbody.replaceChildren(...doc.getElementById("task-rows").children);
     for (const key of ["fingerprint", "query", "filtering", "total"]) {
       document.body.dataset[key] = doc.body.dataset[key] ?? "";
     }
@@ -637,7 +637,8 @@ const listSearch = (() => {
   const count = document.getElementById("search-count");
   const noMatch = document.getElementById("no-match");
   // rows are replaced when the rows of the list are replaced.
-  let rows = [...document.querySelectorAll("tbody tr")];
+  const tbody = document.getElementById("task-rows");
+  let rows = [...tbody.rows];
   const searchDelay = 200;
 
   // pageSizes are the choices of the page size. "all" puts every task on one page.
@@ -1021,7 +1022,7 @@ const listSearch = (() => {
   // The rows were replaced: page the new rows. A search shows the first page; the automatic
   // update keeps the page, which moves to the last one if it no longer exists.
   document.addEventListener("saki:rows-replaced", (e) => {
-    rows = [...document.querySelectorAll("tbody tr")];
+    rows = [...tbody.rows];
     if (e.detail?.resetPage) {
       page = 1;
     }
@@ -1099,7 +1100,7 @@ const postJSON = (path, body) => fetch(path, {
   const statusEl = document.getElementById("doc-status");
   const bodyEl = document.getElementById("doc-body");
   const closeButton = document.getElementById("doc-close");
-  const tbody = document.querySelector("tbody");
+  const tbody = document.getElementById("task-rows");
   const instance = document.body.dataset.instance;
   const interval = Number(document.body.dataset.reloadInterval);
   const cantUpdate = "Can't update the documents from saki serve";
@@ -1771,7 +1772,7 @@ const postJSON = (path, body) => fetch(path, {
       success: ["focused", "resumed", "resumed_fallback", "focused_resumed", "started"],
     },
   ];
-  document.querySelector("tbody").addEventListener("click", async (e) => {
+  document.getElementById("task-rows").addEventListener("click", async (e) => {
     const kind = sessionButtons.find((b) => e.target.closest(b.selector));
     if (!kind) {
       return;
@@ -1899,7 +1900,7 @@ const postJSON = (path, body) => fetch(path, {
   if (!(interval > 0)) {
     return;
   }
-  const tbody = document.querySelector("tbody");
+  const tbody = document.getElementById("task-rows");
   const instance = document.body.dataset.instance;
 
   let timer = null;

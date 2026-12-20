@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chromedp/chromedp"
 	"github.com/suzuki-shunsuke/saki/pkg/controller/serve"
 )
 
@@ -506,4 +507,42 @@ func (p *reloadPage) checkStopped() {
 	if got := p.srv.count("/fingerprint"); got != before {
 		p.t.Errorf("requests of the fingerprint after stopping = %d, want 0", got-before)
 	}
+}
+
+// The rows of a table in a document shown in the panel aren't tasks: the automatic update
+// doesn't count or page them with the rows of the list.
+func TestBrowserReloadDocTable(t *testing.T) {
+	t.Parallel()
+	b := startBrowser(t)
+	dir := browserTasks(t)
+	table := "| a | b |\n| - | - |\n| 1 | 2 |\n| 3 | 4 |\n| 5 | 6 |\n"
+	if err := os.WriteFile(filepath.Join(dir, "task05", "details.md"), []byte(table), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := openReloadAt(t, t, b, dir, reloadInterval, "/?task=task05&doc=details.md")
+	p.setPageSize("10")
+	docRows := `document.querySelectorAll("#doc-body tbody tr").length`
+	p.waitState(func(*pageState) bool { return p.count(docRows) == 3 })
+	if got := p.count(docRows); got != 3 {
+		t.Fatalf("rows of the table in the panel = %d, want 3", got)
+	}
+	p.writeTask("task01", "in-review")
+	s := p.waitStatus("task01", "in-review")
+	checkState(t, "updated", s, map[string]any{
+		"count":    "1-10 of 11 tasks",
+		"pageInfo": "Page 1 of 2",
+	})
+	if hidden := p.count(`document.querySelectorAll("#doc-body tr.paged-out").length`); hidden != 0 {
+		t.Errorf("rows of the table in the panel hidden as paged out = %d, want 0", hidden)
+	}
+}
+
+// count evaluates the expression, a number, in the page.
+func (p *reloadPage) count(expression string) int {
+	p.t.Helper()
+	n, err := chromedp.Run(p.ctx, chromedp.Evaluate[int](expression))
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	return n
 }

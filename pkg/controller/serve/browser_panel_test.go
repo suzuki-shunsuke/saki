@@ -56,7 +56,7 @@ const panelStateJS = `(() => {
     urlTask: url.searchParams.get("task"),
     urlDoc: url.searchParams.get("doc"),
     urlQuery: url.searchParams.get("q"),
-    highlighted: [...document.querySelectorAll("tbody tr.doc-shown")].map((tr) => tr.dataset.dir),
+    highlighted: [...document.querySelectorAll("#task-rows tr.doc-shown")].map((tr) => tr.dataset.dir),
     windowScrolls: document.scrollingElement.scrollHeight > document.scrollingElement.clientHeight,
     sameBody: window.sakiTestBody !== undefined && body.firstElementChild === window.sakiTestBody,
   };
