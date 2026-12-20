@@ -45,22 +45,23 @@ The page updates its list without a reload: every 2 seconds while the tab is sho
 whether a file of a task directory was added, removed, or changed, and if so reads the list
 again. The query, the page, the hidden columns, and the text being typed are kept. The list
 isn't replaced while an open or parent button waits for its result, or while text in the
-list is selected in the focused window. When saki serve is restarted, the page asks for a reload.
+list is selected in the focused window. When saki serve is restarted, the page asks for a
+reload.
 It stops on SIGINT (Ctrl-C) or SIGTERM.
 
 A task's open button focuses the herdr pane where Claude Code runs the task's session,
 session of task.yaml. parent_session, the session that created the task for another task,
 isn't opened: the parent button opens it. This needs herdr's Claude Code integration (herdr
-integration install claude), which tells herdr the session of each pane. If the session has no pane, it focuses
-the pane where saki serve resumed the session before, or else a Claude Code pane whose
-session herdr doesn't know in the tab labeled "task <task id>", the label saki gives the tab
-of a task's session (except a review of pr-review). Otherwise it resumes the session
-(claude --resume) in a new herdr tab, in the directory the session was last working in. If
-the session can't be resumed, 'saki task set-session --clear <task id>' empties session. If
-the task has no session, it focuses a Claude Code pane in the task's tab "task <task id>",
-such as that of a session started by an earlier click, and otherwise starts a new Claude
-Code session for the task in a new herdr tab, which sets session of task.yaml to itself.
-To start over with a clean context, run /clear in the session's pane.
+integration install claude), which tells herdr the session of each pane. If the session has
+no pane, it focuses the pane where saki serve resumed the session before, or else a Claude
+Code pane whose session herdr doesn't know in the tab labeled "task <task id>", the label
+saki gives the tab of a task's session (except a review of pr-review). Otherwise it resumes
+the session (claude --resume) in a new herdr tab, in the directory the session was last
+working in. If the session can't be resumed, 'saki task set-session --clear <task id>'
+empties session. If the task has no session, it focuses a Claude Code pane in the task's tab
+"task <task id>", such as that of a session started by an earlier click, and otherwise
+starts a new Claude Code session for the task in a new herdr tab, which sets session of
+task.yaml to itself. To start over with a clean context, run /clear in the session's pane.
 
 A task's parent button opens parent_session, the session that created the task for another
 task, to look back at how the task came about. It is disabled when the task has none. If

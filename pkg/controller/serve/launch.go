@@ -534,9 +534,10 @@ func serveNotify(ctx context.Context, logger *slog.Logger, l *Launcher, tasksDir
 }
 
 // startSession starts a new Claude Code session for the task t in a new herdr tab, when its
-// open button is clicked and it has no session yet. While a session is being started for a task other than a review of pr-review, another one isn't:
-// the result is already_starting. A review of pr-review focuses the tab already reviewing
-// the pull request instead (see reviewSessionJob).
+// open button is clicked and it has no session yet. While a session is being started for a
+// task other than a review of pr-review, another one isn't: the result is already_starting.
+// A review of pr-review focuses the tab already reviewing the pull request instead (see
+// reviewSessionJob).
 func (l *Launcher) startSession(ctx context.Context, logger *slog.Logger, tasksDir string, t *task.Task) *focusResponse {
 	if t.Type != task.TypePRReview {
 		if !l.markStartingSession(t.Dir) {

@@ -159,8 +159,9 @@ func findTask(tasksDir, dir string) *task.Task {
 
 // focusTaskTab focuses a Claude Code pane in the tab saki gives the task's sessions, "task
 // <task id>", when herdr doesn't know the session of the pane. It finds the pane of a
-// session started by the open button without herdr's Claude Code integration, which tells herdr the session of each pane. A pane whose session herdr knows
-// runs another session, so it isn't focused. A review of pr-review isn't looked for. It
+// session started by the open button without herdr's Claude Code integration, which tells
+// herdr the session of each pane. A pane whose session herdr knows runs another session, so
+// it isn't focused. A review of pr-review isn't looked for. It
 // returns nil when no pane is found, without listing the tabs when no Claude Code pane has
 // an unknown session. agents are the agents herdr listed.
 func focusTaskTab(ctx context.Context, logger *slog.Logger, h Herdr, agents []herdr.Agent, t *task.Task) *focusResponse {
