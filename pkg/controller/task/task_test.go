@@ -18,7 +18,7 @@ import (
 const baseYAML = `name: foo
 description: 'Fix X: when Y'
 type: implementation
-status: todo # backlog, todo
+status: draft # draft, agent-overview
 tags: []
 assignees:
   - octocat
@@ -135,6 +135,40 @@ func TestController_Create(t *testing.T) {
 	}
 }
 
+func TestController_Create_defaultStatus(t *testing.T) {
+	t.Parallel()
+	for typ, want := range map[string]string{
+		"implementation": "draft",
+		"investigation":  "draft",
+		"pr-review":      "doing",
+		"project":        "not-started",
+	} {
+		t.Run(typ, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, "")
+			in := &ctrl.CreateInput{ID: "foo", Description: "d", Type: typ}
+			if err := f.ctrl.Create(t.Context(), in, func(context.Context) (string, error) { return "a", nil }); err != nil {
+				t.Fatal(err)
+			}
+			if got := readTask(t, f.path).Status; got != want {
+				t.Errorf("status = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// An old status left in task.yaml isn't an error when it's replaced with a new one.
+func TestController_Set_oldStatus(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, strings.Replace(baseYAML, "status: draft # draft, agent-overview", "status: overview-design", 1))
+	if err := f.ctrl.Set(&ctrl.SetInput{ID: "foo", Key: "status", Value: "human-overview"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readTask(t, f.path).Status; got != "human-overview" {
+		t.Errorf("status = %q, want human-overview", got)
+	}
+}
+
 func TestController_Create_assigneeFailure(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "")
@@ -198,7 +232,7 @@ func TestController_missingTasksDir(t *testing.T) {
 func TestController_Set(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, baseYAML)
-	if err := f.ctrl.Set(&ctrl.SetInput{ID: "foo", Key: "status", Value: "doing"}); err != nil {
+	if err := f.ctrl.Set(&ctrl.SetInput{ID: "foo", Key: "status", Value: "agent-impl"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.ctrl.Set(&ctrl.SetInput{ID: "foo", Key: "description", Value: "a: b"}); err != nil {
@@ -210,14 +244,14 @@ func TestController_Set(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := strings.NewReplacer(
-		"status: todo # backlog, todo", `status: "in-progress" # backlog, todo`,
+		"status: draft # draft, agent-overview", `status: "in-progress" # draft, agent-overview`,
 		"description: 'Fix X: when Y'", `description: "a: b"`,
 		"type: implementation", `type: "project"`,
 	).Replace(baseYAML)
 	if diff := cmp.Diff(want, f.read(t)); diff != "" {
 		t.Errorf("task.yaml (-want +got):\n%s", diff)
 	}
-	wantOut := `set status of foo to "doing"
+	wantOut := `set status of foo to "agent-impl"
 set description of foo to "a: b"
 set type of foo to "project"
 set status of foo to "in-progress"
@@ -230,11 +264,11 @@ set status of foo to "in-progress"
 func TestController_Set_unchanged(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, baseYAML)
-	if err := f.ctrl.Set(&ctrl.SetInput{ID: "foo", Key: "status", Value: "todo"}); err != nil {
+	if err := f.ctrl.Set(&ctrl.SetInput{ID: "foo", Key: "status", Value: "draft"}); err != nil {
 		t.Fatal(err)
 	}
 	f.assertUnchanged(t)
-	if want := "status of foo is already \"todo\"\n"; f.stdout.String() != want {
+	if want := "status of foo is already \"draft\"\n"; f.stdout.String() != want {
 		t.Errorf("stdout = %q, want %q", f.stdout.String(), want)
 	}
 }
@@ -246,8 +280,14 @@ func TestController_Set_errors(t *testing.T) {
 		in   *ctrl.SetInput
 	}{
 		{name: "status of another type", in: &ctrl.SetInput{Key: "status", Value: "completed"}},
+		{name: "status of a review of pr-review", in: &ctrl.SetInput{Key: "status", Value: "in-review"}},
+		{name: "old status backlog", in: &ctrl.SetInput{Key: "status", Value: "backlog"}},
+		{name: "old status todo", in: &ctrl.SetInput{Key: "status", Value: "todo"}},
+		{name: "old status overview-design", in: &ctrl.SetInput{Key: "status", Value: "overview-design"}},
+		{name: "old status detail-design", in: &ctrl.SetInput{Key: "status", Value: "detail-design"}},
+		{name: "old status doing", in: &ctrl.SetInput{Key: "status", Value: "doing"}},
 		{name: "type whose statuses don't have the current one", in: &ctrl.SetInput{Key: "type", Value: "project"}},
-		{name: "type with a status of another type", in: &ctrl.SetInput{Key: "type", Value: "project", Status: "todo", HasStatus: true}},
+		{name: "type with a status of another type", in: &ctrl.SetInput{Key: "type", Value: "project", Status: "draft", HasStatus: true}},
 		{name: "--status with another key", in: &ctrl.SetInput{Key: "status", Value: "doing", Status: "doing", HasStatus: true}},
 		{name: "unknown type", in: &ctrl.SetInput{Key: "type", Value: "bug"}},
 		{name: "name other than the task id", in: &ctrl.SetInput{Key: "name", Value: "bar"}},

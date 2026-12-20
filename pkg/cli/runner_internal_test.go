@@ -302,7 +302,7 @@ func TestNewCommand_task(t *testing.T) {
 	}
 	env := map[string]string{"CLAUDE_CODE_SESSION_ID": "s1"}
 	steps := [][]string{
-		{"task", "create", "foo", "--tasks-dir", tasksDir, "--description", "Fix X: when Y", "--status", "overview-design", "--tag", "saki"},
+		{"task", "create", "foo", "--tasks-dir", tasksDir, "--description", "Fix X: when Y", "--status", "agent-overview", "--tag", "saki"},
 		{"task", "set", "--tasks-dir", tasksDir, "foo", "type", "project", "--status", "in-progress"},
 		{"task", "add", "--tasks-dir", tasksDir, "foo", "pull_requests", "https://github.com/o/r/pull/1"},
 		{"task", "remove", "--tasks-dir", tasksDir, "foo", "tags", "saki"},

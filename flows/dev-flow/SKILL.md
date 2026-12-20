@@ -23,7 +23,7 @@ However, do not start it for small changes that need no design, such as typo fix
 If a human judges it necessary and explicitly invokes the skill, start the flow regardless of the size of the change.
 
 1. Look in tasks/ for a task corresponding to the request. Skip tasks whose `type` is `pr-review`: they are reviews of pull requests created by others, handled by the pr-review flow (`saki skill show pr-review`), not this flow. Also skip projects (`type: project`), unless the human asks about a project
-1. If there is none, create task.yaml with `saki task create`, record this session in its `session` if this pane is dedicated to the task (see "Recording the Session"), and generate the task documents from the templates before writing any code, write Background / What / Why / Scope / Out of Scope, and ask the human for a review (start from step 1 of Steps). If the request is too vague to write these, ask what they want implemented
+1. If there is none, create task.yaml with `saki task create --status agent-overview`, record this session in its `session` if this pane is dedicated to the task (see "Recording the Session"), and generate the task documents from the templates before writing any code, write Background / What / Why / Scope / Out of Scope, and ask the human for a review (start from step 1 of Steps). If the request is too vague to write these, ask what they want implemented
     - If what to do (What) is not yet decided and investigation or organizing information is needed to decide it, start an investigation task (see "Investigation Tasks")
     - If the human asks to create a project, follow "Projects" instead
 1. If there is one, determine the progress from task.yaml's `type` and `status`, the Next Action at the top of `<task id>.md`, which sections are filled in, and the decision log in details.md, and resume from the next step. Name the herdr tab after the task (see "Naming the herdr Tab"). If this pane is dedicated to the task, record this session in its `session` unless it is already there (see "Recording the Session"): this also covers resuming the task after the human ran `/clear` in the pane
@@ -84,7 +84,7 @@ In the original task's session (for a child project, follow "Nested Projects" in
     - Set `type` to `implementation`, or to `investigation` if deciding what to do needs investigation, whichever way the task is created
     - For a row of a project's Checklist, set `project` to the project id, and write the project in Background
     - Record this session in the draft's `parent_session` with `saki task set-session --parent <task id>` (see "Recording the Session"). Leave its `session` empty: it is the session the draft is started in later
-    - Set `status` to `backlog`. The human raises it to `todo` to start the task this week
+    - Set `status` to `draft` (the default of `saki task create`): nobody works on it until it is started in its own session
     - Write the short description, `assignees`, and the other fields as "The Head of the Task Document" and "task.yaml" say
 1. Write only what is known in this session in the overview: Background / What / Why / Scope / Out of Scope, and for an investigation task the Questions and Done When in What. Leave a section empty rather than guess
     - In Background, write which task it came from
@@ -99,9 +99,9 @@ Then the original task continues its own flow: an investigation task is set to `
 
 A draft of a child project starts from step 1 of "The Flow of a Project" in its own session (see "Nested Projects").
 
-In the draft task's session, `status` (`backlog` or `todo`) and the Next Action tell that step 1 starts from writing the overview, or the investigation's direction for an investigation task. Follow step 1 of Steps for an implementation task, and step 1 of "Investigation Tasks" for an investigation task.
+In the draft task's session, `status` (`draft`) and the Next Action tell that step 1 starts from writing the overview, or the investigation's direction for an investigation task. Follow step 1 of Steps for an implementation task, and step 1 of "Investigation Tasks" for an investigation task.
 
-1. Set `status` to `overview-design`
+1. Set `status` to `agent-overview`
 1. Don't generate task.yaml and the documents again: they already exist
 1. Read the draft, write the empty sections, and revise the written ones. The draft has been neither reviewed nor approved. For an implementation task, judge again whether each Open Question is blocking
 1. Continue with the rest of that step 1
@@ -126,7 +126,7 @@ In that case too, generate documents from the pull request and bring it into the
 1. Get the human's approval of Background / What / Why / Scope / Out of Scope and Behaviour, showing the task id with them (see "Task ID"). If the pull request contains out-of-scope changes, point them out at this time
 1. Join step 3 of Steps at the pull request review. If the code changes during review, rewrite the PR Explanation at the end
 
-Writing the documents and getting them approved are one stage, so keep `status` at `detail-design` through steps 1 and 2, and tell them apart with the Next Action (see "The Head of the Task Document").
+Writing the documents and getting them approved are one stage, the detailed design's: create task.yaml with `saki task create --status agent-design`, keep `status` at `agent-design` while writing the documents, set `human-design` while waiting for the approval, and set `agent-impl` on joining step 3 (see "The Head of the Task Document").
 
 ## Document Layout
 
@@ -175,7 +175,7 @@ Don't change anything outside tasks/, such as the branch, the worktree, or the p
 ### The Head of the Task Document
 
 `<task id>.md` starts with a short description of the task and the Next Action, so that opening it tells at once what the task is and what to do next.
-`status` in task.yaml alone doesn't tell whether the human or the agent is the one to act (`overview-design` and `detail-design` include waiting for approval), nor what to do next.
+`status` in task.yaml tells the stage and whose turn it is (see "Status Values"), but not what to do next.
 
 ```markdown
 # <title>
@@ -204,36 +204,37 @@ Don't change anything outside tasks/, such as the branch, the worktree, or the p
 
 | Stage | `status` | What the Next Action conveys (example) |
 |-------|----------|-----------------------------------------|
-| Step 1 of Steps: writing the overview | `overview-design` | Designing the overview ("Write the overview") |
-| Step 1 of Steps: waiting for the human's approval | `overview-design` | Approving the overview ("Approve the overview") |
-| Step 2 of Steps: checking the premise, writing the specification, and the agent review | `detail-design` | Designing the details ("Write the detailed design") |
-| Step 2 of Steps: waiting for the human's approval | `detail-design` | Approving Behaviour ("Approve the detailed design") |
-| Step 3 of Steps: implementing, creating the pull request, the agent review, and the PR Explanation | `doing` | Implementing ("Implement") |
-| Step 4 of Steps: waiting for the human's decision | `in-review` | Deciding on and merging the pull request ("Decide on and merge the pull request"). If there are Follow-ups, also list deciding which of them become tasks ("Decide which Follow-ups become tasks") |
-| Step 1 of investigation tasks: writing the investigation's direction | `overview-design` | Writing the investigation's direction ("Write the investigation's direction") |
-| Step 1 of investigation tasks: waiting for the human's approval | `overview-design` | Approving the investigation's direction ("Approve the investigation's direction") |
-| Step 2 of investigation tasks: checking the premise, investigating, and the agent review | `doing` | Investigating ("Investigate") |
-| Step 3 of investigation tasks: waiting for the human's approval | `in-review` | Approving the conclusion ("Approve the conclusion"). If there are Follow-ups, also list deciding which of them become tasks ("Decide which Follow-ups become tasks") |
-| When a Pull Request Already Exists: writing the documents | `detail-design` | Writing the overview and the specification from the pull request ("Write the overview and the detailed design from the pull request") |
-| When a Pull Request Already Exists: waiting for the human's approval | `detail-design` | Approving the overview and Behaviour ("Approve the overview and the detailed design") |
-| When a Pull Request Already Exists: after the approval, joining step 3 at the pull request review | `doing` | Reviewing the pull request ("Review the pull request") |
-| When Notified of a Pull Request Event: handling an update, a comment, or a review of the pull request, from step 4 | `doing` | Handling the event ("Follow the update of the pull request", "Address the review comment") |
-| A parent task split into sub tasks, while the sub tasks progress | unchanged | The sub tasks left to do ("Proceed with sub tasks X and Y") |
-| Not started yet (including drafts, see "Drafting a Task for Later") | `backlog` / `todo` | Designing the overview, or writing the investigation's direction for an investigation task |
+| Step 1 of Steps: writing the overview | `agent-overview` | Designing the overview ("Write the overview") |
+| Step 1 of Steps: waiting for the human's approval | `human-overview` | Approving the overview ("Approve the overview") |
+| Step 2 of Steps: checking the premise, writing the specification, and the agent review | `agent-design` | Designing the details ("Write the detailed design") |
+| Step 2 of Steps: waiting for the human's approval | `human-design` | Approving Behaviour ("Approve the detailed design") |
+| Step 3 of Steps: implementing, creating the pull request, the agent review, and the PR Explanation | `agent-impl` | Implementing ("Implement") |
+| Step 4 of Steps: waiting for the human's decision | `human-pr` | Deciding on and merging the pull request ("Decide on and merge the pull request"). If there are Follow-ups, also list deciding which of them become tasks ("Decide which Follow-ups become tasks") |
+| Step 4 of Steps: the pull requests were merged or closed (see "When Notified of a Pull Request Event"), or the sub tasks all ended | `human-close` | Deciding whether to set the task to `done` or `cancel` (for a closed pull request, whether to redo it), and which Follow-ups become tasks if not decided yet ("Decide whether to finish the task") |
+| Step 1 of investigation tasks: writing the investigation's direction | `agent-overview` | Writing the investigation's direction ("Write the investigation's direction") |
+| Step 1 of investigation tasks: waiting for the human's approval | `human-overview` | Approving the investigation's direction ("Approve the investigation's direction") |
+| Step 2 of investigation tasks: checking the premise, investigating, and the agent review | `agent-impl` | Investigating ("Investigate") |
+| Step 3 of investigation tasks: waiting for the human's approval | `human-pr` | Approving the conclusion ("Approve the conclusion"). If there are Follow-ups, also list deciding which of them become tasks ("Decide which Follow-ups become tasks") |
+| When a Pull Request Already Exists: writing the documents | `agent-design` | Writing the overview and the specification from the pull request ("Write the overview and the detailed design from the pull request") |
+| When a Pull Request Already Exists: waiting for the human's approval | `human-design` | Approving the overview and Behaviour ("Approve the overview and the detailed design") |
+| When a Pull Request Already Exists: after the approval, joining step 3 at the pull request review | `agent-impl` | Reviewing the pull request ("Review the pull request") |
+| When Notified of a Pull Request Event: handling an update, a comment, or a review of the pull request, from step 4 | `agent-impl` | Handling the event ("Follow the update of the pull request", "Address the review comment") |
+| A parent task split into sub tasks, while the sub tasks progress | `agent-impl` | The sub tasks left to do ("Proceed with sub tasks X and Y") |
+| Not started yet (including drafts, see "Drafting a Task for Later") | `draft` | Designing the overview, or writing the investigation's direction for an investigation task |
 | Stopped | `pending` | Why it stopped and what is needed to resume ("Wait for the release of X, then resume") |
 | Cancelled | `cancel` | Nothing ("None (cancelled)") |
 | Completed | `done` | Nothing ("None (done)") |
 
 For the stages of a project, see "Project Status Values".
 
-- While you wait for the human's answer to a question, write the question as the Next Action regardless of the table, and keep `status` at the value of that step. This covers blocking Open Questions, changes to approved sections in step 3, changes to an investigation's direction, review comments that go back and forth, and any other question. Once answered, go back to the Next Action of the step. A running project is an exception (see "Changing an Approved Project")
+- While you wait for the human's answer to a question, write the question as the Next Action regardless of the table, and set `status` to the `human-` value of that stage (see "Whose Turn"). This covers blocking Open Questions, changes to approved sections in step 3, changes to an investigation's direction, review comments that go back and forth, and any other question. Once answered, go back to the Next Action of the step. A running project is an exception (see "Changing an Approved Project")
 - While you do short work following the human's decision, such as creating tasks from the approved Next Tasks of an investigation task or from the Follow-ups chosen in step 4 of Steps or step 3 of "Investigation Tasks", write that work ("Create the derived tasks", "Create tasks from the Follow-ups"), and keep `status` at the value of that step
 
 #### When to Update
 
 - Update the Next Action whenever what to do next changes: when you change `status` in task.yaml, when you ask the human for approval or an answer, and when the human approves or answers
 - Whenever you change `status` or the Next Action of a task with `project` (or of a sub task whose parent has it), update the project's document too (see "Updating the Project")
-- Change the Next Action at the same time as `status`, so that the two always match the table above (except while waiting for an answer or doing short work following the human's decision, as described above)
+- Change the Next Action at the same time as `status`, so that the two always match the table above (except while waiting for an answer, where `status` is the `human-` value of the stage, or doing short work following the human's decision, as described above)
 - Write the short description and the Next Action when you create a task. This applies to every task you create: a sub task, a task created from an investigation task or from Follow-ups, and a task split off during design
 - Leave existing documents without them as they are
 
@@ -249,17 +250,8 @@ description: Update the Terraform AWS Provider to v6 # the same text as the shor
 # pr-review - a review of a pull request created by someone else. It is created and handled by the pr-review flow (`saki skill show pr-review`), not this flow
 # project - a project that groups tasks for a goal (see "Projects")
 type: implementation
-# backlog - not started this week
-# todo - doing this week but not started
-# overview-design - designing the overview. Includes waiting for human approval (step 1 of Steps, step 1 of investigation tasks)
-# detail-design - designing the details. Includes waiting for human approval (step 2 of Steps)
-# doing - the AI is autonomously implementing or investigating (step 3 of Steps, step 2 of investigation tasks, and handling an event of the pull request from step 4, see "When Notified of a Pull Request Event")
-# in-review - waiting for the human's final decision. Pull request review and merge decision, or approval of the conclusion for investigation tasks (step 4 of Steps, step 3 of investigation tasks)
-# pending - stopped because a blocker was found or the priority dropped
-# cancel - decided not to do it
-# done - completed
-# A project uses its own values instead (see "Project Status Values")
-status: doing # backlog, todo, overview-design, detail-design, doing, in-review, pending, cancel, done
+# See "Status Values". A review of pr-review and a project use their own values
+status: agent-impl # draft, agent-overview, human-overview, agent-design, human-design, agent-impl, human-impl, human-pr, human-close, pending, cancel, done
 tags:
   - terraform
 assignees: # GitHub logins of the people in charge of the task
@@ -282,11 +274,40 @@ pull_requests:
 - `saki task create` sets `assignees` to a list of the one login `saki assignee` prints. This tells whose task a task is when tasks/ is shared with git. It applies to every task you create: a new task, a sub task, an investigation task, a task created from an investigation task or from Follow-ups, a task split off during design, and a task for a pull request that already exists
     - If the login can't be decided, `saki task create` leaves `assignees` empty with a warning. Tell the human in a sentence with the warning, and continue. Don't retry
     - Don't change `assignees` after creating the task, even when you resume a task created by someone else, and don't add it to a task.yaml that has none. The human edits it to add or change the people in charge
-- Update `status` as the steps progress (on entering each step, set the corresponding value above, and set `done` when the pull request is merged). While waiting for human approval, do not set `pending`; keep the value of that step. Update the Next Action at the top of `<task id>.md` at the same time (see "The Head of the Task Document"), and the project's document if the task belongs to one (see "Updating the Project")
+- Update `status` as the steps progress: on entering each step, and whenever the turn passes between the agent and the human, set the value "Status Values" and "Whose Turn" say. Set `done` or `cancel` only when the human says so. While waiting for the human, do not set `pending`; set the `human-` value of that stage. Update the Next Action at the top of `<task id>.md` at the same time (see "The Head of the Task Document"), and the project's document if the task belongs to one (see "Updating the Project")
 - Once a task is `done` or `cancel` and nothing is left for the human, clean it up (see "Cleaning Up a Finished Task")
 - When you create a pull request or issue, add it to `pull_requests` / `issues`
 - When you create a sub task, set both the parent's `sub_tasks` and the child's `parent_task`
 - When you create a task from an investigation task's Next Tasks, set both the investigation task's `derived_tasks` and the new task's `derived_from`. Distinguish these from sub tasks (one task split per pull request). Don't set them for a task created from an investigation task's Follow-ups: like a task created from an implementation task's Follow-ups, it is linked by the id written in the original task's Follow-ups and by the original task written in its Background
+
+#### Status Values
+
+The `status` of an implementation task and an investigation task tells the stage and whose turn it is. The prefix tells whose turn: `agent-` while the agent works, `human-` while the task waits for the human (an approval, a decision, a merge, or an answer to a question). So the tasks waiting for the human are listed by filtering `saki serve`'s list with `status:human-overview,human-design,human-impl,human-pr,human-close`.
+
+| `status` | Stage | Meaning |
+|----------|-------|---------|
+| `draft` | Not started | Not started in a session yet. Drafts (see "Drafting a Task for Later") and sub tasks or split-off tasks to be started later in another session. The default of `saki task create` |
+| `agent-overview` | Overview | The agent writes the overview (the investigation's direction for an investigation task) |
+| `human-overview` | Overview | The human's turn: approving the overview, or answering a question in this stage |
+| `agent-design` | Detailed design | The agent checks the premise, writes Behaviour and Implementation Plan, and runs the agent review |
+| `human-design` | Detailed design | The human's turn: approving Behaviour, or answering a question in this stage |
+| `agent-impl` | Implementation | The agent implements, creates the pull request, runs the agent review, writes the PR Explanation, or handles an event of the pull request. For an investigation task, it investigates and writes Findings and the Conclusion. A parent task while its sub tasks progress |
+| `human-impl` | Implementation | The human's turn: answering a question asked during implementation (step 3, including handling an event from step 4), during an investigation, or at a parent task while its sub tasks progress |
+| `human-pr` | Implementation | The human's turn: deciding on and merging the pull request, and choosing the Follow-ups that become tasks (step 4). Questions and review comments going back and forth in step 4 too. For an investigation task, approving the conclusion and choosing the Follow-ups (step 3 of "Investigation Tasks") |
+| `human-close` | Close | The human's turn, implementation tasks only: after the pull requests were merged or closed, or after the sub tasks all ended, deciding whether to set the task to `done` or `cancel` (for a closed pull request, whether to redo it), and choosing the Follow-ups if not chosen yet |
+| `pending` | - | Stopped because a blocker was found or the priority dropped |
+| `cancel` | - | Decided not to do it |
+| `done` | - | Completed |
+
+#### Whose Turn
+
+- When you ask the human for an approval, a decision, or an answer, set the `human-` value of the stage. A question asked in step 3 or during an investigation is `human-impl`; one asked in step 4 stays `human-pr`
+- When the human's reply (an answer, a request to fix something, an instruction other than an approval) makes you do a chunk of work (rewriting a document, an agent review, changing code), set the `agent-` value of the stage, and set the `human-` value again when you next ask the human. If you only answer in the conversation or fix a document slightly, keep the `human-` value. An answer to a question asked in step 3 or during an investigation (`human-impl`) always goes back to `agent-impl`
+- In step 4, when the human asks in the conversation to change the code, set `agent-impl` as for an event of the pull request, and set `human-pr` back after the agent review and rewriting the PR Explanation
+- The close stage has no `agent-` value: when the human's instruction at `human-close` makes you do a chunk of work, set the `agent-` value of the work's stage: `agent-impl` for code or a pull request (redoing a closed pull request, an additional pull request), `agent-overview` or `agent-design` for rewriting the overview or the detailed design. Then follow the usual transitions
+- When you resume a `pending` or `cancel` task, or the human asks for more work on a `done` task, decide the stage and whose turn it is from the documents and the Next Action, and set that `agent-` or `human-` value. A task not started in a session yet goes back to `draft` if it isn't started now
+- A sub task or a task split off during design is created with the value of the stage it starts from when this session goes on to work on it: `agent-impl` if Behaviour was approved in the parent's design, `agent-design` if the detailed design is left, `agent-overview` if the overview is to be written. One to be started later in another session is created as `draft`, and its session sets the value of the stage it starts from, judged from its documents and Next Action (not necessarily the overview)
+- A parent task whose sub tasks progress is `agent-impl`. When the sub tasks are all `done` or `cancel` and the parent is `agent-impl`, the agent that set the last sub task to `done` or `cancel` sets the parent to `human-close`, and its Next Action to deciding whether to set the parent to `done` and which Follow-ups become tasks. If the parent has another value (such as `pending`, or `human-impl` for a question), that agent changes neither the parent's `status` nor its Next Action, and tells the human that the sub tasks have all ended. When the human answers a question asked at the parent (`human-impl`), set the parent back to `agent-impl` if sub tasks are left (the Next Action is the sub tasks left), or to `human-close` if they have all ended, even if you only answered
 
 #### Writing task.yaml
 
@@ -330,7 +351,7 @@ If `saki task add-session` is mentioned somewhere, it was removed: use `saki tas
 
 ### 1. Settle the Direction (Human Approves)
 
-1. Create task.yaml with `saki task create` and generate the documents from the templates. Skip if they already exist. Once the task id is decided, name the herdr tab after the task (see "Naming the herdr Tab")
+1. Create task.yaml with `saki task create --status agent-overview` and generate the documents from the templates. Skip if they already exist. Once the task id is decided, name the herdr tab after the task (see "Naming the herdr Tab")
 1. Write Background / What / Why / Scope / Out of Scope
     - This stage confirms that the problem being solved and the direction are right before thinking about details
     - See "Writing the Overview" for how to write it
@@ -403,8 +424,8 @@ Check the following:
 Do it yourself, not with a subagent, and only once: this is not a review loop. Record what you checked (the commands you ran and the code you read) and the results in details.md.
 
 - If you find no problem, go on to the next work without asking the human
-- If you find a problem, don't go on. Tell the human what the problem is, and ask what to do (e.g. revise the overview, cancel the task, or go on as it is). Write the question as the Next Action, and keep `status` at the value of that step (`detail-design` for an implementation task, `doing` for an investigation task, `not-started` for a project)
-- If the human chooses to revise the overview, set `status` back to the value of the overview's stage (`overview-design` for an implementation task and an investigation task; a project stays `not-started`), set the Next Action to that of writing the overview, revise it, and ask for the approval again. After the approval, don't repeat this check: go on to the next work, because the human approved the revised overview knowing the problem
+- If you find a problem, don't go on. Tell the human what the problem is, and ask what to do (e.g. revise the overview, cancel the task, or go on as it is). Write the question as the Next Action, and set `status` to `human-design` for an implementation task and `human-impl` for an investigation task (a project stays `not-started`)
+- If the human chooses to revise the overview, set `status` back to the value of the overview's stage (`agent-overview` for an implementation task and an investigation task, and `human-overview` when asking for the approval again; a project stays `not-started`), set the Next Action to that of writing the overview, revise it, and ask for the approval again. After the approval, don't repeat this check: go on to the next work, because the human approved the revised overview knowing the problem
 
 A task brought into the flow from an existing pull request (see "When a Pull Request Already Exists") skips this check: the change already exists, and the human approves the overview and Behaviour together.
 
@@ -427,11 +448,11 @@ At this stage, follow these rules.
 ### 4. The Human Decides
 
 1. Tell the human that the final documents and the PR Explanation are ready, and that they can be read with the task's `docs` button in `saki serve`, giving the URL of the task's panel: `http://127.0.0.1:8080/?task=<task id>`. Don't open a browser. Write the default port 8080: when the human runs `saki serve` on another port (`--port` or `SAKI_PORT`), the human reads it as theirs. Don't check whether `saki serve` is running; the human starts it if it isn't. The human reads the final documents, the decision log in details.md, and the PR Explanation, and asks questions in conversation with the agent. The agent answers and, if needed, reflects the answers in the documents and the PR Explanation (the panel of `saki serve` shows the saved documents automatically)
-1. The human decides on the pull request
-1. The human decides which Follow-ups become tasks, and the agent creates them
+1. Set `status` to `human-pr`. The human decides on the pull request
+1. The human decides which Follow-ups become tasks, and the agent creates them. The human may decide them before or after the merge
     - Create each as a draft (see "Drafting a Task for Later"). Its overview is reviewed and approved in its own session when it is started
     - In the original task's Follow-ups, write the task id next to each item
-1. The human merges
+1. The human merges. Once the pull requests are merged or closed, set `status` to `human-close` (see "When Notified of a Pull Request Event"), and the human decides whether to set the task to `done` or `cancel`. Set it as the human says
 1. Once the task is `done` and nothing is left for the human, clean it up (see "Cleaning Up a Finished Task")
 
 ## When Notified of a Pull Request Event
@@ -440,20 +461,25 @@ Follow this when told of an event of a pull request in `pull_requests` of the ta
 The events are `updated` (commits were added; the URL is the pull request's), `comment`, `review`, and `review comment` (the URL is the comment's or the review's), and `merged` and `closed` (the pull request was merged, or closed without being merged; the URL is the pull request's). `merged` and `closed` come only from the interval, not from `notify <URL>`, and come whoever merged or closed the pull request, including the human.
 In every case, record in details.md the event, the `status` when it came, and what you did.
 
-- `merged`, `closed`, whatever the `type` and `status`: don't change `status` or the documents, and don't set `done` or `cancel` or clean the task up on your own. Tell the human which pull request was merged or closed, adding the other pull requests in `pull_requests` still open if any, and ask what to do next (for example whether to set the task to `done` or `cancel`). Do the same when you already know of it, such as after merging it as the human told you
+- `merged`, `closed`
+    - An implementation task whose `status` is `agent-impl`, `human-impl`, or `human-pr`, or `agent-design` or `human-design` while bringing an existing pull request into the flow: if no pull request in `pull_requests` is still open, set `status` to `human-close`, stopping the work if it was `agent-impl`. Set the Next Action to deciding whether to set the task to `done` or `cancel` (for a closed pull request, whether to redo it), and which Follow-ups become tasks if not decided yet. If another pull request is still open, don't change `status`
+    - Any other `type` and `status` (an investigation task, `draft`, `pending`, `agent-overview`, and so on): don't change `status`
+    - In either case, don't change the documents, and don't set `done` or `cancel` or clean the task up on your own. Tell the human which pull request was merged or closed, adding the other pull requests in `pull_requests` still open if any, and ask what to do next. Do the same when you already know of it, such as right after merging it as the human told you: set `human-close` then without waiting for the event, or `done` if the human told you to finish the task at the same time
 - Investigation task (`type: investigation`): don't change `status`. Record the event in details.md: the new commits for `updated`, and the contents read with `gh` for the others. If it bears on the Findings or the Conclusion, tell the human and ask whether to reflect it; otherwise just tell the human it was recorded
-- `detail-design` (bringing an existing pull request into the flow, see "When a Pull Request Already Exists"): don't compare heads. Revise the documents being written to match the pull request's current head, comment, or review
-- Step 3 (`doing`) and step 4 (`in-review`) of Steps
+- Bringing an existing pull request into the flow (`agent-design` or `human-design` with the pull request in `pull_requests`, before the overview and Behaviour are approved, see "When a Pull Request Already Exists"): don't compare heads. Revise the documents being written to match the pull request's current head, comment, or review. At `human-design`, set `agent-design` while revising, then set `human-design` back and ask for the approval again with what changed
+- Step 3 (`agent-impl` and `human-impl`) and step 4 (`human-pr`) of Steps. `status` tells the step
     - `updated`
         - First compare the pull request's current head with the head the PR Explanation describes (`head:` in pr-explanation.md), or with the worktree's head when there is no PR Explanation yet. If they are the same, don't change `status`; tell the human there is no new commit, and stop
-        - In step 3: bring the new commits into the worktree (e.g. `git pull`) and go on. The agent review and the PR Explanation that follow are done against the new head
-        - In step 4: set `status` to `doing`. Check the diff from the head the PR Explanation describes to the new head, have an agent review the diff under the same rules as step 3, rewrite the PR Explanation against the new head, and set `status` back to `in-review`
+        - In step 3 at `agent-impl`: bring the new commits into the worktree (e.g. `git pull`) and go on. The agent review and the PR Explanation that follow are done against the new head
+        - In step 3 at `human-impl`: keep `human-impl` until the human answers. Bring the new commits into the worktree and record them in details.md. Once the answer comes and `status` is back to `agent-impl`, go on against the new head
+        - In step 4: set `status` to `agent-impl`. Check the diff from the head the PR Explanation describes to the new head, have an agent review the diff under the same rules as step 3, rewrite the PR Explanation against the new head, and set `status` back to `human-pr`. If a question to the human was open in step 4, do the same, and keep the question as the Next Action
     - `comment`, `review`, `review comment`
         - Read the comment or the review of the URL with `gh`
         - Handle it as the review comments of step 3: fix it if it is within Scope, write it in Follow-ups if it is out of scope, and ask the human if an approved section needs to change. Record in details.md whether it was accepted and why
+        - In step 3 at `human-impl`: keep `human-impl` until the human answers. Record the comment or the review in details.md without handling it yet, and tell the human if it bears on the question. Once the answer comes and `status` is back to `agent-impl`, handle the recorded ones as above
         - Post replies or comments to GitHub only when the human tells you to
-        - In step 4, to change the code, set `status` to `doing` as for `updated`, have an agent review the change under the same rules as step 3, rewrite the PR Explanation, and set `status` back to `in-review`
-- Any other `status` (`done`, `cancel`, `pending`, and so on): do nothing; tell the human the event came, and ask whether to go on
+        - In step 4, to change the code, set `status` to `agent-impl` as for `updated`, have an agent review the change under the same rules as step 3, rewrite the PR Explanation, and set `status` back to `human-pr`
+- Any other `status` (`done`, `cancel`, `pending`, `human-close`, and so on): do nothing; tell the human the event came, and ask whether to go on. If the human tells you to redo a closed pull request at `human-close`, set `agent-impl`
 
 Update the Next Action along with `status` (see "The Head of the Task Document").
 
@@ -471,7 +497,7 @@ Separating investigation from implementation lets the human approve the investig
 
 ### 1. Settle the Investigation's Direction (Human Approves)
 
-1. Create task.yaml with `saki task create` and generate the document from the templates. Skip if they already exist. Once the task id is decided, name the herdr tab after the task (see "Naming the herdr Tab")
+1. Create task.yaml with `saki task create --type investigation --status agent-overview` and generate the document from the templates. Skip if they already exist. Once the task id is decided, name the herdr tab after the task (see "Naming the herdr Tab")
 1. Write Background / What / Why / Scope / Out of Scope
     - Background: what is already known and the history, as premises for the investigation
     - What: what to investigate and organize
@@ -623,19 +649,18 @@ To combine several statuses into one, take the first of these that applies. The 
 
 #### A Row's Status
 
-Decide a task's row from the task's `status` and Next Action. Whether the Next Action is the human's (approving, deciding, merging, answering) is told by its verb (see "The Head of the Task Document").
+Decide a task's row from the task's `status`: its prefix tells whether the agent or the human is the one to act (see "Status Values").
 
 | The task's `status` | The row's status |
 |---------------------|------------------|
-| `backlog`, `todo` | Not started |
-| `overview-design`, `detail-design`, `doing`, with the agent's Next Action | In progress |
-| `overview-design`, `detail-design`, `doing`, with the human's Next Action | Waiting |
-| `in-review` | Waiting |
+| `draft` | Not started |
+| `agent-overview`, `agent-design`, `agent-impl` | In progress |
+| `human-overview`, `human-design`, `human-impl`, `human-pr`, `human-close` | Waiting |
 | `pending` | Blocked if a blocker was found, Waiting if it waits for something else or for the priority. Choose by the reason |
 | `done` | Completed |
 | `cancel` | Cancelled |
 
-- A task with sub tasks: if the parent's `status` is `overview-design`, `detail-design` (the sub tasks haven't started), `pending`, `done`, or `cancel`, or its Next Action is the human's, use the parent's `status` and Next Action. Otherwise, convert each sub task with the table and combine them (see "Combining Statuses"), because the parent's `status` doesn't change while the sub tasks progress
+- A task with sub tasks: if the parent's `status` is `agent-impl` (the sub tasks progress), convert each sub task with the table and combine them (see "Combining Statuses"). Otherwise, convert the parent's `status` with the table
 - A child project: from the child project's stage
 
     | The child project's stage | The row's status |

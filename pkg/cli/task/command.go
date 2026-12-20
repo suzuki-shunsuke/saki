@@ -82,12 +82,12 @@ Every key is written: name (the task id), description, type, status, tags, assig
 session, parent_session, project, parent_task, sub_tasks, derived_from, derived_tasks,
 repositories, issues, and pull_requests.
 
-status defaults to todo, doing for pr-review, and not-started for project. assignees is
+status defaults to draft, doing for pr-review, and not-started for project. assignees is
 the login 'saki assignee' prints unless --assignee is given; when it can't be decided,
 assignees is left empty with a warning. session and parent_session are empty: set them
 with set-session.
 
-$ saki task create foo --description 'Fix X: when Y' --status overview-design \
+$ saki task create foo --description 'Fix X: when Y' --status agent-overview \
     --tag saki --repository https://github.com/suzuki-shunsuke/saki
 created tasks/foo/task.yaml`,
 		Args: cobra.ExactArgs(1),
@@ -99,7 +99,7 @@ created tasks/foo/task.yaml`,
 	fs := cmd.Flags()
 	fs.StringVar(&in.Description, "description", "", "the short description of the task (required)")
 	fs.StringVar(&in.Type, "type", task.TypeImplementation, "the type: implementation, investigation, pr-review, or project")
-	fs.StringVar(&in.Status, "status", "", "the status (default: todo, doing for pr-review, not-started for project)")
+	fs.StringVar(&in.Status, "status", "", "the status (default: draft, doing for pr-review, not-started for project)")
 	fs.StringVar(&in.Project, "project", "", "the task id of the project the task belongs to")
 	fs.StringVar(&in.ParentTask, "parent-task", "", "the task id of the parent task")
 	fs.StringVar(&in.DerivedFrom, "derived-from", "", "the task id of the investigation task the task comes from")
@@ -129,8 +129,8 @@ e.g. to take the task out of a project.
 - name must be the task id. To rename a task, rename its directory, and then set name with
   the new id
 
-$ saki task set foo status doing
-set status of foo to "doing"
+$ saki task set foo status agent-impl
+set status of foo to "agent-impl"
 
 $ saki task set foo type project --status in-progress`,
 		Args: cobra.ExactArgs(3), //nolint:mnd

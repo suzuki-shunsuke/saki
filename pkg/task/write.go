@@ -56,14 +56,25 @@ const (
 // Types are the values of type.
 var Types = []string{TypeImplementation, TypeInvestigation, TypePRReview, TypeProject} //nolint:gochecknoglobals
 
-// taskStatuses are the values of status of implementation and investigation tasks.
+// taskStatuses are the values of status of implementation and investigation tasks. The
+// prefix tells whose turn it is: agent- while the agent works, human- while the task waits
+// for the human (an approval, a decision, a merge, or an answer to a question).
 var taskStatuses = []string{ //nolint:gochecknoglobals
-	"backlog", statusTodo, "overview-design", "detail-design", statusDoing, statusInReview, statusPending, statusCancel, statusDone,
+	statusDraft,
+	"agent-overview", "human-overview",
+	"agent-design", "human-design",
+	"agent-impl", "human-impl", "human-pr",
+	"human-close",
+	statusPending, statusCancel, statusDone,
 }
 
-// The values of status shared by tasks and reviews of pr-review.
+// statusDraft is the status of an implementation or investigation task not started in a
+// session yet.
+const statusDraft = "draft"
+
+// The values of status shared by tasks and reviews of pr-review. statusDoing and
+// statusInReview are only of reviews.
 const (
-	statusTodo     = "todo"
 	statusDoing    = "doing"
 	statusInReview = "in-review"
 	statusPending  = "pending"
@@ -104,7 +115,7 @@ func DefaultStatus(typ string) string {
 	case TypeProject:
 		return "not-started"
 	default:
-		return statusTodo
+		return statusDraft
 	}
 }
 
@@ -351,7 +362,7 @@ func writeFile(path string, src []byte, mode fs.FileMode) (gErr error) {
 type entry struct {
 	// start and end are the first and the last line, counted from 1.
 	start, end int
-	// comment is the comment at the end of the key's line, such as "# backlog, todo", or
+	// comment is the comment at the end of the key's line, such as "# draft, agent-overview", or
 	// empty.
 	comment string
 }
