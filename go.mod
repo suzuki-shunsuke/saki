@@ -3,7 +3,7 @@ module github.com/suzuki-shunsuke/saki
 go 1.27.5
 
 require (
-	github.com/chromedp/cdproto v0.162.0
+	github.com/chromedp/cdproto v0.162.1
 	github.com/chromedp/chromedp v0.24.8
 	github.com/goccy/go-yaml v1.19.2
 	github.com/google/go-cmp v0.7.0
