@@ -377,6 +377,8 @@ Reviewing a document with undecided directions makes the reviewer and the writer
 
 The overview lets a reader judge the problem and direction without reading code.
 
+Before writing it, look for related tasks with `saki task search` (see "Finding Related Tasks"), and write in Background what they decided or rejected.
+
 - Background: write what the reader needs to know as a premise. What the related features or commands do (e.g. what `aqua vacuum` is, what `--init` is for), the history so far, and so on. Make sure the human never wonders "what was this again?"
 - What / Why: write in terms of behaviour as seen by users. Do not write about internal implementation such as function or type names. If needed, write those in Implementation Plan or details.md
   - When the change itself is about internal implementation, such as refactoring, it may talk about internal implementation. Even then, make sure the reader can grasp the premises from Background
@@ -389,6 +391,21 @@ The overview lets a reader judge the problem and direction without reading code.
 - Write Scope / Out of Scope / Open Questions in terms of behaviour as much as possible too
 - Write the direction, not the specification. Leave edge cases, exact conditions, and error handling details to Behaviour in step 2: record them in details.md or as non-blocking Open Questions instead of growing What into a specification
 - Verify claims about behaviour before writing them (see "Verify Before Writing")
+
+#### Finding Related Tasks
+
+Past tasks hold discussions, decisions, rejected options, and Follow-ups that the current task should build on.
+Find them with `saki task search`, which searches the name, the description, and the documents of the tasks, and prints the matched tasks as JSON, the most relevant first.
+
+```sh
+saki task search herdr tab
+saki task search herdr -status:cancel type:implementation
+saki task search https://github.com/suzuki-shunsuke/saki/pull/53
+```
+
+- The query has the syntax of `saki serve`'s search box: words (all must match), and `<key>:<values>` / `-<key>:<values>` for `type`, `status`, `assignee`, `project`, `tag`, `repo`, `issue`, and `pr`. `-word` doesn't exclude a word. Run `saki task search --help` for the details
+- Each task in the output has `path` and `documents`, and `matches`, the lines of the documents containing a word. Read `matches` first, and read the documents of the tasks that look related
+- Give the tasks directory's absolute path with `--tasks-dir` when you have moved to another directory, such as a worktree
 
 #### Verify Before Writing
 
@@ -510,7 +527,7 @@ Separating investigation from implementation lets the human approve the investig
 ### 2. Investigate (AI Runs)
 
 1. Check the premise of the approved direction once (see "Checking the Premise After Approval")
-1. Investigate. Record what you looked into, what you tried, and the sources (URLs, commands and their output, etc.) in details.md as primary information
+1. Investigate. Look for related tasks too (see "Finding Related Tasks"). Record what you looked into, what you tried, and the sources (URLs, commands and their output, etc.) in details.md as primary information
 1. In Findings, summarize what was learned for each Question. Show the evidence with links to details.md or the sources
 1. In Conclusion, write the investigation's conclusion (what to do and not do). If there are multiple options, write a comparison and the recommended option
 1. In Next Tasks, write candidate tasks to create from the conclusion. Write each in enough detail to convey an outline of its What / Why / Scope

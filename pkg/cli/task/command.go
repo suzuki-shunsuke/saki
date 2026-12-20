@@ -30,8 +30,8 @@ func New(getenv func(string) string, assignee Assignee) *cobra.Command {
 	var tasksDir string
 	cmd := &cobra.Command{
 		Use:   "task",
-		Short: "Create and update the task.yaml of a task",
-		Long: `Create and update the task.yaml of a task.
+		Short: "Create, update, and search the tasks",
+		Long: `Create and update the task.yaml of a task, and search the tasks.
 
 Coding agents following dev-flow or pr-review write task.yaml with these commands instead
 of sed or an editor. The values are always written as valid YAML, so a description with
@@ -42,10 +42,12 @@ directory is ./tasks, the directory saki serve reads, unless --tasks-dir is give
 absolute path with --tasks-dir when you have moved to another directory, such as a worktree.
 The commands fail when the tasks directory doesn't exist.
 
+search finds the tasks with a query and prints them as JSON. See 'saki task search --help'.
+
 When updating task.yaml, only the lines of the changed key are rewritten, and the other
 lines, including comments, are kept. Nothing is written when nothing changes. Values with
-a control character, such as a tab or a line break, are rejected. Put -- before the
-arguments when a value starts with "-", or it is read as a flag.`,
+a control character, such as a tab or a line break, are rejected. Except for search, put --
+before the arguments when a value starts with "-", or it is read as a flag.`,
 	}
 	cmd.PersistentFlags().StringVar(&tasksDir, "tasks-dir", task.DefaultDir, "the directory holding the task directories")
 	newCtrl := func(c *cobra.Command) *ctrl.Controller {
@@ -58,6 +60,7 @@ arguments when a value starts with "-", or it is read as a flag.`,
 		newRemove(newCtrl),
 		newSetSession(newCtrl, getenv),
 		newAddSession(),
+		newSearch(),
 	)
 	return cmd
 }

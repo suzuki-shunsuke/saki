@@ -92,7 +92,7 @@ func serveDocs(w http.ResponseWriter, r *http.Request, logger *slog.Logger, inst
 	if res.Name == "" {
 		res.Name = t.Dir
 	}
-	res.Docs = taskDocuments(filepath.Join(tasksDir, t.Dir), t)
+	res.Docs = task.Documents(filepath.Join(tasksDir, t.Dir), t)
 	writeJSON(w, logger, http.StatusOK, res)
 }
 
@@ -117,11 +117,11 @@ func serveDoc(w http.ResponseWriter, r *http.Request, logger *slog.Logger, tasks
 		return
 	}
 	taskDir := filepath.Join(tasksDir, t.Dir)
-	if !slices.Contains(taskDocuments(taskDir, t), file) {
+	if !slices.Contains(task.Documents(taskDir, t), file) {
 		http.Error(w, file+" isn't found", http.StatusNotFound)
 		return
 	}
-	// file is one of the names taskDocuments returns, so it's a file directly in taskDir.
+	// file is one of the names task.Documents returns, so it's a file directly in taskDir.
 	source, err := os.ReadFile(filepath.Join(taskDir, file)) //nolint:gosec // file is checked above
 	if err != nil {
 		logger.Error("read the document", "task", dir, "file", file, "error", err)
@@ -137,35 +137,4 @@ func serveDoc(w http.ResponseWriter, r *http.Request, logger *slog.Logger, tasks
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(body)
-}
-
-// taskDocuments returns the file names of the task's documents which exist, in the order
-// they're shown: the main document, details.md, and pr-explanation.md. The main document is
-// review.md for a review of pr-review, and the design document (<dir>.md, or README.md in
-// old tasks) for the other tasks.
-func taskDocuments(taskDir string, t *task.Task) []string {
-	main := []string{t.Dir + ".md", "README.md"}
-	if t.Type == task.TypePRReview {
-		main = []string{"review.md"}
-	}
-	candidates := [][]string{
-		main,
-		{"details.md"},
-		{"pr-explanation.md"},
-	}
-	files := make([]string, 0, len(candidates))
-	for _, names := range candidates {
-		for _, name := range names {
-			if isFile(filepath.Join(taskDir, name)) {
-				files = append(files, name)
-				break
-			}
-		}
-	}
-	return files
-}
-
-func isFile(p string) bool {
-	fi, err := os.Stat(p)
-	return err == nil && fi.Mode().IsRegular()
 }
