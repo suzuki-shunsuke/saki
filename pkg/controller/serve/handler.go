@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"regexp"
 	"strings"
 
 	"github.com/suzuki-shunsuke/saki/pkg/task"
@@ -67,32 +66,6 @@ func searchValues(values []string) string {
 	return strings.Join(values, "\n")
 }
 
-// projectValues returns the values project: matches for t: the project it belongs to, and
-// its own name if it is a project.
-func projectValues(t *task.Task) []string {
-	values := make([]string, 0, 2) //nolint:mnd
-	if t.Project != "" {
-		values = append(values, t.Project)
-	}
-	if t.Type == task.TypeProject && t.Name != "" {
-		values = append(values, t.Name)
-	}
-	return values
-}
-
-// searchURLs returns the values repo:, issue:, and pr: match, separated by newlines: each URL
-// as written in task.yaml and, if the URL has one, its short form shown in the list.
-func searchURLs(urls []string) string {
-	values := make([]string, 0, 2*len(urls)) //nolint:mnd
-	for _, u := range urls {
-		values = append(values, u)
-		if ref, ok := shortGitHubRef(u); ok {
-			values = append(values, ref)
-		}
-	}
-	return searchValues(values)
-}
-
 type pageData struct {
 	Version string
 	// Instance identifies the running saki serve, so that the page tells when saki serve is
@@ -144,7 +117,7 @@ func texts(values ...string) []item {
 
 // links returns an item per non-empty value, and makes the http and https URLs links.
 // The text of a link to a GitHub repository, issue, or pull request is shortened (see
-// shortGitHubRef); the link still points to the original URL.
+// task.ShortGitHubRef); the link still points to the original URL.
 // Other values stay text: html/template would replace a URL of another scheme with
 // "#ZgotmplZ" and render a broken link.
 func links(values []string) []item {
@@ -152,7 +125,7 @@ func links(values []string) []item {
 	for i, it := range items {
 		if strings.HasPrefix(it.Text, "http://") || strings.HasPrefix(it.Text, "https://") {
 			items[i].URL = it.Text
-			if ref, ok := shortGitHubRef(it.Text); ok {
+			if ref, ok := task.ShortGitHubRef(it.Text); ok {
 				items[i].Text = ref
 			}
 		}
@@ -171,25 +144,6 @@ func updatedAt(t *task.Task) []item {
 	}
 	// The spec shows the time in the local time zone of the machine running saki serve.
 	return []item{{Text: t.UpdatedAt.Local().Format(updatedAtFormat)}} //nolint:gosmopolitan
-}
-
-// githubRefPattern matches the URL of a GitHub repository, issue, or pull request, with at
-// most one trailing slash.
-var githubRefPattern = regexp.MustCompile(`^https://github\.com/([^/?#]+)/([^/?#]+)(?:/(?:issues|pull)/([0-9]+))?/?$`)
-
-// shortGitHubRef returns <owner>/<repo> for the URL of a GitHub repository and
-// <owner>/<repo>#<number> for the URL of an issue or a pull request, and false for any other
-// URL. Only the form of the URL is checked, so it doesn't matter which column the URL is in.
-func shortGitHubRef(url string) (string, bool) {
-	m := githubRefPattern.FindStringSubmatch(url)
-	if m == nil {
-		return "", false
-	}
-	ref := m[1] + "/" + m[2]
-	if m[3] != "" {
-		ref += "#" + m[3]
-	}
-	return ref, true
 }
 
 // NewHandler returns the handler serving the list of the tasks. It reads the tasks of
@@ -279,11 +233,11 @@ func serveIndex(w http.ResponseWriter, logger *slog.Logger, data *pageData, task
 			Status:           t.Status,
 			Type:             t.Type,
 			Assignees:        searchValues(t.Assignees),
-			Project:          searchValues(projectValues(t)),
+			Project:          searchValues(task.ProjectValues(t)),
 			Tags:             searchValues(t.Tags),
-			Repos:            searchURLs(t.Repositories),
-			Issues:           searchURLs(t.Issues),
-			PRs:              searchURLs(t.PullRequests),
+			Repos:            searchValues(task.SearchURLs(t.Repositories)),
+			Issues:           searchValues(task.SearchURLs(t.Issues)),
+			PRs:              searchValues(task.SearchURLs(t.PullRequests)),
 			HasParentSession: t.ParentSession != "",
 			Cells:            cells,
 		})

@@ -392,3 +392,38 @@ func TestNewCommand_taskAddSession(t *testing.T) {
 		t.Errorf("add-session wrote session %q, parent_session %q", got.Session, got.ParentSession)
 	}
 }
+
+func TestNewCommand_taskSearch(t *testing.T) {
+	t.Parallel()
+	tasksDir := filepath.Join(t.TempDir(), "tasks")
+	if err := os.MkdirAll(filepath.Join(tasksDir, "foo"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	yaml := "name: foo\ndescription: Rename the herdr tab\ntype: implementation\nstatus: done\n"
+	if err := os.WriteFile(filepath.Join(tasksDir, "foo", task.FileName), []byte(yaml), 0o644); err != nil { //nolint:gosec
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{name: "flags after search", args: []string{"task", "search", "herdr", "--tasks-dir", tasksDir, "--limit", "1"}, want: `"total":1`},
+		// Flags of saki and saki task written before search reach search too.
+		{name: "flags before search", args: []string{"--log-level", "debug", "task", "--tasks-dir", tasksDir, "search", "herdr"}, want: `"total":1`},
+		{name: "an exclusion without --", args: []string{"task", "search", "--tasks-dir", tasksDir, "herdr", "-status:done"}, want: `"total":0`},
+		{name: "help", args: []string{"task", "search", "--help"}, want: "--limit int"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			_, out, err := execute(t, tt.args, nil)
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			if !strings.Contains(out, tt.want) {
+				t.Errorf("%q isn't in the output:\n%s", tt.want, out)
+			}
+		})
+	}
+}
