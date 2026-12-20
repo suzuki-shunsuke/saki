@@ -19,9 +19,9 @@ import (
 	"github.com/suzuki-shunsuke/saki/pkg/herdr"
 )
 
-// TestNewInRepoWorkspace starts a task's session in the workspace named after the first of
+// TestOpenInRepoWorkspace starts a task's session in the workspace named after the first of
 // its repositories.
-func TestNewInRepoWorkspace(t *testing.T) {
+func TestOpenInRepoWorkspace(t *testing.T) {
 	t.Parallel()
 	const started = "Started a new Claude Code session for foo in a new tab"
 	tests := []struct {
@@ -67,7 +67,7 @@ func TestNewInRepoWorkspace(t *testing.T) {
 			writeTask(t, dir, "foo", tt.task)
 			f := &fakeHerdr{workspaces: tt.workspaces}
 			h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, f, newLauncher(f))
-			got := postNew(t, h, "foo")
+			got := postFocusTask(t, h, "foo")
 			if diff := cmp.Diff(focusResult{Result: "started", Message: started}, got); diff != "" {
 				t.Errorf("response (-want +got):\n%s", diff)
 			}
@@ -78,8 +78,8 @@ func TestNewInRepoWorkspace(t *testing.T) {
 	}
 }
 
-// TestNewInRepoWorkspaceFailure fails without falling back to saki serve's workspace.
-func TestNewInRepoWorkspaceFailure(t *testing.T) {
+// TestOpenInRepoWorkspaceFailure fails without falling back to saki serve's workspace.
+func TestOpenInRepoWorkspaceFailure(t *testing.T) {
 	t.Parallel()
 	notRunning := &herdr.Error{Code: herdr.CodeServerNotRunning, Message: "not running"}
 	tests := []struct {
@@ -120,7 +120,7 @@ func TestNewInRepoWorkspaceFailure(t *testing.T) {
 			dir := emptyTasksDir(t)
 			writeTask(t, dir, "foo", "name: foo\nrepositories:\n  - https://github.com/aquaproj/ar2\n")
 			h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, tt.herdr, newLauncher(tt.herdr))
-			got := postNew(t, h, "foo")
+			got := postFocusTask(t, h, "foo")
 			if diff := cmp.Diff(tt.want, got); diff != "" {
 				t.Errorf("response (-want +got):\n%s", diff)
 			}
@@ -131,10 +131,10 @@ func TestNewInRepoWorkspaceFailure(t *testing.T) {
 	}
 }
 
-// sendNew sends a request of the new button without failing the test, so that it can be
+// sendOpen sends a request of the open button without failing the test, so that it can be
 // called from another goroutine.
-func sendNew(ctx context.Context, h http.Handler, task string) (focusResult, error) {
-	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/new", strings.NewReader(`{"task":"`+task+`"}`))
+func sendOpen(ctx context.Context, h http.Handler, task string) (focusResult, error) {
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/open", strings.NewReader(`{"task":"`+task+`"}`))
 	req.Host = "127.0.0.1:8080"
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
@@ -146,9 +146,9 @@ func sendNew(ctx context.Context, h http.Handler, task string) (focusResult, err
 	return got, nil
 }
 
-// TestNewInRepoWorkspaceAtOnce creates one workspace for two sessions of the same repository
+// TestOpenInRepoWorkspaceAtOnce creates one workspace for two sessions of the same repository
 // started at once.
-func TestNewInRepoWorkspaceAtOnce(t *testing.T) {
+func TestOpenInRepoWorkspaceAtOnce(t *testing.T) {
 	t.Parallel()
 	// The first request is held while creating the workspace, and the second is sent meanwhile.
 	f := &fakeHerdr{workspaceListed: make(chan struct{}), createWorkspaceRelease: make(chan struct{})}
@@ -159,8 +159,8 @@ func TestNewInRepoWorkspaceAtOnce(t *testing.T) {
 	var wg sync.WaitGroup
 	for _, task := range []string{"foo", "bar"} {
 		wg.Go(func() {
-			if got, err := sendNew(t.Context(), h, task); err != nil || got.Result != "started" {
-				t.Errorf("new %s = %+v, %v", task, got, err)
+			if got, err := sendOpen(t.Context(), h, task); err != nil || got.Result != "started" {
+				t.Errorf("open %s = %+v, %v", task, got, err)
 			}
 		})
 		if task == "foo" {

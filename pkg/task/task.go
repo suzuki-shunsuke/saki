@@ -46,8 +46,8 @@ type Task struct {
 	// sent to it.
 	Session string `yaml:"session"`
 	// ParentSession is the ID of the Claude Code session that created the task for another
-	// task, such as from its Follow-ups, or empty if none. It is only a record: saki serve
-	// doesn't open it or send events to it.
+	// task, such as from its Follow-ups, or empty if none. saki serve's parent button opens it,
+	// but its open button doesn't, and no events are sent to it.
 	ParentSession string   `yaml:"parent_session"`
 	ParentTask    string   `yaml:"parent_task"`
 	SubTasks      []string `yaml:"sub_tasks"`

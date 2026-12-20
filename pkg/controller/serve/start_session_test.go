@@ -30,15 +30,6 @@ func newStartingHandler(t *testing.T, f *fakeHerdr) http.Handler {
 	return serve.NewHandler(slog.New(slog.DiscardHandler), "", startingTasksDir(t), nil, f, newLauncher(f))
 }
 
-// postSession sends a new or open request for the task.
-func postSession(t *testing.T, h http.Handler, path, task string) focusResult {
-	t.Helper()
-	if path == "/new" {
-		return postNew(t, h, task)
-	}
-	return postFocusTask(t, h, task)
-}
-
 // waitCall waits until herdr has been called with call.
 func waitCall(t *testing.T, f *fakeHerdr, call string) {
 	t.Helper()
@@ -69,94 +60,74 @@ func countCalls(f *fakeHerdr, prefix string) int {
 	return n
 }
 
-// TestStartSessionAlreadyStarting sends a second new or open request for a task while a new
-// session is being started for it: no other session is started.
+// TestStartSessionAlreadyStarting sends a second open request for a task while a new session
+// is being started for it: no other session is started.
 func TestStartSessionAlreadyStarting(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name   string
-		first  string
-		second string
-	}{
-		{name: "new while new", first: "/new", second: "/new"},
-		{name: "open while new", first: "/new", second: "/open"},
-		{name: "new while open", first: "/open", second: "/new"},
-		{name: "open while open", first: "/open", second: "/open"},
+	release := make(chan struct{})
+	f := &fakeHerdr{startRelease: release}
+	h := newStartingHandler(t, f)
+	var first focusResult
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		first = postFocusTask(t, h, "one")
+	})
+	waitCall(t, f, "agent start w1:p9")
+	got := postFocusTask(t, h, "one")
+	want := focusResult{Result: "already_starting", Message: "A new session of one is already starting"}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("second request (-want +got):\n%s", diff)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			release := make(chan struct{})
-			f := &fakeHerdr{startRelease: release}
-			h := newStartingHandler(t, f)
-			var first focusResult
-			var wg sync.WaitGroup
-			wg.Go(func() {
-				first = postSession(t, h, tt.first, "one")
-			})
-			waitCall(t, f, "agent start w1:p9")
-			got := postSession(t, h, tt.second, "one")
-			want := focusResult{Result: "already_starting", Message: "A new session of one is already starting"}
-			if diff := cmp.Diff(want, got); diff != "" {
-				t.Errorf("second request (-want +got):\n%s", diff)
-			}
-			// Another task isn't held up by it: its session is started too.
-			var other focusResult
-			wg.Go(func() {
-				other = postSession(t, h, tt.second, "two")
-			})
-			waitCall(t, f, "tab create w1 /repo/saki task two")
-			close(release)
-			wg.Wait()
-			if other.Result != "started" {
-				t.Errorf("another task = %+v, want started", other)
-			}
-			if first.Result != "started" {
-				t.Errorf("first request = %+v, want started", first)
-			}
-			if n := countCalls(f, "tab create w1 /repo/saki task one"); n != 1 {
-				t.Errorf("created %d tabs for one, want 1", n)
-			}
-			// Once the first has finished, a new request starts another session.
-			if got := postNew(t, h, "one"); got.Result != "started" {
-				t.Errorf("new after the start = %+v, want started", got)
-			}
-		})
+	// Another task isn't held up by it: its session is started too.
+	var other focusResult
+	wg.Go(func() {
+		other = postFocusTask(t, h, "two")
+	})
+	waitCall(t, f, "tab create w1 /repo/saki task two")
+	close(release)
+	wg.Wait()
+	if other.Result != "started" {
+		t.Errorf("another task = %+v, want started", other)
+	}
+	if first.Result != "started" {
+		t.Errorf("first request = %+v, want started", first)
+	}
+	if n := countCalls(f, "tab create w1 /repo/saki task one"); n != 1 {
+		t.Errorf("created %d tabs for one, want 1", n)
+	}
+	// Once the first has finished, a new request starts another session.
+	if got := postFocusTask(t, h, "one"); got.Result != "started" {
+		t.Errorf("open after the start = %+v, want started", got)
 	}
 }
 
-// TestStartSessionAlreadyStartingWhileLooking sends a new or open request for a task while
-// an open request for it is looking for a pane in the task's tab: it's marked before looking,
-// so no other session is started.
+// TestStartSessionAlreadyStartingWhileLooking sends an open request for a task while an open
+// request for it is looking for a pane in the task's tab: it's marked before looking, so no
+// other session is started.
 func TestStartSessionAlreadyStartingWhileLooking(t *testing.T) {
 	t.Parallel()
-	for _, path := range []string{"/new", "/open"} {
-		t.Run(path, func(t *testing.T) {
-			t.Parallel()
-			listed := make(chan struct{})
-			release := make(chan struct{})
-			f := &fakeHerdr{agentsListed: listed, agentsRelease: release}
-			h := newStartingHandler(t, f)
-			var first focusResult
-			var wg sync.WaitGroup
-			wg.Go(func() {
-				first = postFocusTask(t, h, "one")
-			})
-			<-listed
-			got := postSession(t, h, path, "one")
-			want := focusResult{Result: "already_starting", Message: "A new session of one is already starting"}
-			if diff := cmp.Diff(want, got); diff != "" {
-				t.Errorf("second request (-want +got):\n%s", diff)
-			}
-			if n := countCalls(f, "tab create"); n != 0 {
-				t.Errorf("created %d tabs while the first was looking, want 0", n)
-			}
-			close(release)
-			wg.Wait()
-			if first.Result != "started" {
-				t.Errorf("first request = %+v, want started", first)
-			}
-		})
+	listed := make(chan struct{})
+	release := make(chan struct{})
+	f := &fakeHerdr{agentsListed: listed, agentsRelease: release}
+	h := newStartingHandler(t, f)
+	var first focusResult
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		first = postFocusTask(t, h, "one")
+	})
+	<-listed
+	got := postFocusTask(t, h, "one")
+	want := focusResult{Result: "already_starting", Message: "A new session of one is already starting"}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("second request (-want +got):\n%s", diff)
+	}
+	if n := countCalls(f, "tab create"); n != 0 {
+		t.Errorf("created %d tabs while the first was looking, want 0", n)
+	}
+	close(release)
+	wg.Wait()
+	if first.Result != "started" {
+		t.Errorf("first request = %+v, want started", first)
 	}
 }
 
@@ -165,13 +136,13 @@ func TestStartSessionAfterFailure(t *testing.T) {
 	t.Parallel()
 	f := &fakeHerdr{createErr: errors.New("boom")}
 	h := newStartingHandler(t, f)
-	if got := postNew(t, h, "one"); got.Result != "error" {
+	if got := postFocusTask(t, h, "one"); got.Result != "error" {
 		t.Fatalf("first request = %+v, want error", got)
 	}
 	f.mu.Lock()
 	f.createErr = nil
 	f.mu.Unlock()
-	if got := postNew(t, h, "one"); got.Result != "started" {
+	if got := postFocusTask(t, h, "one"); got.Result != "started" {
 		t.Errorf("request after the failure = %+v, want started", got)
 	}
 }
@@ -213,40 +184,7 @@ func TestOpenWithoutSessionFocusesTab(t *testing.T) {
 			if diff := cmp.Diff([]string{"tab list"}, f.calls); diff != "" {
 				t.Errorf("calls (-want +got):\n%s", diff)
 			}
-			// The new button focuses it too, rather than starting a second session.
-			f.focused = nil
-			if got := postNew(t, newStartingHandler(t, f), "one"); got != want {
-				t.Errorf("new = %+v, want %+v", got, want)
-			}
-			if diff := cmp.Diff([]string{"w3:p4"}, f.focused); diff != "" {
-				t.Errorf("focused by new (-want +got):\n%s", diff)
-			}
 		})
-	}
-}
-
-// TestNewWithSession clicks the new button of a task with a session: it's refused without
-// calling herdr, and parent_session alone doesn't count as a session.
-func TestNewWithSession(t *testing.T) {
-	t.Parallel()
-	f := &fakeHerdr{}
-	dir := emptyTasksDir(t)
-	writeTask(t, dir, "one", "name: one\nsession: s1\n")
-	writeTask(t, dir, "draft", "name: draft\nparent_session: s1\n")
-	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, f, newLauncher(f))
-	got := postNew(t, h, "one")
-	want := focusResult{
-		Result:  "has_session",
-		Message: "one already has a session: use open. To start over with a clean context, run /clear in its pane",
-	}
-	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("response (-want +got):\n%s", diff)
-	}
-	if len(f.calls) != 0 {
-		t.Errorf("herdr was called: %v", f.calls)
-	}
-	if got := postNew(t, h, "draft"); got.Result != "started" {
-		t.Errorf("new of a task with only parent_session = %+v, want started", got)
 	}
 }
 
@@ -367,7 +305,7 @@ func TestStartSessionReview(t *testing.T) {
 	var first focusResult
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		first = postNew(t, h, "review_o_r_1")
+		first = postFocusTask(t, h, "review_o_r_1")
 	})
 	waitCall(t, f, "agent start w1:p9")
 	got := postFocusTask(t, h, "review_o_r_1")

@@ -18,7 +18,7 @@ import (
 	"github.com/suzuki-shunsuke/saki/pkg/controller/serve"
 )
 
-// The browser tests of the requests the page sends to the server: the new and open
+// The browser tests of the requests the page sends to the server: the parent and open
 // buttons of each row, and the form to create a task. The server's replies are made by the
 // test, so that the page's handling of each reply is checked without herdr.
 
@@ -158,12 +158,13 @@ func (f *fakeEndpoints) takeRequests() []fakeRequest {
 }
 
 // requestTasks writes the tasks the request tests show. Their names differ from their
-// directory names, so that what a button sends is told apart.
+// directory names, so that what a button sends is told apart. They have parent_session, so
+// that their parent buttons are enabled.
 func requestTasks(t *testing.T) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "tasks")
 	for _, s := range []string{"a", "b", "c"} {
-		writeBrowserTask(t, dir, "dir-"+s, fmt.Sprintf("name: Task %s\n", strings.ToUpper(s)))
+		writeBrowserTask(t, dir, "dir-"+s, fmt.Sprintf("name: Task %s\nparent_session: p%s\n", strings.ToUpper(s), s))
 	}
 	return dir
 }
@@ -197,7 +198,7 @@ func (e *requestEnv) open(t *testing.T) *requestPage {
 	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", e.tasksDir, nil, nil, nil, serve.WithReloadInterval(0))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/new", "/open", "/launch":
+		case "/parent", "/open", "/launch":
 			f.ServeHTTP(w, r)
 		default:
 			h.ServeHTTP(w, r)
@@ -223,7 +224,7 @@ func (e *requestEnv) open(t *testing.T) *requestPage {
 	return &requestPage{browserPage: p, fake: f}
 }
 
-// clickRow clicks the button of the kind (new or open) of the row of dir-a.
+// clickRow clicks the button of the kind (parent or open) of the row of dir-a.
 func (p *requestPage) clickRow(kind string) {
 	p.t.Helper()
 	p.eval(fmt.Sprintf(`document.querySelector('tr[data-dir="dir-a"] .%s-button').click()`, kind))
@@ -289,7 +290,7 @@ func TestBrowserSessionButtons(t *testing.T) { //nolint:funlen,cyclop // one sce
 		pending string
 		success string
 	}{
-		{kind: "new", pending: "Starting...", success: "started"},
+		{kind: "parent", pending: "Opening...", success: "focused"},
 		{kind: "open", pending: "Opening...", success: "focused"},
 	}
 	for _, k := range kinds {
@@ -367,10 +368,11 @@ func TestBrowserSessionButtons(t *testing.T) { //nolint:funlen,cyclop // one sce
 	}
 }
 
-// TestBrowserNewResults checks how the page tells the results of a new button: focusing the
-// pane of a session already starting in the task's tab is a success, and a task with a
-// session (has_session) is a failure.
-func TestBrowserNewResults(t *testing.T) {
+// TestBrowserParentResults checks how the page tells the results of a parent button: focusing
+// the tab where the session was resumed before is a success, and a task without
+// parent_session (no_parent_session) and a tab already reviewing the pull request
+// (focused_existing) are failures, as with the open button.
+func TestBrowserParentResults(t *testing.T) {
 	t.Parallel()
 	e := newRequestEnv(t)
 	tests := []struct {
@@ -378,16 +380,18 @@ func TestBrowserNewResults(t *testing.T) {
 		reply   *fakeReply
 		success bool
 	}{
-		{name: "focused", reply: result("focused", "Focused the pane in the tab task dir-a"), success: true},
-		{name: "has_session", reply: result("has_session", "dir-a already has a session: use open"), success: false},
+		{name: "focused_resumed", reply: result("focused_resumed", "Focused the tab where the parent session of dir-a was resumed"), success: true},
+		{name: "resumed", reply: result("resumed", "Resumed the parent session of dir-a in a new tab"), success: true},
+		{name: "no_parent_session", reply: result("no_parent_session", "dir-a has no parent_session"), success: false},
+		{name: "focused_existing", reply: result("focused_existing", "A tab is already reviewing o/r#1: focused it"), success: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			p := e.open(t)
-			p.fake.reply("/new", tt.reply)
+			p.fake.reply("/parent", tt.reply)
 			p.clearToast()
-			p.clickRow("new")
+			p.clickRow("parent")
 			toast := p.waitToast()
 			var body map[string]any
 			if err := json.Unmarshal([]byte(tt.reply.body), &body); err != nil {
@@ -402,8 +406,8 @@ func TestBrowserNewResults(t *testing.T) {
 			} else if *s.ToastSucceeded != tt.success {
 				t.Errorf("toast succeeded = %t, want %t", *s.ToastSucceeded, tt.success)
 			}
-			if got := s.Buttons["dir-a/new"]; got != "new" {
-				t.Errorf("the button is %q after the reply, want new", got)
+			if got := s.Buttons["dir-a/parent"]; got != "parent" {
+				t.Errorf("the button is %q after the reply, want parent", got)
 			}
 		})
 	}

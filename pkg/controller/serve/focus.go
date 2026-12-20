@@ -71,22 +71,38 @@ type focusResponse struct {
 }
 
 // openTask opens the task's Claude Code session, session of task.yaml, when its open button
-// is clicked. parent_session isn't opened. It focuses the herdr pane of the session. When the
-// session has no pane, it focuses the pane l resumed the session in before, or a pane in the
-// task's tab (see focusTaskTab), and otherwise l resumes the session in a new tab; without l,
-// only the task's tab is looked for, and it's reported as not found. When the task has no
-// session, l focuses a Claude Code pane in the task's tab or starts a new session as the new
-// button does (see openWithoutSession); without l, it's reported as no session. dir is the
-// task's directory name.
+// is clicked. dir is the task's directory name. It opens the task as openSession does, and
+// when the session can't be resumed at all, the message tells how to empty session.
 func openTask(ctx context.Context, logger *slog.Logger, h Herdr, l *Launcher, tasksDir, dir string) *focusResponse {
 	t := findTask(tasksDir, dir)
 	if t == nil {
-		return &focusResponse{Result: focusUnknownTask, Message: dir + " isn't found"}
+		return unknownTask(dir)
 	}
+	return openSessionWithHint(ctx, logger, h, l, tasksDir, t)
+}
+
+// openSessionWithHint opens the task t as openSession does, and when its session can't be
+// resumed at all, tells how to empty session.
+func openSessionWithHint(ctx context.Context, logger *slog.Logger, h Herdr, l *Launcher, tasksDir string, t *task.Task) *focusResponse {
+	res := openSession(ctx, logger, h, l, tasksDir, t)
+	if l != nil && cannotResume(res.Result) {
+		res.Message += clearSessionHint(l.absPath(tasksDir), t.Dir)
+	}
+	return res
+}
+
+// openSession opens the Claude Code session of the task t, session of task.yaml.
+// parent_session isn't opened: the parent button opens it (see openParent). It focuses the
+// herdr pane of the session. When the session has no pane, it focuses the pane l resumed the
+// session in before, or a pane in the task's tab (see focusTaskTab), and otherwise l resumes
+// the session in a new tab; without l, only the task's tab is looked for, and it's reported
+// as not found. When the task has no session, l focuses a Claude Code pane in the task's tab
+// or starts a new session (see openWithoutSession); without l, it's reported as no session.
+func openSession(ctx context.Context, logger *slog.Logger, h Herdr, l *Launcher, tasksDir string, t *task.Task) *focusResponse {
 	sessions := taskSessions(t)
 	if len(sessions) == 0 {
 		if l == nil {
-			return &focusResponse{Result: focusNoSession, Message: dir + " has no Claude Code session"}
+			return &focusResponse{Result: focusNoSession, Message: t.Dir + " has no Claude Code session"}
 		}
 		return l.openWithoutSession(ctx, logger, tasksDir, t)
 	}
@@ -96,16 +112,16 @@ func openTask(ctx context.Context, logger *slog.Logger, h Herdr, l *Launcher, ta
 	}
 	paneID := findPane(agents, sessions)
 	if paneID == "" {
-		res := resumeTask(ctx, logger, h, l, t, sessions[len(sessions)-1], agents)
-		if l != nil && cannotResume(res.Result) {
-			res.Message += clearSessionHint(l.absPath(tasksDir), t.Dir)
-		}
-		return res
+		return resumeTask(ctx, logger, h, l, t, sessions[len(sessions)-1], agents)
 	}
 	if err := h.Focus(ctx, paneID); err != nil {
 		return herdrFailure(logger, err)
 	}
-	return &focusResponse{Result: focusFocused, Message: "Focused the pane of " + dir}
+	return &focusResponse{Result: focusFocused, Message: "Focused the pane of " + t.Dir}
+}
+
+func unknownTask(dir string) *focusResponse {
+	return &focusResponse{Result: focusUnknownTask, Message: dir + " isn't found"}
 }
 
 // resumeTask resumes the session of the task t with l. Without l, it focuses a pane in the
@@ -143,9 +159,9 @@ func findTask(tasksDir, dir string) *task.Task {
 
 // focusTaskTab focuses a Claude Code pane in the tab saki gives the task's sessions, "task
 // <task id>", when herdr doesn't know the session of the pane. It finds the pane of a
-// session started by the new button or the open button without herdr's Claude Code
-// integration, which tells herdr the session of each pane. A pane whose session herdr knows
-// runs another session, so it isn't focused. A review of pr-review isn't looked for. It
+// session started by the open button without herdr's Claude Code integration, which tells
+// herdr the session of each pane. A pane whose session herdr knows runs another session, so
+// it isn't focused. A review of pr-review isn't looked for. It
 // returns nil when no pane is found, without listing the tabs when no Claude Code pane has
 // an unknown session. agents are the agents herdr listed.
 func focusTaskTab(ctx context.Context, logger *slog.Logger, h Herdr, agents []herdr.Agent, t *task.Task) *focusResponse {

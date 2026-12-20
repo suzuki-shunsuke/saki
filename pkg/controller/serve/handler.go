@@ -56,9 +56,10 @@ type row struct {
 	Repos   string
 	Issues  string
 	PRs     string
-	// HasSession tells that the task has a session, so that its new button is disabled.
-	HasSession bool
-	Cells      []cell
+	// HasParentSession tells that the task has a parent_session, so that its parent button
+	// is enabled.
+	HasParentSession bool
+	Cells            []cell
 }
 
 // searchValues returns the values assignee: or tag: matches, separated by newlines.
@@ -191,17 +192,17 @@ func shortGitHubRef(url string) (string, bool) {
 	return ref, true
 }
 
-// NewHandler returns the handler serving the list of the tasks.
-// It reads the tasks of tasksDir on every request of the page. The page asks the handler for
-// the fingerprint of tasksDir at an interval and updates its list when it changes, so changes
-// to the tasks show up without a reload. version is the version of saki, shown in the page header. initialFailures
-// are the failures of the read at startup, which NewHandler warns about so that the
-// first request doesn't repeat the warnings. When a task's open
-// button is clicked, h focuses the herdr pane of the task's session, l resumes the session in
-// a new tab when no pane is found, and l starts a new session when the task has none. l starts
-// Claude Code in a new tab to create a task, or to start a new session for a task when its
-// new button is clicked. The page shows a task's documents in its panel, rendered from
-// Markdown by GET /tasks/{dir}/docs/{file}.
+// NewHandler returns the handler serving the list of the tasks. It reads the tasks of
+// tasksDir on every request of the page. The page asks the handler for the fingerprint of
+// tasksDir at an interval and updates its list when it changes, so changes to the tasks
+// show up without a reload. version is the version of saki, shown in the page header.
+// initialFailures are the failures of the read at startup, which NewHandler warns about so
+// that the first request doesn't repeat the warnings. When a task's open button is clicked,
+// h focuses the herdr pane of the task's session, l resumes the session in a new tab when
+// no pane is found, and l starts a new session when the task has none. When a task's parent
+// button is clicked, the session in its parent_session is opened likewise (see openParent).
+// l starts Claude Code in a new tab to create a task. The page shows a task's documents in
+// its panel, rendered from Markdown by GET /tasks/{dir}/docs/{file}.
 func NewHandler(logger *slog.Logger, version, tasksDir string, initialFailures []*task.Failure, h Herdr, l *Launcher, opts ...HandlerOption) http.Handler {
 	cfg := &handlerConfig{reloadInterval: DefaultReloadInterval}
 	for _, opt := range opts {
@@ -248,8 +249,8 @@ func NewHandler(logger *slog.Logger, version, tasksDir string, initialFailures [
 	mux.HandleFunc("POST /launch", func(w http.ResponseWriter, r *http.Request) {
 		serveLaunch(w, r, logger, l, tasksDir)
 	})
-	mux.HandleFunc("POST /new", func(w http.ResponseWriter, r *http.Request) {
-		serveNew(w, r, logger, l, tasksDir)
+	mux.HandleFunc("POST /parent", func(w http.ResponseWriter, r *http.Request) {
+		serveParent(w, r, logger, h, l, tasksDir)
 	})
 	return checkHost(mux)
 }
@@ -272,19 +273,19 @@ func serveIndex(w http.ResponseWriter, logger *slog.Logger, data *pageData, task
 			cells = append(cells, cell{Key: c.Key, Items: c.cells(t)})
 		}
 		data.Rows = append(data.Rows, row{
-			Dir:         t.Dir,
-			Name:        t.Name,
-			Description: t.Description,
-			Status:      t.Status,
-			Type:        t.Type,
-			Assignees:   searchValues(t.Assignees),
-			Project:     searchValues(projectValues(t)),
-			Tags:        searchValues(t.Tags),
-			Repos:       searchURLs(t.Repositories),
-			Issues:      searchURLs(t.Issues),
-			PRs:         searchURLs(t.PullRequests),
-			HasSession:  t.Session != "",
-			Cells:       cells,
+			Dir:              t.Dir,
+			Name:             t.Name,
+			Description:      t.Description,
+			Status:           t.Status,
+			Type:             t.Type,
+			Assignees:        searchValues(t.Assignees),
+			Project:          searchValues(projectValues(t)),
+			Tags:             searchValues(t.Tags),
+			Repos:            searchURLs(t.Repositories),
+			Issues:           searchURLs(t.Issues),
+			PRs:              searchURLs(t.PullRequests),
+			HasParentSession: t.ParentSession != "",
+			Cells:            cells,
 		})
 	}
 	// Render into a buffer so that a template error doesn't send a half-written page.

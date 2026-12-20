@@ -21,15 +21,13 @@ import (
 const (
 	launchStarted      = "started"
 	launchOutsideHerdr = "outside_herdr"
-	// newHasSession is the result of the new button of a task with a session.
-	newHasSession     = "has_session"
-	launchUnavailable = "unavailable"
-	launchBlocked     = "blocked"
-	launchError       = "error"
-	launchEmpty       = "empty"
-	launchTooLong     = "too_long"
-	launchInvalidURL  = "invalid_url"
-	launchBadRequest  = "bad_request"
+	launchUnavailable  = "unavailable"
+	launchBlocked      = "blocked"
+	launchError        = "error"
+	launchEmpty        = "empty"
+	launchTooLong      = "too_long"
+	launchInvalidURL   = "invalid_url"
+	launchBadRequest   = "bad_request"
 
 	// launchFocusedExisting means a tab was already reviewing the pull request, and it was
 	// focused instead of starting another review.
@@ -118,8 +116,8 @@ type Launcher struct {
 	// startingMu guards startingSessions.
 	startingMu sync.Mutex
 	// startingSessions holds the directories of the tasks a new session is being started for,
-	// so that a second new or open request for the task while one is starting, from another
-	// browser tab for example, doesn't start two sessions.
+	// so that a second open request for the task while one is starting, from another browser
+	// tab for example, doesn't start two sessions.
 	startingSessions map[string]struct{}
 }
 
@@ -208,7 +206,7 @@ func sessionJob(tasksDir, absTasksDir string, t *task.Task) *launchJob {
 // reviewSessionJob returns the job to resume the review t in taskDir with pr-review in a
 // new session. With the URL of a pull request in pull_requests, the first one, its tab has
 // the label of a tab started from the form to review the pull request, and a tab already
-// reviewing it is focused instead, so that the form and the new button don't start two
+// reviewing it is focused instead, so that the form and the open button don't start two
 // sessions for one review. The URL is built from its parts, as the form does.
 func reviewSessionJob(taskDir, absTasksDir string, t *task.Task) *launchJob {
 	label, reuse, prURL := sessionTab(t)
@@ -230,8 +228,8 @@ func reviewSessionJob(taskDir, absTasksDir string, t *task.Task) *launchJob {
 // sessionTab returns the label of the tab of a session for the task t, and whether a tab
 // already labeled so is focused instead of creating another one. A review of pr-review with
 // the URL of a pull request in pull_requests, the first one, has the label of a tab started
-// from the form to review the pull request, so that the form, the new button, and the open button
-// don't start two sessions for one review; the URL, built from its parts, is returned too.
+// from the form to review the pull request, so that the form and the open button don't start two
+// sessions for one review; the URL, built from its parts, is returned too.
 func sessionTab(t *task.Task) (string, bool, string) {
 	if t.Type == task.TypePRReview {
 		for _, u := range t.PullRequests {
@@ -535,36 +533,11 @@ func serveNotify(ctx context.Context, logger *slog.Logger, l *Launcher, tasksDir
 	return res
 }
 
-// serveNew handles POST /new, which starts a new Claude Code session for a task in a new
-// herdr tab. A task with a session in task.yaml is refused with has_session: its open button
-// opens the session, and /clear in its pane starts over with a clean context. A task without
-// one is opened as its open button does (see openWithoutSession), so that a Claude Code pane
-// already in the task's tab, such as that of the session started by an earlier click that
-// hasn't written its ID yet, is focused instead of starting a second session.
-func serveNew(w http.ResponseWriter, r *http.Request, logger *slog.Logger, l *Launcher, tasksDir string) {
-	dir, ok := readTaskRequest(w, r, logger)
-	if !ok {
-		return
-	}
-	var res *focusResponse
-	if t := findTask(tasksDir, dir); t == nil {
-		res = &focusResponse{Result: focusUnknownTask, Message: dir + " isn't found"}
-	} else if t.Session != "" {
-		res = &focusResponse{
-			Result:  newHasSession,
-			Message: dir + " already has a session: use open. To start over with a clean context, run /clear in its pane",
-		}
-	} else {
-		res = l.openWithoutSession(r.Context(), logger, tasksDir, t)
-	}
-	writeJSON(w, logger, http.StatusOK, res)
-}
-
 // startSession starts a new Claude Code session for the task t in a new herdr tab, when its
-// new or open button is clicked and it has no session yet. While a
-// session is being started for a task other than a review of pr-review, another one isn't:
-// the result is already_starting. A review of pr-review focuses the tab already reviewing
-// the pull request instead (see reviewSessionJob).
+// open button is clicked and it has no session yet. While a session is being started for a
+// task other than a review of pr-review, another one isn't: the result is already_starting.
+// A review of pr-review focuses the tab already reviewing the pull request instead (see
+// reviewSessionJob).
 func (l *Launcher) startSession(ctx context.Context, logger *slog.Logger, tasksDir string, t *task.Task) *focusResponse {
 	if t.Type != task.TypePRReview {
 		if !l.markStartingSession(t.Dir) {
@@ -575,11 +548,11 @@ func (l *Launcher) startSession(ctx context.Context, logger *slog.Logger, tasksD
 	return l.launchSession(ctx, logger, tasksDir, t)
 }
 
-// openWithoutSession opens the task t, which has no session in task.yaml, when its
-// new or open button is clicked. It focuses a Claude Code pane in the task's tab, "task <task
+// openWithoutSession opens the task t, which has no session in task.yaml, when its open
+// button is clicked. It focuses a Claude Code pane in the task's tab, "task <task
 // id>", and otherwise starts a new session. The pane is focused whether or not herdr knows
 // its session: with no session written, there is none to compare with. It is the session
-// started by the new button or the open button that hasn't written its ID yet, or the session
+// started by the open button that hasn't written its ID yet, or the session
 // started from the new task form before it writes its ID. A review of pr-review is started by
 // startSession, which focuses the tab already reviewing the pull request.
 func (l *Launcher) openWithoutSession(ctx context.Context, logger *slog.Logger, tasksDir string, t *task.Task) *focusResponse {

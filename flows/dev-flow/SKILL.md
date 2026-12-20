@@ -37,7 +37,7 @@ Work on each task in its own herdr pane.
 ### Naming the herdr Tab
 
 `saki serve` creates the tab of a task started from its new task form with the label `new task`, because the task id isn't decided yet.
-Once the task id is decided, rename that tab to `task <task id>`, the same label `saki serve` gives the tab of a session started with a task's new or open button, so that the tabs of tasks running in parallel can be told apart.
+Once the task id is decided, rename that tab to `task <task id>`, the same label `saki serve` gives the tab of a session started with a task's open button, so that the tabs of tasks running in parallel can be told apart.
 
 - Only an agent whose prompt contains "This pane is dedicated to this task. Don't open another pane." does this. An agent that opens another pane for the task leaves its own tab alone
 - Do it once, when the id of the task this session works on is decided: when you decide the task id of a new task (before creating `tasks/<task id>/`), or when you find the task to resume in tasks/
@@ -314,8 +314,8 @@ A task is given by its task id, without `tasks/`. The tasks directory is `./task
 
 task.yaml records two Claude Code sessions, so that `saki serve` opens the right one:
 
-- `session`: the session working on the task. The task's open button in `saki serve` focuses or resumes it, the events of its pull requests are sent to it, and its new button can't start another session while it is set
-- `parent_session`: the session that only created the task for another task, to be worked on later in another session. It is a record to trace how the task came about: `saki serve` doesn't open it or send events to it
+- `session`: the session working on the task. The task's open button in `saki serve` focuses or resumes it, and the events of its pull requests are sent to it
+- `parent_session`: the session that only created the task for another task, to be worked on later in another session. It is a record to trace how the task came about: the task's parent button in `saki serve` opens it, but its open button doesn't, and no events are sent to it
 
 The session that works on a task writes itself in `session`, and the session that only creates a task writes itself in `parent_session`:
 
@@ -683,7 +683,7 @@ At the end of a turn responding to a human message, clean up only when all of th
 
 This is not limited to the session that set `done` or `cancel`. A session that reopens a finished task to reread documents or ask questions follows the same conditions: it doesn't clean up in a turn that answers a question, and cleans up in a turn with nothing to read.
 
-However, don't clean up in the turn responding to the prompt that starts the session (the prompt sent by `saki serve`'s new or open button or its new task form, or the human's first request), because the human may have opened the task to reread it or ask questions. Clean up only in a turn after the human has sent another message in the session.
+However, don't clean up in the turn responding to the prompt that starts the session (the prompt sent by `saki serve`'s open button or its new task form, or the human's first request), because the human may have opened the task to reread it or ask questions. Clean up only in a turn after the human has sent another message in the session.
 When a session that cleaned up is resumed (for example by `saki serve`'s open button, which sends no prompt), treat the human's first message after the resume the same as a prompt that starts the session, and don't clean up in the turn responding to it. You can tell such a session because its last turn ended by closing the pane, or because details.md records that the task was cleaned up and the pane closed.
 
 ### What to Do

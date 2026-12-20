@@ -118,9 +118,10 @@ parent_session: def
 		`<td data-col="pull_requests"><div>javascript:alert(1)</div><div>`,
 		`<td data-col="session"><div>abc</div></td>`,
 		`<td data-col="parent_session"><div>def</div></td>`,
-		// The new button of a task with a session is disabled; beta, without one, isn't.
-		`title="This task already has a session: use open. To start over with a clean context, run /clear in its pane" disabled>new</button>`,
-		`title="Start a new Claude Code session for this task in a new herdr tab, or focus the Claude Code pane in the tab of the task if there is one">new</button>`,
+		// The parent button of a task with parent_session is enabled; beta, without one, has it
+		// disabled.
+		`title="Open the Claude Code session that created this task (parent_session in task.yaml): focus its herdr pane, or resume it in a new herdr tab if it has no pane">parent</button>`,
+		`title="This task has no parent_session" disabled>parent</button>`,
 		// updated_at is in the local time zone, by the minute.
 		`<td data-col="updated_at"><div>2026-11-25 09:30</div></td>`,
 		`<input type="checkbox" data-col="updated_at" checked>`,
