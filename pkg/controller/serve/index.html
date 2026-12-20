@@ -8,6 +8,12 @@
 body {
   font-family: system-ui, sans-serif;
   margin: 16px;
+  /* --panel-ratio is the panel's width as a fraction of the window, set by dragging its
+     left edge. The panel and the list are each kept at least 300px wide; a window too narrow
+     for both splits in half. --panel-width is declared here with --panel-ratio, because a
+     custom property is resolved where it's declared. */
+  --panel-ratio: 0.5;
+  --panel-width: clamp(min(300px, 50vw), calc(var(--panel-ratio) * 100vw), max(100vw - 300px, 50vw));
 }
 #header {
   display: flex;
@@ -111,8 +117,8 @@ th {
 tr.doc-shown {
   background: #fff8c5;
 }
-/* While the panel is open, the page's contents take the left half and scroll in it, and the
-   panel takes the right half. */
+/* While the panel is open, the page's contents take the left of the window and scroll in it,
+   and the panel takes the right. */
 body.panel-open {
   margin: 0;
   overflow: hidden;
@@ -121,7 +127,7 @@ body.panel-open #main {
   position: fixed;
   left: 0;
   top: 0;
-  width: 50vw;
+  width: calc(100vw - var(--panel-width));
   height: 100vh;
   overflow: auto;
   padding: 16px;
@@ -133,13 +139,13 @@ body.panel-open th {
   top: -16px;
 }
 body.panel-open #toast {
-  right: calc(50vw + 16px);
+  right: calc(var(--panel-width) + 16px);
 }
 #doc-panel {
   position: fixed;
   right: 0;
   top: 0;
-  width: 50vw;
+  width: var(--panel-width);
   height: 100vh;
   display: flex;
   flex-direction: column;
@@ -149,6 +155,31 @@ body.panel-open #toast {
 }
 #doc-panel[hidden] {
   display: none;
+}
+/* The handle to drag the panel's left edge, over its border. */
+#doc-resizer {
+  position: absolute;
+  left: -4px;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 1;
+}
+#doc-resizer:hover, body.panel-resizing #doc-resizer {
+  background: rgba(9, 105, 218, 0.4);
+}
+/* While dragging, the cursor stays and no text is selected, wherever the pointer is. */
+body.panel-resizing, body.panel-resizing * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+/* Below 600px the panel and the list can't both be 300px wide: the page splits in half, and
+   the width can't be changed. */
+@media (max-width: 599.98px) {
+  #doc-resizer {
+    display: none;
+  }
 }
 #doc-head {
   flex: none;
@@ -293,6 +324,7 @@ body.panel-open #toast {
 <p id="no-match" hidden>No tasks match.</p>
 </div>
 <aside id="doc-panel" aria-label="Documents" hidden>
+<div id="doc-resizer" title="Drag to resize the panel"></div>
 <div id="doc-head">
 <div id="doc-title"><span id="doc-name"></span><button type="button" id="doc-close" title="Close the panel (Esc)" aria-label="Close the panel">×</button></div>
 <div id="doc-tabs" role="tablist"></div>
@@ -826,7 +858,7 @@ const postJSON = (path, body) => fetch(path, {
 });
 
 (() => {
-  // Clicking a docs button opens the panel on the right half of the page, which shows the
+  // Clicking a docs button opens the panel on the right of the page, which shows the
   // task's documents rendered by saki serve: the main document, details.md, and
   // pr-explanation.md, one tab each. The task and the document are kept in the URL (task and
   // doc), so that a reload or a link opens the same panel. The panel checks for saved
@@ -844,6 +876,37 @@ const postJSON = (path, body) => fetch(path, {
   const interval = Number(document.body.dataset.reloadInterval);
   const cantUpdate = "Can't update the documents from saki serve";
   const restartedText = "saki serve was restarted. Reload the page.";
+
+  // The panel's width is a fraction of the window's width (--panel-ratio), so that it keeps
+  // the proportion when the window is resized. It's read from localStorage when the page
+  // opens, before the panel is opened from the URL, and saved when dragging the panel's edge
+  // changes it.
+  const panelWidthKey = "saki.tasks.panelWidth";
+  const defaultPanelRatio = 0.5;
+
+  const loadPanelRatio = () => {
+    try {
+      const v = Number(localStorage.getItem(panelWidthKey) ?? "");
+      return v > 0 && v < 1 ? v : defaultPanelRatio;
+    } catch {
+      // localStorage may be unavailable (e.g. blocked by the browser).
+      return defaultPanelRatio;
+    }
+  };
+
+  const savePanelRatio = (v) => {
+    try {
+      localStorage.setItem(panelWidthKey, String(v));
+    } catch {
+      // Resizing the panel still works without saving its width.
+    }
+  };
+
+  const setPanelRatio = (v) => {
+    document.body.style.setProperty("--panel-ratio", String(v));
+  };
+
+  setPanelRatio(loadPanelRatio());
 
   const state = {
     // task is the directory name of the task shown, or null when the panel is closed.
@@ -1248,6 +1311,76 @@ const postJSON = (path, body) => fetch(path, {
     return null;
   };
 
+  // Dragging the handle on the panel's left edge resizes the panel: the edge follows the
+  // pointer within the limits of --panel-width, and the list keeps its position as on opening
+  // and closing the panel. Releasing the button saves the width shown if the drag changed it.
+  // Otherwise, or if the panel was closed during the drag, the ratio goes back to the one
+  // before the drag, so that a ratio beyond the limits isn't left behind.
+  const resizer = document.getElementById("doc-resizer");
+  // drag is the drag in progress, or null.
+  let drag = null;
+
+  const endDrag = (cancelled) => {
+    const d = drag;
+    drag = null;
+    document.body.classList.remove("panel-resizing");
+    const width = panel.getBoundingClientRect().width;
+    if (!cancelled && !panel.hidden && width !== d.width) {
+      const ratio = width / window.innerWidth;
+      setPanelRatio(ratio);
+      savePanelRatio(ratio);
+      return;
+    }
+    setPanelRatio(d.ratio);
+  };
+
+  // cancelDrag ends the drag in progress without saving, as the panel is closed.
+  const cancelDrag = () => {
+    if (drag === null) {
+      return;
+    }
+    const id = drag.pointerId;
+    endDrag(true);
+    if (resizer.hasPointerCapture(id)) {
+      resizer.releasePointerCapture(id);
+    }
+  };
+
+  resizer.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || drag !== null || state.task === null) {
+      return;
+    }
+    e.preventDefault();
+    const shown = tbody.querySelector("tr.doc-shown");
+    drag = {
+      pointerId: e.pointerId,
+      ratio: document.body.style.getPropertyValue("--panel-ratio"),
+      width: panel.getBoundingClientRect().width,
+      row: visibleRow(shown) ? shown : firstVisibleRow(),
+    };
+    resizer.setPointerCapture(e.pointerId);
+    document.body.classList.add("panel-resizing");
+  });
+
+  resizer.addEventListener("pointermove", (e) => {
+    if (drag === null || e.pointerId !== drag.pointerId) {
+      return;
+    }
+    const ratio = (window.innerWidth - e.clientX) / window.innerWidth;
+    anchorScroll(drag.row, () => setPanelRatio(ratio), (d) => {
+      main.scrollTop += d;
+    });
+  });
+
+  // lostpointercapture comes both when the button is released and when the browser cancels
+  // the pointer.
+  resizer.addEventListener("lostpointercapture", (e) => {
+    if (drag === null || e.pointerId !== drag.pointerId) {
+      return;
+    }
+    endDrag(false);
+  });
+
   // open shows the task's document in the panel. row is the row whose button was clicked,
   // kept at its height when the panel opens.
   const open = (task, doc, row = null) => {
@@ -1315,6 +1448,7 @@ const postJSON = (path, body) => fetch(path, {
     }
     highlight();
     anchorScroll(row, () => {
+      cancelDrag();
       document.body.classList.remove("panel-open");
       panel.hidden = true;
     }, (d) => {
