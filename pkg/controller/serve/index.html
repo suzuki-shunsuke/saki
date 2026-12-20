@@ -1091,6 +1091,11 @@ const postJSON = (path, body) => fetch(path, {
     }
     nameEl.textContent = body.name || task;
     const before = shownDoc();
+    // A document shown is kept when another document comes before it, such as the main
+    // document written after the panel opened, so that the panel doesn't jump away from it.
+    if (state.doc === null && before !== null && body.docs.includes(before)) {
+      state.doc = before;
+    }
     const changed = state.docs.join("\n") !== body.docs.join("\n");
     state.docs = body.docs;
     // A document which doesn't exist shows the first one, and is removed from the URL.

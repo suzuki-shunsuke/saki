@@ -352,6 +352,22 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 		}
 	})
 
+	t.Run("a document added before the shown one doesn't take the panel", func(t *testing.T) {
+		t.Parallel()
+		p := openPanel(t, t, b, "?task=epsilon")
+		writeBrowserTask(t, p.tasksDir, "epsilon", "name: Epsilon\n")
+		writePanelDoc(t, p.tasksDir, "epsilon", "details.md", "# Epsilon details\n")
+		p.waitPanel("details", shows("Epsilon details"))
+		p.markBody()
+		writePanelDoc(t, p.tasksDir, "epsilon", "epsilon.md", "# Epsilon main\n")
+		p.waitPanel("tabs", func(s *panelState) bool { return len(s.Tabs) == 2 })
+		time.Sleep(5 * panelInterval)
+		s := p.panel()
+		if !s.SameBody || s.Active != "details.md" || s.URLDoc == nil || *s.URLDoc != "details.md" {
+			t.Errorf("the panel left details.md: %+v", s)
+		}
+	})
+
 	t.Run("a task created after the panel opened", func(t *testing.T) {
 		t.Parallel()
 		p := openPanel(t, t, b, "?task=delta")
