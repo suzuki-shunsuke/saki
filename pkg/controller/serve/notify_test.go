@@ -60,7 +60,7 @@ func notifyHerdr() *fakeHerdr {
 
 func postNotify(t *testing.T, l *serve.Launcher, tasksDir, text string) focusResult {
 	t.Helper()
-	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", tasksDir, nil, nil, nil, l)
+	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", tasksDir, nil, nil, l)
 	body, err := json.Marshal(map[string]string{"text": text, "kind": "notify"})
 	if err != nil {
 		t.Fatal(err)

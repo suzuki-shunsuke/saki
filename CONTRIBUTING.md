@@ -13,7 +13,7 @@ Please read the following document.
 - Package layout under `pkg/`:
   - `cli/<name>` — the CLI interface and DI (flags, args, wiring).
   - `controller/<name>` — the core logic behind a command.
-  - `herdr`, `mo`, `task`, ... — supporting packages that the controllers call into.
+  - `herdr`, `task`, ... — supporting packages that the controllers call into.
 
 ## Browser tests
 

@@ -11,18 +11,16 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/chromedp/cdproto/input"
-	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 	"github.com/google/go-cmp/cmp"
 	"github.com/suzuki-shunsuke/saki/pkg/controller/serve"
 )
 
-// The browser tests of the requests the page sends to the server: the mo, new, and open
+// The browser tests of the requests the page sends to the server: the new and open
 // buttons of each row, and the form to create a task. The server's replies are made by the
-// test, so that the page's handling of each reply is checked without herdr or mo.
+// test, so that the page's handling of each reply is checked without herdr.
 
 const (
 	// countFetch counts the calls of fetch. A request the page sends is counted as soon as
@@ -35,9 +33,7 @@ const (
     return f(...args);
   };
 })();`
-	moWindowName  = "saki-mo"
 	failedRequest = "Failed to request: "
-	failedMo      = "Failed to request opening in mo: "
 	// Modifiers of the key events.
 	modCtrl = 2
 	modMeta = 4
@@ -177,18 +173,12 @@ type requestEnv struct {
 	b        *testBrowser
 	top      *testing.T
 	tasksDir string
-	// moURL is the URL of a server standing for mo, on an origin of its own as mo's server is.
-	moURL string
 }
 
 func newRequestEnv(t *testing.T) *requestEnv {
 	t.Helper()
 	b := startBrowser(t)
-	mo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, "<!DOCTYPE html><title>mo</title>")
-	}))
-	t.Cleanup(mo.Close)
-	return &requestEnv{b: b, top: t, tasksDir: requestTasks(t), moURL: mo.URL}
+	return &requestEnv{b: b, top: t, tasksDir: requestTasks(t)}
 }
 
 // requestPage is a tab showing the task list, whose requests are answered by fake.
@@ -199,16 +189,15 @@ type requestPage struct {
 }
 
 // open serves the task list with the fake endpoints on a port of its own for the subtest, and
-// opens it in a new tab which counts the calls of fetch. script runs in the tab before the
-// page's script, if it isn't empty.
-func (e *requestEnv) open(t *testing.T, script string) *requestPage {
+// opens it in a new tab which counts the calls of fetch.
+func (e *requestEnv) open(t *testing.T) *requestPage {
 	t.Helper()
 	f := &fakeEndpoints{replies: map[string][]*fakeReply{}}
 	// The automatic update of the list is off: its requests would be counted by countFetch.
-	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", e.tasksDir, nil, nil, nil, nil, serve.WithReloadInterval(0))
+	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", e.tasksDir, nil, nil, nil, serve.WithReloadInterval(0))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/mo", "/new", "/open", "/launch":
+		case "/new", "/open", "/launch":
 			f.ServeHTTP(w, r)
 		default:
 			h.ServeHTTP(w, r)
@@ -230,17 +219,14 @@ func (e *requestEnv) open(t *testing.T, script string) *requestPage {
 	})
 	p := e.b.openTab(t)
 	p.addScript(countFetch)
-	if script != "" {
-		p.addScript(script)
-	}
 	p.navigate(srv.URL + "/")
 	return &requestPage{browserPage: p, fake: f}
 }
 
-// clickRow clicks the button of the kind (mo, new, or open) of the task's row.
-func (p *requestPage) clickRow(dir, kind string) {
+// clickRow clicks the button of the kind (new or open) of the row of dir-a.
+func (p *requestPage) clickRow(kind string) {
 	p.t.Helper()
-	p.eval(fmt.Sprintf(`document.querySelector('tr[data-dir=%s] .%s-button').click()`, jsString(dir), kind))
+	p.eval(fmt.Sprintf(`document.querySelector('tr[data-dir="dir-a"] .%s-button').click()`, kind))
 }
 
 // waitToast waits until a toast is shown, and returns its text. Call clearToast before the
@@ -269,79 +255,6 @@ func (p *requestPage) checkRequests(label string, want ...fakeRequest) {
 	}
 }
 
-// waitReceived waits until the held reply's request has arrived.
-func (p *requestPage) waitReceived(r *fakeReply) {
-	p.t.Helper()
-	select {
-	case <-r.received:
-	case <-time.After(waitTimeout):
-		p.t.Fatal("the request didn't arrive")
-	}
-}
-
-// moTabs returns the tabs this tab has opened.
-func (p *requestPage) moTabs() []*target.Info {
-	p.t.Helper()
-	infos, err := chromedp.Targets(p.ctx)
-	if err != nil {
-		p.t.Fatal(err)
-	}
-	me := chromedp.FromContext(p.ctx).Target.TargetID
-	var tabs []*target.Info
-	for _, info := range infos {
-		if info.Type == "page" && info.OpenerID == me {
-			tabs = append(tabs, info)
-		}
-	}
-	return tabs
-}
-
-// waitMoTabs waits until the tabs this tab has opened satisfy cond, and returns them.
-func (p *requestPage) waitMoTabs(label string, cond func([]*target.Info) bool) []*target.Info {
-	p.t.Helper()
-	deadline := time.Now().Add(waitTimeout)
-	for {
-		tabs := p.moTabs()
-		if cond(tabs) {
-			return tabs
-		}
-		if time.Now().After(deadline) {
-			urls := make([]string, 0, len(tabs))
-			for _, tab := range tabs {
-				urls = append(urls, tab.URL)
-			}
-			p.t.Fatalf("%s: the tabs opened for mo are %v", label, urls)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-}
-
-// waitMoTab waits until the only tab opened for mo shows the URL, and returns its target ID.
-func (p *requestPage) waitMoTab(label, u string) target.ID {
-	p.t.Helper()
-	tabs := p.waitMoTabs(label, func(tabs []*target.Info) bool { return len(tabs) == 1 && tabs[0].URL == u })
-	return tabs[0].TargetID
-}
-
-// windowName returns the window name of the tab.
-func (p *requestPage) windowName(id target.ID) string {
-	p.t.Helper()
-	// The tab is left open when the context is canceled.
-	ctx, cancel := chromedp.NewContext(p.ctx, chromedp.WithTargetID(id), chromedp.WithDetachOnCancel())
-	defer cancel()
-	name, err := chromedp.Run(ctx, chromedp.Evaluate[string]("window.name"))
-	if err != nil {
-		p.t.Fatal(err)
-	}
-	return name
-}
-
-// waitNoMoTab waits until no tab opened for mo is left.
-func (p *requestPage) waitNoMoTab(label string) {
-	p.t.Helper()
-	p.waitMoTabs(label, func(tabs []*target.Info) bool { return len(tabs) == 0 })
-}
-
 // pressEnter presses Enter in the focused element with the modifiers and the key code.
 func (p *requestPage) pressEnter(modifiers, keyCode int64) {
 	p.t.Helper()
@@ -367,156 +280,6 @@ func launchBody(text, kind string) map[string]any {
 	return map[string]any{"text": text, "kind": kind}
 }
 
-func TestBrowserMo(t *testing.T) { //nolint:funlen,cyclop // one scenario per subtest
-	t.Parallel()
-	e := newRequestEnv(t)
-	opened := func(message, u string) *fakeReply {
-		return result("opened", message).withURL(u)
-	}
-
-	t.Run("opened", func(t *testing.T) {
-		t.Parallel()
-		p := e.open(t, "")
-		p.fake.reply("/mo", opened("Opened A", e.moURL+"/dir-a"))
-		p.clearToast()
-		p.clickRow("dir-a", "mo")
-		tab := p.waitMoTab("opened", e.moURL+"/dir-a")
-		if got := p.windowName(tab); got != moWindowName {
-			t.Errorf("the name of the tab for mo is %q, want %q", got, moWindowName)
-		}
-		p.checkRequests("opened", fakeRequest{Path: "/mo", Body: taskBody("dir-a")})
-		checkState(t, "opened", p.state(), map[string]any{"toast": nil})
-
-		// Another task's documents replace the page in the same tab.
-		p.fake.reply("/mo", opened("Opened B", e.moURL+"/dir-b"))
-		p.clickRow("dir-b", "mo")
-		if got := p.waitMoTab("another task", e.moURL+"/dir-b"); got != tab {
-			t.Errorf("another tab %s was opened rather than %s", got, tab)
-		}
-		p.checkRequests("another task", fakeRequest{Path: "/mo", Body: taskBody("dir-b")})
-		checkState(t, "another task", p.state(), map[string]any{"toast": nil})
-	})
-
-	failures := []struct {
-		name  string
-		reply *fakeReply
-		toast string
-	}{
-		{name: "result", reply: result("error", "mo failed"), toast: "mo failed"},
-		{name: "opened without url", reply: result("opened", "no url"), toast: "no url"},
-		// The page has to check the status: the body would open the documents.
-		{
-			name:  "not 200",
-			reply: jsonReply(http.StatusBadRequest, map[string]any{"result": "opened", "message": "bad", "url": e.moURL + "/x"}),
-			toast: failedMo + "HTTP 400",
-		},
-		{name: "not JSON", reply: &fakeReply{status: http.StatusOK, body: "not json"}, toast: failedMo + "HTTP 200"},
-		{
-			name:  "no message",
-			reply: jsonReply(http.StatusOK, map[string]any{"result": "opened", "url": e.moURL + "/x"}),
-			toast: failedMo + "HTTP 200",
-		},
-	}
-	for _, tt := range failures {
-		t.Run("failure: "+tt.name, func(t *testing.T) {
-			t.Parallel()
-			p := e.open(t, "")
-			p.fake.reply("/mo", tt.reply)
-			p.clearToast()
-			p.clickRow("dir-a", "mo")
-			if got := p.waitToast(); got != tt.toast {
-				t.Errorf("toast = %q, want %q", got, tt.toast)
-			}
-			// The blank tab opened for the request is closed.
-			p.waitNoMoTab("failed")
-		})
-	}
-
-	t.Run("failure: the request fails", func(t *testing.T) {
-		t.Parallel()
-		p := e.open(t, "")
-		p.fake.reply("/mo", &fakeReply{cut: true})
-		p.clearToast()
-		p.clickRow("dir-a", "mo")
-		if got := p.waitToast(); !strings.HasPrefix(got, failedMo) || strings.HasPrefix(got, failedMo+"HTTP") {
-			t.Errorf("toast = %q, want the error of the fetch", got)
-		}
-		p.waitNoMoTab("failed")
-	})
-
-	t.Run("failure keeps the tab showing mo", func(t *testing.T) {
-		t.Parallel()
-		p := e.open(t, "")
-		p.fake.reply("/mo", opened("Opened A", e.moURL+"/dir-a"))
-		p.clickRow("dir-a", "mo")
-		tab := p.waitMoTab("opened", e.moURL+"/dir-a")
-
-		p.fake.reply("/mo", result("error", "mo failed"))
-		p.clearToast()
-		p.clickRow("dir-b", "mo")
-		if got := p.waitToast(); got != "mo failed" {
-			t.Errorf("toast = %q, want mo failed", got)
-		}
-		// The tab is still there: the next documents are shown in it.
-		p.fake.reply("/mo", opened("Opened C", e.moURL+"/dir-c"))
-		p.clickRow("dir-c", "mo")
-		if got := p.waitMoTab("after the failure", e.moURL+"/dir-c"); got != tab {
-			t.Errorf("the tab %s was closed, and %s was opened", tab, got)
-		}
-	})
-
-	t.Run("replies in a different order", func(t *testing.T) {
-		t.Parallel()
-		p := e.open(t, "")
-		a := held(result("error", "A failed"))
-		p.fake.reply("/mo", a, opened("Opened B", e.moURL+"/dir-b"))
-		p.clickRow("dir-a", "mo")
-		p.waitReceived(a)
-		p.clickRow("dir-b", "mo")
-		tab := p.waitMoTab("B opened", e.moURL+"/dir-b")
-
-		p.clearToast()
-		close(a.release)
-		if got := p.waitToast(); got != "A failed" {
-			t.Errorf("toast = %q, want A failed", got)
-		}
-		// A's failure doesn't close the tab B's documents are shown in.
-		p.fake.reply("/mo", opened("Opened C", e.moURL+"/dir-c"))
-		p.clickRow("dir-c", "mo")
-		if got := p.waitMoTab("after A failed", e.moURL+"/dir-c"); got != tab {
-			t.Errorf("the tab %s was closed, and %s was opened", tab, got)
-		}
-		p.checkRequests("requests",
-			fakeRequest{Path: "/mo", Body: taskBody("dir-a")},
-			fakeRequest{Path: "/mo", Body: taskBody("dir-b")},
-			fakeRequest{Path: "/mo", Body: taskBody("dir-c")},
-		)
-	})
-
-	t.Run("the browser blocks the tab", func(t *testing.T) {
-		t.Parallel()
-		p := e.open(t, `window.open = () => null;`)
-		u := e.moURL + "/dir-a"
-		p.fake.reply("/mo", opened("Opened A", u))
-		p.clearToast()
-		p.clickRow("dir-a", "mo")
-		want := "The browser blocked the tab for mo. Open " + u
-		if got := p.waitToast(); got != want {
-			t.Errorf("toast = %q, want %q", got, want)
-		}
-	})
-}
-
-// withURL adds the url to the JSON body of the reply.
-func (r *fakeReply) withURL(u string) *fakeReply {
-	var body map[string]any
-	if err := json.Unmarshal([]byte(r.body), &body); err != nil {
-		panic(err)
-	}
-	body["url"] = u
-	return jsonReply(r.status, body)
-}
-
 func TestBrowserSessionButtons(t *testing.T) { //nolint:funlen,cyclop // one scenario per subtest
 	t.Parallel()
 	e := newRequestEnv(t)
@@ -535,11 +298,11 @@ func TestBrowserSessionButtons(t *testing.T) { //nolint:funlen,cyclop // one sce
 
 		t.Run(k.kind+": waiting for the reply", func(t *testing.T) {
 			t.Parallel()
-			p := e.open(t, "")
+			p := e.open(t)
 			r := held(result(k.success, "Done A"))
 			p.fake.reply(path, r)
 			p.clearToast()
-			p.clickRow("dir-a", k.kind)
+			p.clickRow(k.kind)
 			checkState(t, "waiting", p.state(), map[string]any{"fetchCount": 1})
 			s := p.state()
 			if s.Buttons[key] != k.pending+" (disabled)" {
@@ -549,7 +312,7 @@ func TestBrowserSessionButtons(t *testing.T) { //nolint:funlen,cyclop // one sce
 				t.Errorf("the button of another row is %q, want %q", s.Buttons["dir-b/"+k.kind], k.kind)
 			}
 			// The button can't be clicked again.
-			p.clickRow("dir-a", k.kind)
+			p.clickRow(k.kind)
 			checkState(t, "clicked again", p.state(), map[string]any{"fetchCount": 1})
 
 			close(r.release)
@@ -575,10 +338,10 @@ func TestBrowserSessionButtons(t *testing.T) { //nolint:funlen,cyclop // one sce
 		for _, tt := range replies {
 			t.Run(k.kind+": "+tt.name, func(t *testing.T) {
 				t.Parallel()
-				p := e.open(t, "")
+				p := e.open(t)
 				p.fake.reply(path, tt.reply)
 				p.clearToast()
-				p.clickRow("dir-a", k.kind)
+				p.clickRow(k.kind)
 				if got := p.waitToast(); got != tt.toast {
 					t.Errorf("toast = %q, want %q", got, tt.toast)
 				}
@@ -590,10 +353,10 @@ func TestBrowserSessionButtons(t *testing.T) { //nolint:funlen,cyclop // one sce
 
 		t.Run(k.kind+": the request fails", func(t *testing.T) {
 			t.Parallel()
-			p := e.open(t, "")
+			p := e.open(t)
 			p.fake.reply(path, &fakeReply{cut: true})
 			p.clearToast()
-			p.clickRow("dir-a", k.kind)
+			p.clickRow(k.kind)
 			if got := p.waitToast(); !strings.HasPrefix(got, failedRequest) || strings.HasPrefix(got, failedRequest+"HTTP") {
 				t.Errorf("toast = %q, want the error of the fetch", got)
 			}
@@ -621,10 +384,10 @@ func TestBrowserNewResults(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			p := e.open(t, "")
+			p := e.open(t)
 			p.fake.reply("/new", tt.reply)
 			p.clearToast()
-			p.clickRow("dir-a", "new")
+			p.clickRow("new")
 			toast := p.waitToast()
 			var body map[string]any
 			if err := json.Unmarshal([]byte(tt.reply.body), &body); err != nil {
@@ -653,7 +416,7 @@ func TestBrowserLaunchForm(t *testing.T) { //nolint:funlen // one scenario per s
 
 	t.Run("button label", func(t *testing.T) {
 		t.Parallel()
-		p := e.open(t, "")
+		p := e.open(t)
 		checkState(t, "initial", p.state(), map[string]any{"launchLabel": "Create task", "launchDisabled": true})
 		tests := []struct {
 			text     string
@@ -688,7 +451,7 @@ func TestBrowserLaunchForm(t *testing.T) { //nolint:funlen // one scenario per s
 
 	t.Run("keys that don't send", func(t *testing.T) {
 		t.Parallel()
-		p := e.open(t, "")
+		p := e.open(t)
 		p.typeInto("launch-text", "fix it")
 		p.pressEnter(0, keyCodeEnter)
 		checkState(t, "enter", p.state(), map[string]any{"launchText": "fix it\n", "fetchCount": 0})
@@ -704,7 +467,7 @@ func TestBrowserLaunchForm(t *testing.T) { //nolint:funlen // one scenario per s
 
 	t.Run("send while sending", func(t *testing.T) {
 		t.Parallel()
-		p := e.open(t, "")
+		p := e.open(t)
 		r := held(result("started", "Started"))
 		p.fake.reply("/launch", r)
 		p.typeInto("launch-text", "fix it")
@@ -756,7 +519,7 @@ func TestBrowserLaunchForm(t *testing.T) { //nolint:funlen // one scenario per s
 	for _, tt := range sends {
 		t.Run("send: "+tt.name, func(t *testing.T) {
 			t.Parallel()
-			p := e.open(t, "")
+			p := e.open(t)
 			r := held(tt.reply)
 			p.fake.reply("/launch", r)
 			p.typeInto("launch-text", tt.text)
@@ -780,7 +543,7 @@ func TestBrowserLaunchForm(t *testing.T) { //nolint:funlen // one scenario per s
 
 	t.Run("send: the request fails", func(t *testing.T) {
 		t.Parallel()
-		p := e.open(t, "")
+		p := e.open(t)
 		p.fake.reply("/launch", &fakeReply{cut: true})
 		p.typeInto("launch-text", "fix it")
 		p.clearToast()

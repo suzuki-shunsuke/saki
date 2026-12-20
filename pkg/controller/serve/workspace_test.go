@@ -66,7 +66,7 @@ func TestNewInRepoWorkspace(t *testing.T) {
 			dir := emptyTasksDir(t)
 			writeTask(t, dir, "foo", tt.task)
 			f := &fakeHerdr{workspaces: tt.workspaces}
-			h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, f, nil, newLauncher(f))
+			h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, f, newLauncher(f))
 			got := postNew(t, h, "foo")
 			if diff := cmp.Diff(focusResult{Result: "started", Message: started}, got); diff != "" {
 				t.Errorf("response (-want +got):\n%s", diff)
@@ -119,7 +119,7 @@ func TestNewInRepoWorkspaceFailure(t *testing.T) {
 			t.Parallel()
 			dir := emptyTasksDir(t)
 			writeTask(t, dir, "foo", "name: foo\nrepositories:\n  - https://github.com/aquaproj/ar2\n")
-			h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, tt.herdr, nil, newLauncher(tt.herdr))
+			h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, tt.herdr, newLauncher(tt.herdr))
 			got := postNew(t, h, "foo")
 			if diff := cmp.Diff(tt.want, got); diff != "" {
 				t.Errorf("response (-want +got):\n%s", diff)
@@ -155,7 +155,7 @@ func TestNewInRepoWorkspaceAtOnce(t *testing.T) {
 	dir := emptyTasksDir(t)
 	writeTask(t, dir, "foo", "name: foo\nrepositories:\n  - https://github.com/aquaproj/ar2\n")
 	writeTask(t, dir, "bar", "name: bar\nrepositories:\n  - https://github.com/aquaproj/AR2\n")
-	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, f, nil, newLauncher(f))
+	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, f, newLauncher(f))
 	var wg sync.WaitGroup
 	for _, task := range []string{"foo", "bar"} {
 		wg.Go(func() {

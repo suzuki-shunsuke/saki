@@ -40,7 +40,7 @@ func TestHandlerFingerprint(t *testing.T) {
 	t.Parallel()
 	dir := emptyTasksDir(t)
 	writeTask(t, dir, "alpha", "name: alpha\n")
-	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, nil, nil, nil, serve.WithInstance("abc"))
+	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, nil, nil, serve.WithInstance("abc"))
 	rec, got := getFingerprint(t, h)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
@@ -67,7 +67,7 @@ func TestHandlerFingerprint(t *testing.T) {
 
 func TestHandlerFingerprintHost(t *testing.T) {
 	t.Parallel()
-	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", emptyTasksDir(t), nil, nil, nil, nil)
+	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", emptyTasksDir(t), nil, nil, nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, newRequest("/fingerprint", "evil.example.com"))
 	if rec.Code != http.StatusForbidden {
@@ -93,7 +93,7 @@ func TestHandlerFingerprintFailure(t *testing.T) {
 	dir := emptyTasksDir(t)
 	writeTask(t, dir, "alpha", "name: alpha\n")
 	var logs bytes.Buffer
-	h := serve.NewHandler(slog.New(slog.NewTextHandler(&logs, nil)), "", dir, nil, nil, nil, nil)
+	h := serve.NewHandler(slog.New(slog.NewTextHandler(&logs, nil)), "", dir, nil, nil, nil)
 	moved := dir + ".moved"
 	if err := os.Rename(dir, moved); err != nil {
 		t.Fatal(err)
@@ -139,7 +139,7 @@ func TestHandlerPageReloadAttrs(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, nil, nil, nil, tt.opts...)
+			h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, nil, nil, tt.opts...)
 			m := bodyAttrs.FindStringSubmatch(getIndex(h).Body.String())
 			if m == nil {
 				t.Fatal("the page has no body with the attributes of the automatic update")
@@ -158,8 +158,8 @@ func TestHandlerPageReloadAttrs(t *testing.T) {
 func TestHandlerInstancePerHandler(t *testing.T) {
 	t.Parallel()
 	dir := emptyTasksDir(t)
-	_, a := getFingerprint(t, serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, nil, nil, nil))
-	_, b := getFingerprint(t, serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, nil, nil, nil))
+	_, a := getFingerprint(t, serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, nil, nil))
+	_, b := getFingerprint(t, serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, nil, nil))
 	if a.Instance == b.Instance {
 		t.Errorf("two handlers have the same instance %q", a.Instance)
 	}

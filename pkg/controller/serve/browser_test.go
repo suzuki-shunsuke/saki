@@ -127,7 +127,7 @@ func browserTasks(t *testing.T) string {
 // the tests of the automatic update have their own server.
 func serveTasks(t *testing.T, tasksDir string) string {
 	t.Helper()
-	srv := httptest.NewServer(serve.NewHandler(slog.New(slog.DiscardHandler), "", tasksDir, nil, nil, nil, nil, serve.WithReloadInterval(0)))
+	srv := httptest.NewServer(serve.NewHandler(slog.New(slog.DiscardHandler), "", tasksDir, nil, nil, nil, serve.WithReloadInterval(0)))
 	t.Cleanup(srv.Close)
 	return srv.URL + "/"
 }
@@ -399,7 +399,7 @@ type pageState struct {
 	ReloadStatus *string `json:"reloadStatus"`
 	// Statuses are the status of each task in the list, keyed by its directory.
 	Statuses map[string]string `json:"statuses"`
-	// Buttons are the labels of the buttons of each row, keyed by "<directory>/<mo|new|open>".
+	// Buttons are the labels of the buttons of each row, keyed by "<directory>/<docs|new|open>".
 	// The label of a button which can't be clicked ends with " (disabled)".
 	Buttons map[string]string `json:"buttons"`
 }
@@ -461,7 +461,7 @@ const stateJS = `(() => {
     reloadStatus: shown(el("reload-status")) ? el("reload-status").textContent : null,
     statuses: Object.fromEntries([...document.querySelectorAll("tbody tr")].map((tr) => [tr.dataset.dir, tr.dataset.status])),
     buttons: Object.fromEntries([...document.querySelectorAll("tbody tr")].flatMap((tr) =>
-      ["mo", "new", "open"].map((kind) => {
+      ["docs", "new", "open"].map((kind) => {
         const b = tr.querySelector("." + kind + "-button");
         return [tr.dataset.dir + "/" + kind, b.textContent + (b.disabled ? " (disabled)" : "")];
       }))),

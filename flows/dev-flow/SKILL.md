@@ -426,7 +426,7 @@ At this stage, follow these rules.
 
 ### 4. The Human Decides
 
-1. Open the final documents and the PR Explanation with `mo` in the task's group (`mo --target <task id> tasks/<task id>/<task id>.md tasks/<task id>/pr-explanation.md`). The group is named after the task's directory, the same group `saki serve`'s `mo` button opens, so the documents don't pile up in the `default` group mixed with other tasks'. The human reads the final documents, the decision log in details.md, and the PR Explanation, and asks questions in conversation with the agent. The agent answers and, if needed, reflects the answers in the documents and the PR Explanation (mo reloads automatically on save)
+1. Tell the human that the final documents and the PR Explanation are ready, and that they can be read with the task's `docs` button in `saki serve`, giving the URL of the task's panel: `http://127.0.0.1:8080/?task=<task id>`. Don't open a browser. Write the default port 8080: when the human runs `saki serve` on another port (`--port` or `SAKI_PORT`), the human reads it as theirs. Don't check whether `saki serve` is running; the human starts it if it isn't. The human reads the final documents, the decision log in details.md, and the PR Explanation, and asks questions in conversation with the agent. The agent answers and, if needed, reflects the answers in the documents and the PR Explanation (the panel of `saki serve` shows the saved documents automatically)
 1. The human decides on the pull request
 1. The human decides which Follow-ups become tasks, and the agent creates them
     - Create each as a draft (see "Drafting a Task for Later"). Its overview is reviewed and approved in its own session when it is started
