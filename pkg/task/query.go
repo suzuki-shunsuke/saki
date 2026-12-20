@@ -36,7 +36,8 @@ type Condition struct {
 	Key string
 	// Exclude is true for "-<key>:<values>", which keeps the tasks having none of the values.
 	Exclude bool
-	// Values are the lowercase values, none of them empty.
+	// Values are the lowercase values, none of them empty. A value ending with "*" matches the
+	// field values starting with the value without that one "*" (see Fields.Match).
 	Values []string
 }
 
@@ -53,10 +54,11 @@ var (
 
 // ParseQuery parses a search query. The query is split by spaces (see IsSpace) into
 // lowercase terms. "<key>:a,b" keeps tasks whose field has a or b, and "-<key>:a,b" keeps
-// tasks whose field has neither. Only the first character is taken as "-", and everything
-// after the first ":" is the value, so URLs work. Empty values are dropped, and a condition
-// without values is ignored. Any other term, including "-word" without a known key, is a
-// word.
+// tasks whose field has neither. A value ending with "*" matches by prefix, so
+// "status:human-*" keeps tasks whose status starts with "human-". Only the first character
+// is taken as "-", and everything after the first ":" is the value, so URLs work. Empty
+// values are dropped, and a condition without values is ignored. Any other term, including
+// "-word" without a known key, is a word.
 func ParseQuery(query string) *Query {
 	q := &Query{}
 	for _, t := range strings.FieldsFunc(strings.ToLower(query), IsSpace) {
@@ -125,11 +127,27 @@ func SearchFields(t *Task) Fields {
 	}
 }
 
+// Match reports whether the field key has a value matching the lowercase condition value v.
+// A v ending with "*" matches the values starting with v without that one "*", so "*" alone
+// matches any value. Any other v matches the value equal to it.
+func (f Fields) Match(key, v string) bool {
+	prefix, ok := strings.CutSuffix(v, "*")
+	if !ok {
+		return f.Has(key, v)
+	}
+	for value := range f[key] {
+		if strings.HasPrefix(value, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 // MatchConditions reports whether fields meet every field condition of the query: each
-// condition has a value in the field, and each exclusion has none.
+// condition has a value matching the field (see Fields.Match), and each exclusion has none.
 func (q *Query) MatchConditions(fields Fields) bool {
 	for _, c := range q.Conditions {
-		has := slices.ContainsFunc(c.Values, func(v string) bool { return fields.Has(c.Key, v) })
+		has := slices.ContainsFunc(c.Values, func(v string) bool { return fields.Match(c.Key, v) })
 		if has == c.Exclude {
 			return false
 		}

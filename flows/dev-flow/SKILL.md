@@ -282,7 +282,7 @@ pull_requests:
 
 #### Status Values
 
-The `status` of an implementation task and an investigation task tells the stage and whose turn it is. The prefix tells whose turn: `agent-` while the agent works, `human-` while the task waits for the human (an approval, a decision, a merge, or an answer to a question). So the tasks waiting for the human are listed by filtering `saki serve`'s list with `status:human-overview,human-design,human-impl,human-pr,human-close`.
+The `status` of an implementation task and an investigation task tells the stage and whose turn it is. The prefix tells whose turn: `agent-` while the agent works, `human-` while the task waits for the human (an approval, a decision, a merge, or an answer to a question). So the tasks waiting for the human are listed by filtering `saki serve`'s list with `status:human-*`.
 
 | `status` | Stage | Meaning |
 |----------|-------|---------|
@@ -403,7 +403,7 @@ saki task search herdr -status:cancel type:implementation
 saki task search https://github.com/suzuki-shunsuke/saki/pull/53
 ```
 
-- The query has the syntax of `saki serve`'s search box: words (all must match), and `<key>:<values>` / `-<key>:<values>` for `type`, `status`, `assignee`, `project`, `tag`, `repo`, `issue`, and `pr`. `-word` doesn't exclude a word. Run `saki task search --help` for the details
+- The query has the syntax of `saki serve`'s search box: words (all must match), and `<key>:<values>` / `-<key>:<values>` for `type`, `status`, `assignee`, `project`, `tag`, `repo`, `issue`, and `pr`. A value ending with `*` matches by prefix (e.g. `status:human-*`). `-word` doesn't exclude a word. Run `saki task search --help` for the details
 - Each task in the output has `path` and `documents`, and `matches`, the lines of the documents containing a word. Read `matches` first, and read the documents of the tasks that look related
 - Give the tasks directory's absolute path with `--tasks-dir` when you have moved to another directory, such as a worktree
 
