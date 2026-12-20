@@ -91,6 +91,20 @@ func TestQuery_MatchConditions(t *testing.T) {
 		{name: "issue by the short form", task: tk, query: "issue:o/r#2", want: true},
 		{name: "a project's own name", task: project, query: "project:proj", want: true},
 		{name: "empty type has no value", task: &task.Task{}, query: "-type:implementation", want: true},
+		{name: "prefix", task: tk, query: "status:do*", want: true},
+		{name: "prefix not matched", task: tk, query: "status:agent-*", want: false},
+		{name: "prefix in upper case", task: tk, query: "STATUS:DO*", want: true},
+		{name: "prefix or exact value", task: tk, query: "status:agent-*,done", want: true},
+		{name: "prefix excluded", task: tk, query: "-tag:sa*", want: false},
+		{name: "prefix not excluded", task: tk, query: "-tag:web-*", want: true},
+		{name: "star alone matches any value", task: tk, query: "project:*", want: true},
+		{name: "star alone without a value", task: &task.Task{}, query: "tag:*", want: false},
+		{name: "star alone excludes no value", task: &task.Task{}, query: "-tag:*", want: true},
+		{name: "star in the middle is a character", task: tk, query: "status:d*e", want: false},
+		{name: "only the last star is removed", task: tk, query: "status:do**", want: false},
+		{name: "repo by the prefix of the short form", task: tk, query: "repo:o/*", want: true},
+		{name: "pr by the prefix of the URL", task: tk, query: "pr:https://github.com/o/r/*", want: true},
+		{name: "a project's own name by the prefix", task: project, query: "project:pr*", want: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -31,6 +31,9 @@ compared ignoring case:
   pr. project: also matches a project's own name. repo:, issue:, and pr: match the URL or
   its short form, <owner>/<repo> or <owner>/<repo>#<number>. A condition without values,
   such as tag:, is ignored
+- A value ending with "*" matches the values starting with it without that "*", so
+  status:human-* keeps the tasks whose status starts with human-, and tag:* the tasks with
+  a tag. Only the last "*" is special: a "*" elsewhere is compared as it is
 - Any other term is a word, looked for in the name, the description, and the documents of
   the task: the main document (<task id>.md, or README.md, or review.md for pr-review),
   details.md, and pr-explanation.md. The URL of a pull request or an issue also matches the

@@ -268,6 +268,9 @@ func TestBrowserSearch(t *testing.T) { //nolint:funlen // one table of queries
 		{query: "-status:done", rows: []string{"Alpha", "beta", "delta", "proj"}},
 		{query: "-status:doing,todo", rows: []string{"beta", "gamma"}},
 		{query: "status:in-review", rows: []string{"beta"}},
+		// A value ending with "*" matches by prefix.
+		{query: "status:do*", rows: []string{"Alpha", "gamma", "proj"}},
+		{query: "-status:do*", rows: []string{"beta", "delta"}},
 		{query: "type:investigation", rows: []string{"beta"}},
 		{query: "type:project", rows: []string{"proj"}},
 		{query: "project:proj", rows: []string{"beta", "gamma", "proj"}},

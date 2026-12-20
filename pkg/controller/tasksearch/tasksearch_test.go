@@ -136,6 +136,12 @@ func TestSearch_order(t *testing.T) { //nolint:funlen
 			total: 3,
 		},
 		{
+			name:  "prefix",
+			query: "status:agent-*",
+			want:  []summary{{ID: "tab_label"}},
+			total: 1,
+		},
+		{
 			name:  "exclusion",
 			query: "herdr -status:done,draft",
 			want:  []summary{{ID: "tab_label", Score: 1}},
