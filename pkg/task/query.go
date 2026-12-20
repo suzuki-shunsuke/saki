@@ -6,9 +6,8 @@ import (
 	"strings"
 )
 
-// The search query syntax is the same as the search box of saki serve (the functions terms,
-// parseQuery, matches, and rowFields of pkg/controller/serve/index.html). Keep the two in
-// step.
+// The search query is used by saki task search and by the search box of saki serve, which
+// searches on the server with pkg/controller/tasksearch.
 
 // Query is a parsed search query.
 type Query struct {

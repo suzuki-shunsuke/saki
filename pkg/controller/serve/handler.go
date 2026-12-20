@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/suzuki-shunsuke/saki/pkg/controller/tasksearch"
 	"github.com/suzuki-shunsuke/saki/pkg/task"
 )
 
@@ -37,33 +38,14 @@ type cell struct {
 	Items []item
 }
 
-// row is a row of the task list. The fields other than Cells are what the search box
-// matches. Assignees, Tags, Repos, Issues, and PRs are values separated by newlines.
+// row is a row of the task list.
 type row struct {
 	// Dir is the task's directory name, which the row's buttons send to the server.
-	Dir         string
-	Name        string
-	Description string
-	Status      string
-	Type        string
-	Assignees   string
-	// Project is the values project: matches, separated by newlines: the project the task
-	// belongs to, and the task's own name if it is a project, so that a project is listed
-	// with its tasks.
-	Project string
-	Tags    string
-	Repos   string
-	Issues  string
-	PRs     string
+	Dir string
 	// HasParentSession tells that the task has a parent_session, so that its parent button
 	// is enabled.
 	HasParentSession bool
 	Cells            []cell
-}
-
-// searchValues returns the values assignee: or tag: matches, separated by newlines.
-func searchValues(values []string) string {
-	return strings.Join(values, "\n")
 }
 
 type pageData struct {
@@ -77,8 +59,15 @@ type pageData struct {
 	// ReloadInterval is how often the page asks whether the tasks have changed, in
 	// milliseconds. Zero turns the automatic update off.
 	ReloadInterval int64
-	Columns        []column
-	Rows           []row
+	// Query is the query of the search box the rows were made for, as it was given.
+	Query string
+	// Filtering tells that the query has a word or a field condition, so that the rows may
+	// be fewer than the tasks.
+	Filtering bool
+	// Total is the number of the tasks, before the query filters them.
+	Total   int
+	Columns []column
+	Rows    []row
 }
 
 // columns are the columns of the task list, in the order they are shown.
@@ -166,9 +155,10 @@ func NewHandler(logger *slog.Logger, version, tasksDir string, initialFailures [
 		cfg.instance = newInstanceID()
 	}
 	reporter := newFailureReporter(logger, initialFailures)
+	docReporter := newDocumentReporter(logger)
 	fpReporter := &fingerprintReporter{logger: logger}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		// The fingerprint is taken before the tasks are read, so that a change made while they
 		// are read changes the fingerprint the page compares next, rather than being missed.
 		fp, err := task.Fingerprint(tasksDir)
@@ -181,12 +171,17 @@ func NewHandler(logger *slog.Logger, version, tasksDir string, initialFailures [
 			serveReadError(w, logger, err)
 			return
 		}
+		query := r.URL.Query().Get("q")
+		tasks, filtering := searchTasks(tasksDir, result.Tasks, query, docReporter)
 		serveIndex(w, logger, &pageData{
 			Version:        version,
 			Instance:       cfg.instance,
 			Fingerprint:    fp,
 			ReloadInterval: cfg.reloadInterval.Milliseconds(),
-		}, result.Tasks)
+			Query:          query,
+			Filtering:      filtering,
+			Total:          len(result.Tasks),
+		}, tasks)
 	})
 	mux.HandleFunc("GET /fingerprint", func(w http.ResponseWriter, _ *http.Request) {
 		serveFingerprint(w, fpReporter, cfg.instance, tasksDir)
@@ -209,6 +204,25 @@ func NewHandler(logger *slog.Logger, version, tasksDir string, initialFailures [
 	return checkHost(mux)
 }
 
+// searchTasks returns the tasks matching the query of the search box, in the order saki task
+// search returns them: the most relevant first for a query with words, and in the order of
+// tasks otherwise. A query without a word or a field condition keeps every task, and reports
+// false, unlike saki task search, which fails.
+func searchTasks(tasksDir string, tasks []*task.Task, query string, docReporter *documentReporter) ([]*task.Task, bool) {
+	q := task.ParseQuery(query)
+	if q.IsEmpty() {
+		docReporter.forget(tasks)
+		return tasks, false
+	}
+	hits := tasksearch.Find(q, tasksDir, tasks, docReporter.report)
+	docReporter.forget(tasks)
+	matched := make([]*task.Task, 0, len(hits))
+	for _, h := range hits {
+		matched = append(matched, h.Task)
+	}
+	return matched, true
+}
+
 // serveReadError responds to a request of the page when the tasks directory can't be read.
 func serveReadError(w http.ResponseWriter, logger *slog.Logger, err error) {
 	// The tasks directory was removed or became unreadable after startup.
@@ -228,16 +242,6 @@ func serveIndex(w http.ResponseWriter, logger *slog.Logger, data *pageData, task
 		}
 		data.Rows = append(data.Rows, row{
 			Dir:              t.Dir,
-			Name:             t.Name,
-			Description:      t.Description,
-			Status:           t.Status,
-			Type:             t.Type,
-			Assignees:        searchValues(t.Assignees),
-			Project:          searchValues(task.ProjectValues(t)),
-			Tags:             searchValues(t.Tags),
-			Repos:            searchValues(task.SearchURLs(t.Repositories)),
-			Issues:           searchValues(task.SearchURLs(t.Issues)),
-			PRs:              searchValues(task.SearchURLs(t.PullRequests)),
 			HasParentSession: t.ParentSession != "",
 			Cells:            cells,
 		})

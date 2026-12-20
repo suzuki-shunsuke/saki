@@ -342,6 +342,7 @@ func TestBrowserSearch(t *testing.T) { //nolint:funlen // one table of queries
 		checkState(t, "composing", p.state(), composing)
 
 		p.commit("1")
+		p.waitSearched()
 		checkState(t, "committed", p.state(), map[string]any{
 			"query": "task1", "pageInfo": "Page 1 of 1", "rows": []string{"task10", "task11"},
 			"count": "1-2 of 2 tasks (filtered from 11)", "urlQuery": "task1",

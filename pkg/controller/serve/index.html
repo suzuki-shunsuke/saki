@@ -111,7 +111,7 @@ th {
   color: #fff;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
-.hidden, .filtered-out, .paged-out {
+.hidden, .paged-out {
   display: none;
 }
 tr.doc-shown {
@@ -274,7 +274,7 @@ body.panel-resizing, body.panel-resizing * {
 }
 </style>
 </head>
-<body data-instance="{{.Instance}}" data-fingerprint="{{.Fingerprint}}" data-reload-interval="{{.ReloadInterval}}">
+<body data-instance="{{.Instance}}" data-fingerprint="{{.Fingerprint}}" data-reload-interval="{{.ReloadInterval}}" data-query="{{.Query}}" data-filtering="{{.Filtering}}" data-total="{{.Total}}">
 <div id="main">
 <header id="header">
 <span id="logo">saki</span>
@@ -287,7 +287,7 @@ body.panel-resizing, body.panel-resizing * {
 <button type="submit" id="launch-button" disabled>Create task</button>
 </form>
 <div id="search-box">
-<input type="search" id="search" placeholder="Filter by name or description, or by type:, status:, assignee:, project:, tag:, repo:, issue:, pr:" aria-label="Filter by name or description, or by type:, status:, assignee:, project:, tag:, repo:, issue:, pr:" autocomplete="off">
+<input type="search" id="search" placeholder="Search the name, description, and documents, or filter by type:, status:, assignee:, project:, tag:, repo:, issue:, pr:" aria-label="Search the name, description, and documents, or filter by type:, status:, assignee:, project:, tag:, repo:, issue:, pr:" autocomplete="off">
 <button type="button" id="save-query" title="Save the query in the search box with a name" disabled>Save</button>
 <span id="search-count" aria-live="polite"></span>
 <span id="pager">
@@ -318,7 +318,7 @@ body.panel-resizing, body.panel-resizing * {
 <tr>{{range .Columns}}<th data-col="{{.Key}}">{{.Key}}</th>{{end}}</tr>
 </thead>
 <tbody>
-{{range .Rows}}{{$hasParentSession := .HasParentSession}}<tr data-dir="{{.Dir}}" data-name="{{.Name}}" data-description="{{.Description}}" data-type="{{.Type}}" data-status="{{.Status}}" data-assignees="{{.Assignees}}" data-project="{{.Project}}" data-tags="{{.Tags}}" data-repos="{{.Repos}}" data-issues="{{.Issues}}" data-prs="{{.PRs}}">{{range .Cells}}<td data-col="{{.Key}}">{{if eq .Key "name"}}<button type="button" class="docs-button" title="Show the documents in the panel">docs</button>{{if $hasParentSession}}<button type="button" class="parent-button" title="Open the Claude Code session that created this task (parent_session in task.yaml): focus its herdr pane, or resume it in a new herdr tab if it has no pane">parent</button>{{else}}<button type="button" class="parent-button" title="This task has no parent_session" disabled>parent</button>{{end}}<button type="button" class="open-button" title="Open the Claude Code session of this task (session in task.yaml): focus its herdr pane, resume it in a new herdr tab if it has no pane, or start a new session if the task has none">open</button>{{end}}{{range .Items}}<div>{{if .URL}}<a href="{{.URL}}" title="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}</div>{{end}}</td>{{end}}</tr>
+{{range .Rows}}{{$hasParentSession := .HasParentSession}}<tr data-dir="{{.Dir}}">{{range .Cells}}<td data-col="{{.Key}}">{{if eq .Key "name"}}<button type="button" class="docs-button" title="Show the documents in the panel">docs</button>{{if $hasParentSession}}<button type="button" class="parent-button" title="Open the Claude Code session that created this task (parent_session in task.yaml): focus its herdr pane, or resume it in a new herdr tab if it has no pane">parent</button>{{else}}<button type="button" class="parent-button" title="This task has no parent_session" disabled>parent</button>{{end}}<button type="button" class="open-button" title="Open the Claude Code session of this task (session in task.yaml): focus its herdr pane, resume it in a new herdr tab if it has no pane, or start a new session if the task has none">open</button>{{end}}{{range .Items}}<div>{{if .URL}}<a href="{{.URL}}" title="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}</div>{{end}}</td>{{end}}</tr>
 {{end}}</tbody>
 </table>
 <p id="no-match" hidden>No tasks match.</p>
@@ -387,114 +387,106 @@ body.panel-resizing, body.panel-resizing * {
   });
 })();
 
-(() => {
-  // The search box filters the rows as it's typed. A task must match every term. A word
-  // is looked for in the name and the description; the URL of a pull request or an issue
-  // also matches a task with the same number of that repository in its pull_requests or
-  // issues (pull and issues aren't told apart), and the URL of any other page in a
-  // repository matches a task with that repository in its repositories. "<key>:<values>"
-  // and "-<key>:<values>" keep or drop tasks by a field (see parseQuery and matches). The
-  // matched rows are paged, the query and the page are kept in the URL, and queries can be
-  // saved with a name.
+// rowSource gets the rows of the list from saki serve and replaces the rows of the page with
+// them, for both the search box and the automatic update. saki serve searches: the page
+// gets "/?q=<query>", whose rows are the tasks matching the query in the order of saki task
+// search, and whose body tells the query (data-query), whether it filters (data-filtering),
+// and the number of all the tasks (data-total). It also keeps the status shown in the header:
+// that saki serve was restarted, which stays, and that a search or an update failed.
+const rowSource = (() => {
+  const tbody = document.querySelector("tbody");
+  const statusEl = document.getElementById("reload-status");
+  const instance = document.body.dataset.instance;
+  let stopped = false;
+  let searchFailed = false;
+  let reloadFailed = false;
+
+  const showStatus = () => {
+    let text = "";
+    if (stopped) {
+      text = "saki serve was restarted. Reload the page.";
+    } else if (searchFailed) {
+      text = "Can't search the tasks on saki serve";
+    } else if (reloadFailed) {
+      text = "Can't update the list from saki serve";
+    }
+    statusEl.textContent = text;
+    statusEl.hidden = text === "";
+  };
+
+  // stop stops getting rows for good and asks for a reload: saki serve was restarted, or
+  // replaced with a version without the automatic update, so its rows may not fit this page.
+  const stop = () => {
+    stopped = true;
+    showStatus();
+  };
+
+  // busy reports whether replacing the rows now would make an open or parent button waiting
+  // for its result clickable again, and a double click could open two tabs.
+  const busy = () => tbody.querySelector(".parent-button[data-pending], .open-button[data-pending]") !== null;
+
+  // fetchPage gets the page of the list for the query. It returns null when saki serve was
+  // restarted (and stops), and throws when it can't get the page.
+  const fetchPage = async (query, signal) => {
+    const url = query === "" ? "/" : `/?q=${encodeURIComponent(query)}`;
+    const res = await fetch(url, { cache: "no-store", signal });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+    if (doc.body.dataset.instance !== instance) {
+      stop();
+      return null;
+    }
+    if (doc.querySelector("tbody") === null) {
+      throw new Error("the page has no list");
+    }
+    return doc;
+  };
+
+  // replace replaces the rows with those of a page got by fetchPage, and copies what its body
+  // tells of them. The tbody itself is kept, so the listeners of the row buttons keep
+  // working. resetPage tells the list to show the first page (a new query) rather than keep
+  // the page (an update of the same query).
+  const replace = (doc, resetPage) => {
+    tbody.replaceChildren(...doc.querySelector("tbody").children);
+    for (const key of ["fingerprint", "query", "filtering", "total"]) {
+      document.body.dataset[key] = doc.body.dataset[key] ?? "";
+    }
+    document.dispatchEvent(new CustomEvent("saki:rows-replaced", { detail: { resetPage } }));
+  };
+
+  return {
+    fetchPage,
+    replace,
+    busy,
+    stop,
+    isStopped: () => stopped,
+    setSearchFailed: (v) => {
+      searchFailed = v;
+      showStatus();
+    },
+    setReloadFailed: (v) => {
+      reloadFailed = v;
+      showStatus();
+    },
+  };
+})();
+
+const listSearch = (() => {
+  // The search box searches the tasks on saki serve (see rowSource), with the same query
+  // syntax and order as saki task search: words are looked for in the name, the description,
+  // and the documents, and the most relevant come first; a query without words keeps the
+  // order of the list. The page doesn't parse the query. The search runs 0.2 seconds after
+  // the typing stops, and at once when a saved query is chosen. The rows shown are paged, the
+  // query of the rows shown and the page are kept in the URL, and queries can be saved with a
+  // name.
   const input = document.getElementById("search");
   const count = document.getElementById("search-count");
   const noMatch = document.getElementById("no-match");
-  // rows are replaced when the automatic update replaces the rows of the list.
+  // rows are replaced when the rows of the list are replaced.
   let rows = [...document.querySelectorAll("tbody tr")];
-
-  // terms splits the query by white space (including full-width spaces) into lowercase
-  // terms. An empty or blank query has no terms.
-  const terms = (query) => query.trim().toLowerCase().split(/\s+/u).filter((t) => t !== "");
-
-  // fieldKeys are the keys of "<key>:<values>", each with the data attribute of the row
-  // holding the values it matches.
-  const fieldKeys = ["type", "status", "assignee", "project", "tag", "repo", "issue", "pr"];
-
-  // githubRefPattern matches the URL of a GitHub pull request or issue, optionally followed
-  // by a path, a query, or a fragment (.../pull/1/files, .../pull/1#issuecomment-2).
-  const githubRefPattern = /^https:\/\/github\.com\/([^/?#]+)\/([^/?#]+)\/(?:pull|issues)\/([0-9]+)(?:[/?#].*)?$/u;
-
-  // githubRef returns <owner>/<repo>#<number> of a lowercase term that is the URL of a GitHub
-  // pull request or issue, and null for any other term. A pull request and an issue share
-  // the numbers of a repository, so pull and issues aren't told apart.
-  const githubRef = (t) => {
-    const m = githubRefPattern.exec(t);
-    return m ? `${m[1]}/${m[2]}#${m[3]}` : null;
-  };
-
-  // githubRepoPattern matches the URL of a GitHub repository, optionally followed by a path, a
-  // query, or a fragment, so the URL of any page in the repository (.../tree/main/pkg,
-  // .../pulls, ...?tab=readme-ov-file) matches.
-  const githubRepoPattern = /^https:\/\/github\.com\/([^/?#]+)\/([^/?#]+)(?:[/?#].*)?$/u;
-
-  // githubRepo returns <owner>/<repo> of a lowercase term that is the URL of a page in a GitHub
-  // repository, and null for any other term. Callers check githubRef first, because the URL
-  // of a pull request or an issue matches too.
-  const githubRepo = (t) => {
-    const m = githubRepoPattern.exec(t);
-    return m ? `${m[1]}/${m[2]}` : null;
-  };
-
-  // parseQuery splits the lowercase terms into field conditions and the other words.
-  // "<key>:a,b" keeps tasks whose field has a or b, and "-<key>:a,b" keeps tasks whose field
-  // has neither. Only the first character is taken as "-", so hyphens in values (in-review)
-  // are part of them, and everything after the first ":" is the value, so URLs work
-  // (pr:https://...). Empty values are dropped, and a condition without values is ignored so
-  // that the list doesn't go empty while "tag:" is being typed. Each word keeps the
-  // <owner>/<repo>#<number> of a pull request or issue URL as ref (null otherwise), and the
-  // <owner>/<repo> of the URL of any other page in a repository as repo (null otherwise).
-  const parseQuery = (ts) => {
-    const q = { conditions: [], words: [] };
-    for (const t of ts) {
-      const exclude = t.startsWith("-");
-      const body = exclude ? t.slice(1) : t;
-      const i = body.indexOf(":");
-      const key = i < 0 ? "" : body.slice(0, i);
-      if (!fieldKeys.includes(key)) {
-        const ref = githubRef(t);
-        q.words.push({ text: t, ref, repo: ref === null ? githubRepo(t) : null });
-        continue;
-      }
-      const values = body.slice(i + 1).split(",").filter((v) => v !== "");
-      if (values.length > 0) {
-        q.conditions.push({ key, exclude, values });
-      }
-    }
-    return q;
-  };
-
-  // matches reports whether a task meets every condition of the query: each word is in the
-  // name or the description (or, for a pull request or issue URL, the same pull request or
-  // issue is in the task's pull_requests or issues, and for the URL of another page in a
-  // repository, the same repository is in the task's repositories), each field condition has
-  // a value in the task's field, and no field exclusion has one. Everything is compared
-  // ignoring case. With no conditions, every task matches. fields maps each key to the task's
-  // values of the field (lowercase).
-  const matches = (q, name, description, fields) => {
-    const n = name.toLowerCase();
-    const d = description.toLowerCase();
-    return q.words.every((w) => n.includes(w.text) || d.includes(w.text) ||
-        (w.ref !== null && (fields.pr.has(w.ref) || fields.issue.has(w.ref))) ||
-        (w.repo !== null && fields.repo.has(w.repo))) &&
-      q.conditions.every((c) => c.values.some((v) => fields[c.key].has(v)) !== c.exclude);
-  };
-
-  // rowFields returns the values each key matches for a row. type and status are one value
-  // (none if empty) and aren't split, so that status is compared as before; the others are
-  // newline-separated lists.
-  const rowFields = (tr) => {
-    const list = (s) => new Set((s ?? "").toLowerCase().split("\n").filter((v) => v !== ""));
-    return {
-      type: new Set(tr.dataset.type ? [tr.dataset.type.toLowerCase()] : []),
-      status: new Set(tr.dataset.status ? [tr.dataset.status.toLowerCase()] : []),
-      assignee: list(tr.dataset.assignees),
-      project: list(tr.dataset.project),
-      tag: list(tr.dataset.tags),
-      repo: list(tr.dataset.repos),
-      issue: list(tr.dataset.issues),
-      pr: list(tr.dataset.prs),
-    };
-  };
+  const searchDelay = 200;
 
   // pageSizes are the choices of the page size. "all" puts every task on one page.
   const pageSizes = ["10", "30", "50", "100", "all"];
@@ -555,48 +547,36 @@ body.panel-resizing, body.panel-resizing * {
     }
   };
 
-  // render filters the rows by the query, shows the rows of the current page, and updates
-  // the count, the pager, and the URL.
+  // render shows the rows of the current page, and updates the count, the pager, and the
+  // URL. The rows are already the tasks matching the query of the rows shown.
   const render = () => {
-    const q = parseQuery(terms(input.value));
-    const matchedRows = [];
-    for (const tr of rows) {
-      const ok = matches(q, tr.dataset.name ?? "", tr.dataset.description ?? "", rowFields(tr));
-      tr.classList.toggle("filtered-out", !ok);
-      if (ok) {
-        matchedRows.push(tr);
-      }
-    }
     const size = parsePageSize(pageSizeSelect.value);
-    const range = pageRange(matchedRows.length, page, size);
+    const range = pageRange(rows.length, page, size);
     page = range.page;
-    matchedRows.forEach((tr, i) => {
+    rows.forEach((tr, i) => {
       tr.classList.toggle("paged-out", i < range.start - 1 || i >= range.end);
     });
-    for (const tr of rows) {
-      if (tr.classList.contains("filtered-out")) {
-        tr.classList.remove("paged-out");
-      }
-    }
-    const filtering = q.words.length > 0 || q.conditions.length > 0;
-    count.textContent = countText(range, matchedRows.length, rows.length, filtering);
-    noMatch.hidden = matchedRows.length !== 0;
+    const total = Number(document.body.dataset.total);
+    const filtering = document.body.dataset.filtering === "true";
+    count.textContent = countText(range, rows.length, total, filtering);
+    noMatch.hidden = rows.length !== 0;
     pageInfo.textContent = `Page ${range.page} of ${range.pages}`;
     prev.disabled = range.page <= 1;
     next.disabled = range.page >= range.pages;
     updateURL();
-    syncSelected();
   };
 
-  // updateURL keeps the query and the page in the URL without adding a history entry, so
-  // that a reload keeps them. q is removed only when the box is empty, and page on the
-  // first page.
+  // updateURL keeps the query of the rows shown and the page in the URL without adding a
+  // history entry, so that a reload shows the same list. The text being typed isn't written
+  // until its search shows its rows. q is removed only when the query is empty, and page on
+  // the first page.
   const updateURL = () => {
     const url = new URL(location.href);
-    if (input.value === "") {
+    const query = document.body.dataset.query ?? "";
+    if (query === "") {
       url.searchParams.delete("q");
     } else {
-      url.searchParams.set("q", input.value);
+      url.searchParams.set("q", query);
     }
     if (page === 1) {
       url.searchParams.delete("page");
@@ -606,22 +586,99 @@ body.panel-resizing, body.panel-resizing * {
     history.replaceState(null, "", url);
   };
 
-  // A new query or page size starts from the first page.
+  // A new page size starts from the first page.
   const restart = () => {
     page = 1;
     render();
   };
 
-  // onQuery starts from the first page only when the query changed, so that an input
-  // method event which leaves the text as it was (e.g. a canceled composition) keeps the
-  // page.
+  // lastQuery is the committed query: the text of the box, except while an input method is
+  // composing it. The rows shown are those of document.body.dataset.query, which differs from
+  // lastQuery until the search of lastQuery shows its rows.
   let lastQuery = "";
-  const onQuery = () => {
+  // searchTimer waits for the typing to stop, searchAbort aborts the search running, and held
+  // is the page got by the search, held while an open or parent button waits for its result.
+  let searchTimer = null;
+  let searchAbort = null;
+  let held = null;
+
+  // cancelSearch forgets the search waiting, running, or held.
+  const cancelSearch = () => {
+    clearTimeout(searchTimer);
+    searchTimer = null;
+    if (searchAbort !== null) {
+      searchAbort.abort();
+      searchAbort = null;
+    }
+    held = null;
+  };
+
+  // flush shows the rows of the held search unless a button waits for its result; the
+  // buttons tell when they're done with the saki:buttons-idle event.
+  const flush = () => {
+    if (held === null || rowSource.busy()) {
+      return;
+    }
+    const doc = held;
+    held = null;
+    rowSource.setSearchFailed(false);
+    rowSource.replace(doc, true);
+  };
+  document.addEventListener("saki:buttons-idle", flush);
+
+  // runSearch searches lastQuery. The result of a search whose query has changed since is
+  // dropped: changing the query aborts it.
+  const runSearch = async () => {
+    const ctrl = new AbortController();
+    searchAbort = ctrl;
+    let doc;
+    try {
+      doc = await rowSource.fetchPage(lastQuery, ctrl.signal);
+    } catch {
+      if (searchAbort === ctrl) {
+        searchAbort = null;
+        rowSource.setSearchFailed(true);
+      }
+      return;
+    }
+    if (searchAbort !== ctrl) {
+      return;
+    }
+    searchAbort = null;
+    if (doc === null) {
+      // saki serve was restarted.
+      return;
+    }
+    held = doc;
+    flush();
+  };
+
+  // search searches lastQuery after delay milliseconds, forgetting the search of an older
+  // query.
+  const search = (delay) => {
+    cancelSearch();
+    if (rowSource.isStopped()) {
+      return;
+    }
+    if (delay === 0) {
+      runSearch();
+      return;
+    }
+    searchTimer = setTimeout(() => {
+      searchTimer = null;
+      runSearch();
+    }, delay);
+  };
+
+  // onQuery searches only when the committed query changed, so that an input method event
+  // which leaves the text as it was (e.g. a canceled composition) keeps the list and the page.
+  const onQuery = (delay) => {
+    syncSelected();
     if (input.value === lastQuery) {
       return;
     }
     lastQuery = input.value;
-    restart();
+    search(delay);
   };
 
   prev.addEventListener("click", () => {
@@ -644,19 +701,19 @@ body.panel-resizing, body.panel-resizing * {
   });
   input.addEventListener("compositionend", () => {
     composing = false;
-    onQuery();
+    onQuery(searchDelay);
   });
   input.addEventListener("input", () => {
     if (composing) {
       return;
     }
-    onQuery();
+    onQuery(searchDelay);
   });
 
   // Saved queries are queries kept with a name in the browser, so that a query used often is
   // put in the search box by choosing its name in the dropdown. The dropdown always shows the
   // name of the query in the search box, so it never disagrees with the box. The functions
-  // below are defined before the first render, which calls syncSelected.
+  // below are defined before the first call of syncSelected.
   const savedKey = "saki.tasks.savedQueries";
   const saveButton = document.getElementById("save-query");
   const savedBox = document.getElementById("saved-queries-box");
@@ -739,14 +796,14 @@ body.panel-resizing, body.panel-resizing * {
     deleteButton.disabled = e === undefined;
   };
 
-  // Choosing a name puts its query in the search box and filters as typing it does. The
-  // assignment fires no input event, so onQuery is called directly; it does nothing for the
-  // query already in the box, and syncSelected then shows that query's name again.
+  // Choosing a name puts its query in the search box and searches at once. The assignment
+  // fires no input event, so onQuery is called directly; it doesn't search the query already
+  // in the box, and syncSelected then shows that query's name again.
   savedSelect.addEventListener("change", () => {
     const e = saved.find((x) => x.name === savedSelect.value);
     if (e !== undefined) {
       input.value = e.query;
-      onQuery();
+      onQuery(0);
     }
     syncSelected();
   });
@@ -807,13 +864,30 @@ body.panel-resizing, body.panel-resizing * {
   pageSizeSelect.value = pageSizes.includes(stored) ? stored : defaultPageSize;
   page = parsePage(params.get("page"));
   render();
+  syncSelected();
 
-  // The automatic update replaced the rows: filter and page the new rows. The query and the
-  // page are kept, and the page moves to the last one if it no longer exists.
-  document.addEventListener("saki:rows-replaced", () => {
+  // The rows were replaced: page the new rows. A search shows the first page; the automatic
+  // update keeps the page, which moves to the last one if it no longer exists.
+  document.addEventListener("saki:rows-replaced", (e) => {
     rows = [...document.querySelectorAll("tbody tr")];
+    if (e.detail?.resetPage) {
+      page = 1;
+    }
     render();
   });
+
+  return {
+    // retry searches lastQuery again if its search failed: the rows shown aren't of it, and
+    // no search waits or runs. The automatic update calls it at each check.
+    retry: () => {
+      if (searchTimer !== null || searchAbort !== null || held !== null) {
+        return;
+      }
+      if ((document.body.dataset.query ?? "") !== lastQuery) {
+        search(0);
+      }
+    },
+  };
 })();
 
 // The results of requests (focusing a pane, starting Claude Code) pop up for a few seconds,
@@ -1566,6 +1640,9 @@ const postJSON = (path, body) => fetch(path, {
       delete button.dataset.pending;
       button.disabled = false;
       button.textContent = kind.label;
+      if (!rowSource.busy()) {
+        document.dispatchEvent(new Event("saki:buttons-idle"));
+      }
     }
   });
 })();
@@ -1659,35 +1736,30 @@ const postJSON = (path, body) => fetch(path, {
 (() => {
   // The list is updated without a reload. The page asks saki serve for the fingerprint of the
   // tasks directory at an interval, and only when it differs from the one the list was read
-  // with, it gets the page again and replaces the rows of the list with its rows. The tbody
-  // itself is kept, so the listeners of the row buttons keep working, and nothing outside it
-  // is touched, so the text being typed, the query, and the scroll position are kept.
-  // Asking stops while the tab is hidden, and once saki serve has been restarted, as the new
-  // rows may not fit this page.
+  // with, it gets the rows of the query of the rows shown again and replaces the rows of the
+  // list with them, keeping the page (see rowSource). Nothing outside the rows is touched, so
+  // the text being typed, the query, and the scroll position are kept. Asking stops while the
+  // tab is hidden, and once saki serve has been restarted, as the new rows may not fit this
+  // page. Each check also retries the search of the search box if it failed.
   const interval = Number(document.body.dataset.reloadInterval);
   if (!(interval > 0)) {
     return;
   }
   const tbody = document.querySelector("tbody");
-  const status = document.getElementById("reload-status");
   const instance = document.body.dataset.instance;
 
   let timer = null;
   let running = false;
-  let stopped = false;
 
-  const showStatus = (text) => {
-    status.textContent = text;
-    status.hidden = text === "";
-  };
+  // stopped reports whether asking stopped for good: saki serve was restarted, or replaced
+  // with a version without the automatic update. A search may find it too.
+  const stopped = () => rowSource.isStopped();
 
-  // stop stops asking for good and asks for a reload: saki serve was restarted, or replaced
-  // with a version without the automatic update.
+  // stop stops asking for good and asks for a reload.
   const stop = () => {
-    stopped = true;
+    rowSource.stop();
     clearTimeout(timer);
     timer = null;
-    showStatus("saki serve was restarted. Reload the page.");
   };
 
   // busy reports whether replacing the rows now would lose what the user is doing: an open or
@@ -1696,7 +1768,7 @@ const postJSON = (path, body) => fetch(path, {
   // after moving to another window (e.g. to paste what was copied) it would otherwise stop
   // the update until the page is clicked.
   const busy = () => {
-    if (tbody.querySelector(".parent-button[data-pending], .open-button[data-pending]") !== null) {
+    if (rowSource.busy()) {
       return true;
     }
     if (!document.hasFocus()) {
@@ -1721,6 +1793,7 @@ const postJSON = (path, body) => fetch(path, {
     if (busy()) {
       return false;
     }
+    listSearch.retry();
     const res = await fetch("/fingerprint", { cache: "no-store" });
     if (res.status === 404) {
       stop();
@@ -1737,27 +1810,19 @@ const postJSON = (path, body) => fetch(path, {
     if (body.fingerprint === document.body.dataset.fingerprint) {
       return true;
     }
-    const pageRes = await fetch("/", { cache: "no-store" });
-    if (!pageRes.ok) {
-      throw new Error(`HTTP ${pageRes.status}`);
-    }
-    const doc = new DOMParser().parseFromString(await pageRes.text(), "text/html");
-    if (doc.body.dataset.instance !== instance) {
-      stop();
+    const query = document.body.dataset.query ?? "";
+    const doc = await rowSource.fetchPage(query);
+    if (doc === null) {
+      // saki serve was restarted.
       return true;
     }
-    const newBody = doc.querySelector("tbody");
-    if (newBody === null) {
-      throw new Error("the page has no list");
-    }
-    // A button may have been clicked or text selected while the page was got: keep the
-    // fingerprint as it was, so that the next check gets the page again.
-    if (busy()) {
+    // A button may have been clicked or text selected while the page was got, or a search
+    // may have shown the rows of another query: keep the fingerprint as it was, so that the
+    // next check gets the page again.
+    if (busy() || (document.body.dataset.query ?? "") !== query) {
       return true;
     }
-    tbody.replaceChildren(...newBody.children);
-    document.body.dataset.fingerprint = doc.body.dataset.fingerprint;
-    document.dispatchEvent(new Event("saki:rows-replaced"));
+    rowSource.replace(doc, false);
     return true;
   };
 
@@ -1765,7 +1830,7 @@ const postJSON = (path, body) => fetch(path, {
   const schedule = () => {
     clearTimeout(timer);
     timer = null;
-    if (stopped || document.hidden) {
+    if (stopped() || document.hidden) {
       return;
     }
     timer = setTimeout(run, interval);
@@ -1774,18 +1839,19 @@ const postJSON = (path, body) => fetch(path, {
   // run checks once and reserves the next check when it's done, so checks never overlap.
   const run = async () => {
     timer = null;
-    if (stopped || running || document.hidden) {
+    if (stopped() || running || document.hidden) {
       return;
     }
     running = true;
     try {
       // A failure shown stays until saki serve answers again: a check skipped while the user
-      // is busy doesn't tell that it recovered.
-      if ((await check()) && !stopped) {
-        showStatus("");
+      // is busy doesn't tell that it recovered. A failed search shows its own failure until
+      // its query's rows are shown.
+      if (await check()) {
+        rowSource.setReloadFailed(false);
       }
     } catch {
-      showStatus("Can't update the list from saki serve");
+      rowSource.setReloadFailed(true);
     } finally {
       running = false;
       schedule();
@@ -1793,7 +1859,7 @@ const postJSON = (path, body) => fetch(path, {
   };
 
   document.addEventListener("visibilitychange", () => {
-    if (stopped) {
+    if (stopped()) {
       return;
     }
     if (document.hidden) {

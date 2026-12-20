@@ -290,11 +290,19 @@ func (p *browserPage) setStored(value string) {
 	p.do(chromedp.Reload())
 }
 
-// typeQuery replaces the text of the search box as typing does, with input events. An empty
-// text is typed as Backspace on the selected text.
+// typeQuery replaces the text of the search box as typing does, with input events, and waits
+// for its search to show its rows. An empty text is typed as Backspace on the selected text.
 func (p *browserPage) typeQuery(text string) {
 	p.t.Helper()
 	p.typeInto("search", text)
+	p.waitSearched()
+}
+
+// waitSearched waits until the rows shown are those of the query in the search box: the
+// search runs on saki serve after the typing stops.
+func (p *browserPage) waitSearched() {
+	p.t.Helper()
+	p.waitState(func(s *pageState) bool { return s.DataQuery == s.Query })
 }
 
 // typeInto replaces the text of the input or the textarea of the id as typing does, with
@@ -332,6 +340,7 @@ func (p *browserPage) choose(value string) {
   s.value = %s;
   s.dispatchEvent(new Event("change"));
 })()`, jsString(value)))
+	p.waitSearched()
 }
 
 // setPageSize chooses the page size, as the user does.
@@ -354,10 +363,14 @@ func (p *browserPage) clearToast() {
 // pageState is what the page shows. Whether an element is shown is read from the computed
 // style, so that a CSS rule that wins over the class hiding it is caught.
 type pageState struct {
-	Query          string   `json:"query"`
-	URLQuery       *string  `json:"urlQuery"`
-	PageInfo       string   `json:"pageInfo"`
-	Rows           []string `json:"rows"`
+	Query    string  `json:"query"`
+	URLQuery *string `json:"urlQuery"`
+	PageInfo string  `json:"pageInfo"`
+	// Rows are the names of the rows shown, sorted, and Order the same in the order shown.
+	Rows  []string `json:"rows"`
+	Order []string `json:"order"`
+	// DataQuery is the query the rows were made for (data-query of the body).
+	DataQuery      string   `json:"dataQuery"`
 	BoxShown       bool     `json:"boxShown"`
 	Selected       string   `json:"selected"`
 	Options        []string `json:"options"`
@@ -407,6 +420,8 @@ type pageState struct {
 const stateJS = `(() => {
   const el = (id) => document.getElementById(id);
   const shown = (e) => getComputedStyle(e).display !== "none";
+  // cellText returns the text of a row's cell of the column key, without its buttons.
+  const cellText = (key) => (tr) => [...tr.querySelectorAll(` + "`td[data-col=\"${key}\"] > div`" + `)].map((d) => d.textContent).join("\n");
   const select = el("saved-queries");
   const read = (key) => {
     try {
@@ -433,7 +448,9 @@ const stateJS = `(() => {
     query: el("search").value,
     urlQuery: new URL(location.href).searchParams.get("q"),
     pageInfo: el("page-info").textContent,
-    rows: [...document.querySelectorAll("tbody tr")].filter(shown).map((tr) => tr.dataset.name).sort(),
+    rows: [...document.querySelectorAll("tbody tr")].filter(shown).map(cellText("name")).sort(),
+    order: [...document.querySelectorAll("tbody tr")].filter(shown).map(cellText("name")),
+    dataQuery: document.body.dataset.query,
     boxShown: shown(el("saved-queries-box")),
     selected: select.value,
     options: [...select.options].map((o) => o.value + "=" + o.textContent),
@@ -459,7 +476,7 @@ const stateJS = `(() => {
     launchLabel: el("launch-button").textContent,
     launchDisabled: el("launch-button").disabled,
     reloadStatus: shown(el("reload-status")) ? el("reload-status").textContent : null,
-    statuses: Object.fromEntries([...document.querySelectorAll("tbody tr")].map((tr) => [tr.dataset.dir, tr.dataset.status])),
+    statuses: Object.fromEntries([...document.querySelectorAll("tbody tr")].map((tr) => [tr.dataset.dir, cellText("status")(tr)])),
     buttons: Object.fromEntries([...document.querySelectorAll("tbody tr")].flatMap((tr) =>
       ["docs", "parent", "open"].map((kind) => {
         const b = tr.querySelector("." + kind + "-button");

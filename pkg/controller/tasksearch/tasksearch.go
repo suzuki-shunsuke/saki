@@ -80,7 +80,6 @@ type Result struct {
 	Documents    []string  `json:"documents"`
 	Score        int       `json:"score"`
 	Matches      []*Match  `json:"matches"`
-	occurrences  int
 }
 
 // Match is a line of a document containing a word.
@@ -96,6 +95,30 @@ type Failure struct {
 	ID    string `json:"id"`
 	Error string `json:"error"`
 }
+
+// Hit is a task matching a query, returned by Find.
+type Hit struct {
+	Task *task.Task
+	// Documents are the names of the task's documents, as task.Documents returns.
+	Documents   []string
+	score       int
+	occurrences int
+	// docs are the documents read for the words, without those which couldn't be read.
+	docs []*document
+}
+
+// DocumentFailure is a document of a task which couldn't be read for the search.
+type DocumentFailure struct {
+	// Name is the file name of the document, one of task.Documents.
+	Name string
+	Err  error
+}
+
+// DocumentReporter is called by Find for each task whose documents it read, with the
+// documents which couldn't be read, in the order of task.Documents. failures is empty when
+// every document was read. Documents are read only for a query with words, and only for the
+// tasks meeting its field conditions.
+type DocumentReporter func(id string, failures []*DocumentFailure)
 
 // document is a document of a task read for the search.
 type document struct {
@@ -124,7 +147,11 @@ func Search(in *Input, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err //nolint:wrapcheck
 	}
-	out := search(q, tasksDir, read, in.Limit, stderr)
+	out := search(q, tasksDir, read, in.Limit, func(id string, failures []*DocumentFailure) {
+		for _, f := range failures {
+			fmt.Fprintf(stderr, "WARNING: the document %s of the task %s is skipped: %v\n", f.Name, id, f.Err)
+		}
+	})
 	enc := json.NewEncoder(stdout)
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(out); err != nil {
@@ -135,29 +162,41 @@ func Search(in *Input, stdout, stderr io.Writer) error {
 
 // search returns the tasks of read matching q, the most relevant first, at most limit (zero
 // for no limit).
-func search(q *task.Query, tasksDir string, read *task.Result, limit int, stderr io.Writer) *Output {
+func search(q *task.Query, tasksDir string, read *task.Result, limit int, report DocumentReporter) *Output {
 	out := &Output{Tasks: []*Result{}, Failures: make([]*Failure, 0, len(read.Failures))}
 	for _, f := range read.Failures {
 		out.Failures = append(out.Failures, &Failure{ID: f.Dir, Error: f.Err.Error()})
 	}
-	for _, t := range read.Tasks {
-		if r := match(q, tasksDir, t, stderr); r != nil {
-			out.Tasks = append(out.Tasks, r)
+	hits := Find(q, tasksDir, read.Tasks, report)
+	out.Total = len(hits)
+	if limit > 0 && len(hits) > limit {
+		hits = hits[:limit]
+	}
+	for _, h := range hits {
+		out.Tasks = append(out.Tasks, result(q, tasksDir, h))
+	}
+	return out
+}
+
+// Find returns the tasks matching q, the most relevant first: by the score, then by the
+// occurrences of the words, then in the order of tasks. tasks are in the order of task.Read,
+// the order of saki serve's list, so a query without words keeps that order. report is
+// called for each task whose documents are read; it may be nil.
+func Find(q *task.Query, tasksDir string, tasks []*task.Task, report DocumentReporter) []*Hit {
+	hits := []*Hit{}
+	for _, t := range tasks {
+		if h := match(q, tasksDir, t, report); h != nil {
+			hits = append(hits, h)
 		}
 	}
-	// The stable sort keeps the order of task.Read, the order of saki serve's list, for tasks
-	// with the same score and occurrences.
-	slices.SortStableFunc(out.Tasks, func(a, b *Result) int {
-		if a.Score != b.Score {
-			return b.Score - a.Score
+	// The stable sort keeps the order of tasks for tasks with the same score and occurrences.
+	slices.SortStableFunc(hits, func(a, b *Hit) int {
+		if a.score != b.score {
+			return b.score - a.score
 		}
 		return b.occurrences - a.occurrences
 	})
-	out.Total = len(out.Tasks)
-	if limit > 0 && len(out.Tasks) > limit {
-		out.Tasks = out.Tasks[:limit]
-	}
-	return out
+	return hits
 }
 
 // absTasksDir checks the tasks directory and returns its absolute path.
@@ -176,8 +215,8 @@ func absTasksDir(dir string) (string, error) {
 	return abs, nil
 }
 
-// match returns the result of t if it matches the query, and nil otherwise.
-func match(q *task.Query, tasksDir string, t *task.Task, stderr io.Writer) *Result {
+// match returns the hit of t if it matches the query, and nil otherwise.
+func match(q *task.Query, tasksDir string, t *task.Task, report DocumentReporter) *Hit {
 	fields := task.SearchFields(t)
 	if !q.MatchConditions(fields) {
 		return nil
@@ -188,15 +227,25 @@ func match(q *task.Query, tasksDir string, t *task.Task, stderr io.Writer) *Resu
 	// narrowed the tasks.
 	var docs []*document
 	if len(q.Words) > 0 {
-		docs = readDocuments(taskDir, t.Dir, names, stderr)
+		var failures []*DocumentFailure
+		docs, failures = readDocuments(taskDir, names)
+		if report != nil {
+			report(t.Dir, failures)
+		}
 	}
 	score, occurrences, ok := scoreWords(q.Words, t, fields, docs)
 	if !ok {
 		return nil
 	}
+	return &Hit{Task: t, Documents: names, score: score, occurrences: occurrences, docs: docs}
+}
+
+// result returns the JSON of a hit.
+func result(q *task.Query, tasksDir string, h *Hit) *Result {
+	t := h.Task
 	return &Result{
 		ID:           t.Dir,
-		Path:         taskDir,
+		Path:         filepath.Join(tasksDir, t.Dir),
 		Name:         t.Name,
 		Description:  t.Description,
 		Type:         t.Type,
@@ -212,10 +261,9 @@ func match(q *task.Query, tasksDir string, t *task.Task, stderr io.Writer) *Resu
 		Issues:       list(t.Issues),
 		PullRequests: list(t.PullRequests),
 		UpdatedAt:    t.UpdatedAt,
-		Documents:    list(names),
-		Score:        score,
-		Matches:      matches(q.Words, docs),
-		occurrences:  occurrences,
+		Documents:    list(h.Documents),
+		Score:        h.score,
+		Matches:      matches(q.Words, h.docs),
 	}
 }
 
@@ -261,13 +309,16 @@ func list(values []string) []string {
 	return values
 }
 
-func readDocuments(taskDir, id string, names []string, stderr io.Writer) []*document {
+// readDocuments reads the documents names of taskDir, and returns those read and those
+// which couldn't be read.
+func readDocuments(taskDir string, names []string) ([]*document, []*DocumentFailure) {
 	docs := make([]*document, 0, len(names))
+	var failures []*DocumentFailure
 	for _, name := range names {
 		// name is one of the names task.Documents returns, a file directly in taskDir.
 		b, err := os.ReadFile(filepath.Join(taskDir, name))
 		if err != nil {
-			fmt.Fprintf(stderr, "WARNING: the document %s of the task %s is skipped: %v\n", name, id, err)
+			failures = append(failures, &DocumentFailure{Name: name, Err: err})
 			continue
 		}
 		weight := weightOtherDoc
@@ -277,7 +328,7 @@ func readDocuments(taskDir, id string, names []string, stderr io.Writer) []*docu
 		content := string(b)
 		docs = append(docs, &document{name: name, content: content, lower: strings.ToLower(content), weight: weight})
 	}
-	return docs
+	return docs, failures
 }
 
 // matches returns the first lines of the documents containing a word, at most maxMatches.

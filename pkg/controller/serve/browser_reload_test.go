@@ -120,7 +120,12 @@ func reloadHandler(tasksDir, instance string, interval time.Duration) http.Handl
 // openReload writes browserTasks, serves them, and opens the list in a new tab.
 func openReload(t, top *testing.T, b *testBrowser, interval time.Duration) *reloadPage {
 	t.Helper()
-	dir := browserTasks(t)
+	return openReloadAt(t, top, b, browserTasks(t), interval, "/")
+}
+
+// openReloadAt serves the tasks of dir, and opens the path of the list in a new tab.
+func openReloadAt(t, top *testing.T, b *testBrowser, dir string, interval time.Duration, path string) *reloadPage {
+	t.Helper()
 	s := &reloadServer{
 		fake:   &fakeEndpoints{replies: map[string][]*fakeReply{}},
 		h:      reloadHandler(dir, "first", interval),
@@ -131,7 +136,7 @@ func openReload(t, top *testing.T, b *testBrowser, interval time.Duration) *relo
 	top.Cleanup(srv.Close)
 	p := b.openTab(t)
 	p.addScript(testHooks)
-	p.navigate(srv.URL + "/")
+	p.navigate(srv.URL + path)
 	return &reloadPage{browserPage: p, srv: s, tasksDir: dir}
 }
 
