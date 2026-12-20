@@ -159,6 +159,33 @@ func TestHandlerHeader(t *testing.T) {
 	}
 }
 
+func TestHandlerFavicon(t *testing.T) {
+	t.Parallel()
+	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", emptyTasksDir(t), nil, nil, nil)
+	if body := getIndex(h).Body.String(); !strings.Contains(body, `<link rel="icon" href="/favicon.svg" type="image/svg+xml">`) {
+		t.Error("the page doesn't link to the favicon")
+	}
+
+	want, err := os.ReadFile("favicon.svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, newRequest("/favicon.svg", "127.0.0.1:8080"))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	if got := rec.Header().Get("Content-Type"); got != "image/svg+xml" {
+		t.Errorf("Content-Type = %q, want image/svg+xml", got)
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-cache" {
+		t.Errorf("Cache-Control = %q, want no-cache", got)
+	}
+	if diff := cmp.Diff(string(want), rec.Body.String()); diff != "" {
+		t.Errorf("body (-want +got):\n%s", diff)
+	}
+}
+
 func TestHandlerReload(t *testing.T) {
 	t.Parallel()
 	dir := emptyTasksDir(t)
@@ -314,6 +341,10 @@ func TestHandlerStatus(t *testing.T) {
 		{name: "localhost", target: "/", host: "localhost:8080", want: http.StatusOK},
 		{name: "host without port", target: "/", host: "localhost", want: http.StatusOK},
 		{name: "another path", target: "/foo", host: "127.0.0.1:8080", want: http.StatusNotFound},
+		{name: "favicon", target: "/favicon.svg", host: "127.0.0.1:8080", want: http.StatusOK},
+		// The page links to /favicon.svg, so no favicon.ico is served.
+		{name: "favicon.ico", target: "/favicon.ico", host: "127.0.0.1:8080", want: http.StatusNotFound},
+		{name: "rebinding host on the favicon", target: "/favicon.svg", host: "evil.example.com:8080", want: http.StatusForbidden},
 		{name: "rebinding host", target: "/", host: "evil.example.com:8080", want: http.StatusForbidden},
 		{name: "rebinding host on another path", target: "/foo", host: "evil.example.com", want: http.StatusForbidden},
 		{name: "IPv6 loopback", target: "/", host: "[::1]:8080", want: http.StatusForbidden},

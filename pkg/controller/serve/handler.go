@@ -16,6 +16,11 @@ import (
 //go:embed index.html
 var indexHTML string
 
+// faviconSVG is the icon of the page: a cherry blossom, for saki read as "blooming".
+//
+//go:embed favicon.svg
+var faviconSVG []byte
+
 var indexTemplate = template.Must(template.New("index").Parse(indexHTML)) //nolint:gochecknoglobals
 
 // column is a column of the task list: one per key of task.yaml, and updated_at.
@@ -183,6 +188,7 @@ func NewHandler(logger *slog.Logger, version, tasksDir string, initialFailures [
 			Total:          len(result.Tasks),
 		}, tasks)
 	})
+	mux.HandleFunc("GET /favicon.svg", serveFavicon)
 	mux.HandleFunc("GET /fingerprint", func(w http.ResponseWriter, _ *http.Request) {
 		serveFingerprint(w, fpReporter, cfg.instance, tasksDir)
 	})
@@ -202,6 +208,15 @@ func NewHandler(logger *slog.Logger, version, tasksDir string, initialFailures [
 		serveParent(w, r, logger, h, l, tasksDir)
 	})
 	return checkHost(mux)
+}
+
+// serveFavicon handles GET /favicon.svg: the icon the page links to.
+func serveFavicon(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "image/svg+xml")
+	// Make the browser ask the server before using a cached icon, so that an icon changed by an
+	// update of saki replaces the old one.
+	w.Header().Set("Cache-Control", "no-cache")
+	_, _ = w.Write(faviconSVG)
 }
 
 // searchTasks returns the tasks matching the query of the search box, in the order saki task
