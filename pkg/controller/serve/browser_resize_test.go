@@ -243,6 +243,13 @@ func TestBrowserPanelResize(t *testing.T) { //nolint:funlen // one scenario per 
 		if p.panel().Open {
 			t.Fatal("Escape didn't close the panel")
 		}
+		resizing, err := chromedp.Run(p.ctx, chromedp.Evaluate[bool](`document.body.classList.contains("panel-resizing")`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resizing {
+			t.Error("the drag goes on after the panel was closed")
+		}
 		p.mouse(input.DispatchMouseEventTypeMouseReleased, 400)
 		p.clickDocs("alpha")
 		p.waitPanel("reopened", shows("Alpha main"))

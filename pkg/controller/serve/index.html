@@ -1366,6 +1366,10 @@ const postJSON = (path, body) => fetch(path, {
     if (drag === null || e.pointerId !== drag.pointerId) {
       return;
     }
+    // The automatic update may have replaced the rows during the drag: keep to the same task.
+    if (drag.row !== null && !drag.row.isConnected) {
+      drag.row = tbody.querySelector(`tr[data-dir="${CSS.escape(drag.row.dataset.dir)}"]`);
+    }
     const ratio = (window.innerWidth - e.clientX) / window.innerWidth;
     anchorScroll(drag.row, () => setPanelRatio(ratio), (d) => {
       main.scrollTop += d;
