@@ -248,7 +248,7 @@ pull_requests: [https://github.com/suzuki-shunsuke/saki/pull/105, https://github
 	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, nil, nil)
 	body := getIndex(h).Body.String()
 	for _, want := range []string{
-		`<input type="search" id="search" placeholder="Filter by name or description, or by type:, status:, assignee:, project:, tag:, repo:, issue:, pr:" aria-label="Filter by name or description, or by type:, status:, assignee:, project:, tag:, repo:, issue:, pr:" autocomplete="off">`,
+		`<input type="search" id="search" placeholder="Search the name, description, and documents, or filter by type:, status:, assignee:, project:, tag:, repo:, issue:, pr:" aria-label="Search the name, description, and documents, or filter by type:, status:, assignee:, project:, tag:, repo:, issue:, pr:" autocomplete="off">`,
 		`<span id="search-count" aria-live="polite"></span>`,
 		// The button to save the query and the dropdown of the saved queries, hidden until a
 		// query is saved.
@@ -271,18 +271,10 @@ pull_requests: [https://github.com/suzuki-shunsuke/saki/pull/105, https://github
 		`<option value="50">50</option>`,
 		`<option value="100">100</option>`,
 		`<option value="all">All</option>`,
-		// The search box matches the name and the description kept in the row, escaped.
-		// assignee:, tag:, repo:, issue:, and pr: match the values separated by newlines: each URL and its
-		// short form, or only the URL if it has no short form.
-		`<tr data-dir="alpha" data-name="alpha" data-description="&lt;b&gt;&#34;quoted&#34; &amp; more&lt;/b&gt;" data-type="project" data-status="in-review" ` +
-			"data-assignees=\"octocat\nhubot\" " +
-			// project: matches the project the task belongs to and, for a project, its own name.
-			"data-project=\"parent\nalpha\" " +
-			"data-tags=\"saki\nweb\" " +
-			"data-repos=\"https://github.com/suzuki-shunsuke/saki\nsuzuki-shunsuke/saki\" " +
-			"data-issues=\"https://github.com/suzuki-shunsuke/saki/issues/1#issuecomment-2\" " +
-			"data-prs=\"https://github.com/suzuki-shunsuke/saki/pull/105\nsuzuki-shunsuke/saki#105\n" +
-			"https://github.com/suzuki-shunsuke/saki/pull/106\nsuzuki-shunsuke/saki#106\">",
+		// The row keeps only its directory: saki serve searches, not the page.
+		`<tr data-dir="alpha"><td data-col="name">`,
+		// The body tells the query of the rows, whether it filters, and the number of tasks.
+		`data-query="" data-filtering="false" data-total="1">`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page doesn't contain %s", want)

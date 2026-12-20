@@ -121,7 +121,7 @@ func TestHandlerFingerprintFailure(t *testing.T) {
 	}
 }
 
-var bodyAttrs = regexp.MustCompile(`<body data-instance="([^"]*)" data-fingerprint="([^"]*)" data-reload-interval="([^"]*)">`)
+var bodyAttrs = regexp.MustCompile(`<body data-instance="([^"]*)" data-fingerprint="([^"]*)" data-reload-interval="([^"]*)"[ >]`)
 
 func TestHandlerPageReloadAttrs(t *testing.T) {
 	t.Parallel()
