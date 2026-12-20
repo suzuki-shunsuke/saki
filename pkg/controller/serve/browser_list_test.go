@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/chromedp"
@@ -337,6 +338,8 @@ func TestBrowserSearch(t *testing.T) { //nolint:funlen // one table of queries
 		// task1 would match only task10 and task11, on one page.
 		p.moveCaretToEnd()
 		p.compose("1")
+		// The search runs after a delay: wait longer, so that a search while composing is caught.
+		time.Sleep(quietPeriod)
 		composing := maps.Clone(page2)
 		composing["query"] = "task1"
 		checkState(t, "composing", p.state(), composing)
@@ -353,6 +356,7 @@ func TestBrowserSearch(t *testing.T) { //nolint:funlen // one table of queries
 		p.moveCaretToEnd()
 		p.compose("1")
 		p.compose("")
+		time.Sleep(quietPeriod)
 		checkState(t, "canceled", p.state(), page2)
 	})
 }
