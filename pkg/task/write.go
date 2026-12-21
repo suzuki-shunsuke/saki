@@ -26,6 +26,8 @@ const (
 	KeyDescription   = "description"
 	KeyType          = "type"
 	KeyStatus        = "status"
+	KeyStatusDetail  = "status_detail"
+	KeyDueDate       = "due_date"
 	KeyTags          = "tags"
 	KeyAssignees     = "assignees"
 	KeySession       = "session"
@@ -42,7 +44,7 @@ const (
 
 // Keys are the keys of task.yaml, in the order a new task.yaml has them.
 var Keys = []string{ //nolint:gochecknoglobals
-	KeyName, KeyDescription, KeyType, KeyStatus, KeyTags, KeyAssignees, KeySession, KeyParentSession,
+	KeyName, KeyDescription, KeyType, KeyStatus, KeyStatusDetail, KeyDueDate, KeyTags, KeyAssignees, KeySession, KeyParentSession,
 	KeyProject, KeyParentTask, KeySubTasks, KeyDerivedFrom, KeyDerivedTasks,
 	KeyRepositories, KeyIssues, KeyPullRequests,
 }
@@ -54,7 +56,7 @@ const (
 )
 
 // Types are the values of type.
-var Types = []string{TypeImplementation, TypeInvestigation, TypePRReview, TypeProject} //nolint:gochecknoglobals
+var Types = []string{TypeImplementation, TypeInvestigation, TypePRReview, TypeProject, TypeItem} //nolint:gochecknoglobals
 
 // taskStatuses are the values of status of implementation and investigation tasks. The
 // prefix tells whose turn it is: agent- while the agent works, human- while the task waits
@@ -63,14 +65,22 @@ var taskStatuses = []string{ //nolint:gochecknoglobals
 	statusDraft,
 	"agent-overview", "human-overview",
 	"agent-design", "human-design",
-	"agent-impl", "human-impl", "human-pr",
+	statusAgentImpl, "human-impl", "human-pr",
 	"human-close",
-	statusPending, statusCancel, statusDone,
+	statusBlocked, statusPending, statusCancel, statusDone,
 }
 
 // statusDraft is the status of an implementation or investigation task not started in a
 // session yet.
 const statusDraft = "draft"
+
+// statusAgentImpl is the status of an implementation or investigation task while the agent
+// implements or investigates, and of a parent task while its sub tasks progress.
+const statusAgentImpl = "agent-impl"
+
+// statusBlocked is the status of an implementation or investigation task stopped because a
+// blocker was found. Projects and items have the status with the same name.
+const statusBlocked = "blocked"
 
 // The values of status shared by tasks and reviews of pr-review. statusDoing and
 // statusInReview are only of reviews.
@@ -85,10 +95,21 @@ const (
 // reviewStatuses are the values of status of reviews of pr-review.
 var reviewStatuses = []string{statusDoing, statusInReview, statusPending, statusCancel, statusDone} //nolint:gochecknoglobals
 
-// projectStatuses are the values of status of projects.
+// projectStatuses are the values of status of projects and items.
 var projectStatuses = []string{ //nolint:gochecknoglobals
-	"not-started", "in-progress", "blocked", "waiting", "completed", "cancelled",
+	ProjectNotStarted, ProjectInProgress, ProjectBlocked, ProjectWaiting, ProjectCompleted, ProjectCancelled,
 }
+
+// The values of status of projects and items. They're also the statuses of the rows of a
+// project's Checklist.
+const (
+	ProjectNotStarted = "not-started"
+	ProjectInProgress = "in-progress"
+	ProjectBlocked    = statusBlocked
+	ProjectWaiting    = "waiting"
+	ProjectCompleted  = "completed"
+	ProjectCancelled  = "cancelled"
+)
 
 // Statuses returns the values of status allowed for the type typ, and false when typ isn't
 // one of Types. Then every value of every type is returned.
@@ -98,7 +119,7 @@ func Statuses(typ string) ([]string, bool) {
 		return taskStatuses, true
 	case TypePRReview:
 		return reviewStatuses, true
-	case TypeProject:
+	case TypeProject, TypeItem:
 		return projectStatuses, true
 	default:
 		all := slices.Concat(taskStatuses, reviewStatuses, projectStatuses)
@@ -112,8 +133,8 @@ func DefaultStatus(typ string) string {
 	switch typ {
 	case TypePRReview:
 		return statusDoing
-	case TypeProject:
-		return "not-started"
+	case TypeProject, TypeItem:
+		return ProjectNotStarted
 	default:
 		return statusDraft
 	}
@@ -289,6 +310,8 @@ var scalarFields = map[string]func(t *Task) *string{ //nolint:gochecknoglobals
 	KeyDescription:   func(t *Task) *string { return &t.Description },
 	KeyType:          func(t *Task) *string { return &t.Type },
 	KeyStatus:        func(t *Task) *string { return &t.Status },
+	KeyStatusDetail:  func(t *Task) *string { return &t.StatusDetail },
+	KeyDueDate:       func(t *Task) *string { return &t.DueDate },
 	KeyProject:       func(t *Task) *string { return &t.Project },
 	KeyParentTask:    func(t *Task) *string { return &t.ParentTask },
 	KeyDerivedFrom:   func(t *Task) *string { return &t.DerivedFrom },
@@ -327,7 +350,7 @@ func listField(t *Task, key string) (*[]string, bool) {
 // directory, so that a failure doesn't leave a partly written file. The temporary file's
 // name starts with ".", so that saki serve doesn't count it as an update of the task.
 func writeFile(path string, src []byte, mode fs.FileMode) (gErr error) {
-	f, err := os.CreateTemp(filepath.Dir(path), "."+FileName+".*")
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
 	if err != nil {
 		return fmt.Errorf("create a temporary file: %w", err)
 	}
@@ -353,7 +376,7 @@ func writeFile(path string, src []byte, mode fs.FileMode) (gErr error) {
 		return fmt.Errorf("change the mode of a temporary file: %w", err)
 	}
 	if err := os.Rename(tmp, path); err != nil {
-		return fmt.Errorf("replace task.yaml: %w", err)
+		return fmt.Errorf("replace %s: %w", filepath.Base(path), err)
 	}
 	return nil
 }

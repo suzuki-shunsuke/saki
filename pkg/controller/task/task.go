@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/suzuki-shunsuke/saki/pkg/task"
 )
@@ -21,11 +22,18 @@ type Controller struct {
 	tasksDir string
 	stdout   io.Writer
 	stderr   io.Writer
+	// cacheDir is the directory of the lock file, or empty for the user's cache directory.
+	cacheDir string
 }
 
 // New creates a Controller. tasksDir is the directory holding the task directories.
 func New(tasksDir string, stdout, stderr io.Writer) *Controller {
 	return &Controller{tasksDir: tasksDir, stdout: stdout, stderr: stderr}
+}
+
+// SetCacheDir sets the directory holding the lock file instead of the user's cache directory.
+func (c *Controller) SetCacheDir(dir string) {
+	c.cacheDir = dir
 }
 
 func checkValue(key, v string) error {
@@ -55,6 +63,32 @@ func checkStatus(typ, status string) error {
 	return fmt.Errorf("unknown status %q: it must be one of %s", status, strings.Join(statuses, ", "))
 }
 
+// checkScalar checks the value of description, status, or due_date to set to the task t.
+func checkScalar(key, value string, t *task.Task) error {
+	switch key {
+	case task.KeyDescription:
+		if value == "" {
+			return errors.New("description can't be empty")
+		}
+	case task.KeyStatus:
+		return checkStatus(t.Type, value)
+	case task.KeyDueDate:
+		return checkDueDate(value)
+	}
+	return nil
+}
+
+// checkDueDate checks that a due date is empty or a date as YYYY-MM-DD.
+func checkDueDate(v string) error {
+	if v == "" {
+		return nil
+	}
+	if _, err := time.Parse(time.DateOnly, v); err != nil {
+		return fmt.Errorf("due_date %q must be a date as YYYY-MM-DD, or empty", v)
+	}
+	return nil
+}
+
 // errKey returns the error for a key the command doesn't write.
 func errKey(key, command string) error {
 	switch {
@@ -79,6 +113,8 @@ type CreateInput struct {
 	Type        string
 	// Status is the status, or empty for the default of the type.
 	Status       string
+	StatusDetail string
+	DueDate      string
 	Project      string
 	ParentTask   string
 	DerivedFrom  string
@@ -111,11 +147,14 @@ func (c *Controller) Create(ctx context.Context, in *CreateInput, assignee func(
 			t.Assignees = []string{login}
 		}
 	}
-	if err := task.Create(dir, t); err != nil {
-		return fmt.Errorf("create the task %s: %w", in.ID, err)
-	}
-	fmt.Fprintf(c.stdout, "created %s\n", filepath.Join(dir, task.FileName))
-	return nil
+	return c.withLock(ctx, func() error {
+		if err := task.Create(dir, t); err != nil {
+			return fmt.Errorf("create the task %s: %w", in.ID, err)
+		}
+		fmt.Fprintf(c.stdout, "created %s\n", filepath.Join(dir, task.FileName))
+		c.afterWrite(in.ID, nil, t)
+		return nil
+	})
 }
 
 func newTask(in *CreateInput) (*task.Task, error) {
@@ -133,19 +172,24 @@ func newTask(in *CreateInput) (*task.Task, error) {
 		return nil, err
 	}
 	t := &task.Task{
-		Name:        in.ID,
-		Description: in.Description,
-		Type:        in.Type,
-		Status:      status,
-		Project:     in.Project,
-		ParentTask:  in.ParentTask,
-		DerivedFrom: in.DerivedFrom,
+		Name:         in.ID,
+		Description:  in.Description,
+		Type:         in.Type,
+		Status:       status,
+		StatusDetail: in.StatusDetail,
+		DueDate:      in.DueDate,
+		Project:      in.Project,
+		ParentTask:   in.ParentTask,
+		DerivedFrom:  in.DerivedFrom,
 	}
-	for _, key := range []string{task.KeyDescription, task.KeyProject, task.KeyParentTask, task.KeyDerivedFrom} {
+	for _, key := range []string{task.KeyDescription, task.KeyStatusDetail, task.KeyDueDate, task.KeyProject, task.KeyParentTask, task.KeyDerivedFrom} {
 		p, _ := task.ScalarField(t, key)
 		if err := checkValue(key, *p); err != nil {
 			return nil, err
 		}
+	}
+	if err := checkDueDate(t.DueDate); err != nil {
+		return nil, err
 	}
 	lists := []struct {
 		key    string
@@ -208,15 +252,22 @@ func (c *Controller) Set(in *SetInput) error {
 	if err := checkValue(in.Key, in.Value); err != nil {
 		return err
 	}
-	f, err := c.load(in.ID)
-	if err != nil {
-		return err
-	}
-	values, err := setValues(in, f.Task)
-	if err != nil {
-		return err
-	}
-	return c.writeValues(f, in.ID, values)
+	return c.withLock(context.Background(), func() error {
+		f, err := c.load(in.ID)
+		if err != nil {
+			return err
+		}
+		values, err := setValues(in, f.Task)
+		if err != nil {
+			return err
+		}
+		after, err := c.writeValues(f, in.ID, values)
+		if err != nil || after == nil {
+			return err
+		}
+		c.afterWrite(in.ID, f.Task, after)
+		return nil
+	})
 }
 
 type keyValue struct {
@@ -233,12 +284,8 @@ func setValues(in *SetInput, t *task.Task) ([]keyValue, error) {
 		if in.Value != in.ID {
 			return nil, fmt.Errorf("name must be the task id %s. To rename a task, rename its directory first, and then set name with the new id", in.ID)
 		}
-	case task.KeyDescription:
-		if in.Value == "" {
-			return nil, errors.New("description can't be empty")
-		}
-	case task.KeyStatus:
-		if err := checkStatus(t.Type, in.Value); err != nil {
+	case task.KeyDescription, task.KeyStatus, task.KeyDueDate:
+		if err := checkScalar(in.Key, in.Value, t); err != nil {
 			return nil, err
 		}
 	case task.KeyType:
@@ -326,7 +373,13 @@ func (c *Controller) SetSession(in *SetSessionInput) error {
 	if err != nil {
 		return err
 	}
-	f, err := c.load(in.ID)
+	return c.withLock(context.Background(), func() error {
+		return c.setSession(in.ID, key, value)
+	})
+}
+
+func (c *Controller) setSession(id, key, value string) error {
+	f, err := c.load(id)
 	if err != nil {
 		return err
 	}
@@ -334,14 +387,14 @@ func (c *Controller) SetSession(in *SetSessionInput) error {
 	p, _ := task.ScalarField(&newT, key)
 	old := *p
 	if old == value {
-		c.reportSessionUnchanged(in.ID, key, value)
+		c.reportSessionUnchanged(id, key, value)
 		return nil
 	}
 	*p = value
 	if err := f.Write(&newT, []string{key}); err != nil {
-		return fmt.Errorf("update the task %s: %w", in.ID, err)
+		return fmt.Errorf("update the task %s: %w", id, err)
 	}
-	c.reportSessionSet(in.ID, key, old, value)
+	c.reportSessionSet(id, key, old, value)
 	return nil
 }
 
@@ -421,21 +474,26 @@ func (c *Controller) updateList(id, key string, values []string, add bool) error
 	if err != nil {
 		return err
 	}
-	f, err := c.load(id)
-	if err != nil {
-		return err
-	}
-	newT := *f.Task
-	p, _ := task.ListField(&newT, key)
-	list, done, skipped := updatedList(*p, values, add)
-	if len(done) > 0 {
-		*p = list
-		if err := f.Write(&newT, []string{key}); err != nil {
-			return fmt.Errorf("update the task %s: %w", id, err)
+	return c.withLock(context.Background(), func() error {
+		f, err := c.load(id)
+		if err != nil {
+			return err
 		}
-	}
-	c.reportList(id, key, done, skipped, add)
-	return nil
+		newT := *f.Task
+		p, _ := task.ListField(&newT, key)
+		list, done, skipped := updatedList(*p, values, add)
+		if len(done) > 0 {
+			*p = list
+			if err := f.Write(&newT, []string{key}); err != nil {
+				return fmt.Errorf("update the task %s: %w", id, err)
+			}
+		}
+		c.reportList(id, key, done, skipped, add)
+		if len(done) > 0 {
+			c.afterWrite(id, f.Task, &newT)
+		}
+		return nil
+	})
 }
 
 // updatedList returns list with values added or removed, the values added or removed, and
@@ -476,8 +534,9 @@ func (c *Controller) reportList(id, key string, done, skipped []string, add bool
 	}
 }
 
-// writeValues sets the values to the task id read in f, and writes it if any changes.
-func (c *Controller) writeValues(f *task.File, id string, values []keyValue) error {
+// writeValues sets the values to the task id read in f, and writes it if any changes. It
+// returns the task written, or nil when nothing changes.
+func (c *Controller) writeValues(f *task.File, id string, values []keyValue) (*task.Task, error) {
 	newT := *f.Task
 	var changed []string
 	for _, kv := range values {
@@ -490,14 +549,14 @@ func (c *Controller) writeValues(f *task.File, id string, values []keyValue) err
 		changed = append(changed, kv.key)
 	}
 	if len(changed) == 0 {
-		return nil
+		return nil, nil //nolint:nilnil
 	}
 	if err := f.Write(&newT, changed); err != nil {
-		return fmt.Errorf("update the task %s: %w", id, err)
+		return nil, fmt.Errorf("update the task %s: %w", id, err)
 	}
 	for _, key := range changed {
 		p, _ := task.ScalarField(&newT, key)
 		fmt.Fprintf(c.stdout, "set %s of %s to %s\n", key, id, strconv.Quote(*p))
 	}
-	return nil
+	return &newT, nil
 }

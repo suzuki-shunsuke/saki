@@ -65,12 +65,14 @@ func newFixture(t *testing.T, content string) *fixture {
 		}
 	}
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
+	c := ctrl.New(tasksDir, stdout, stderr)
+	c.SetCacheDir(t.TempDir())
 	return &fixture{
 		tasksDir: tasksDir,
 		path:     path,
 		stdout:   stdout,
 		stderr:   stderr,
-		ctrl:     ctrl.New(tasksDir, stdout, stderr),
+		ctrl:     c,
 	}
 }
 
@@ -219,6 +221,7 @@ func TestController_missingTasksDir(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "tasks")
 	c := ctrl.New(dir, &bytes.Buffer{}, &bytes.Buffer{})
+	c.SetCacheDir(t.TempDir())
 	in := &ctrl.CreateInput{ID: "foo", Description: "d", Type: "implementation"}
 	err := c.Create(t.Context(), in, func(context.Context) (string, error) { return "a", nil })
 	if err == nil || !strings.Contains(err.Error(), "--tasks-dir") {

@@ -44,6 +44,20 @@ The commands fail when the tasks directory doesn't exist.
 
 search finds the tasks with a query and prints them as JSON. See 'saki task search --help'.
 
+When create, set, add, or remove changes task.yaml, the Checklist in the document of the
+project the task belongs to and the project's status are generated from the task.yaml of
+the project's children, and so are the projects above it. The Checklist is generated
+between these lines of the project's document:
+
+  <!-- saki:checklist:start lang=en -->
+  <!-- saki:checklist:end -->
+
+lang is the language of the labels of the statuses: en (the default) or ja.
+
+The commands writing task.yaml run one at a time with a lock file in the user's cache
+directory (saki/locks), waiting for up to 30 seconds. The environment variable
+SAKI_CACHE_DIR replaces the user's cache directory.
+
 When updating task.yaml, only the lines of the changed key are rewritten, and the other
 lines, including comments, are kept. Nothing is written when nothing changes. Values with
 a control character, such as a tab or a line break, are rejected. Except for search, put --
@@ -51,7 +65,9 @@ before the arguments when a value starts with "-", or it is read as a flag.`,
 	}
 	cmd.PersistentFlags().StringVar(&tasksDir, "tasks-dir", task.DefaultDir, "the directory holding the task directories")
 	newCtrl := func(c *cobra.Command) *ctrl.Controller {
-		return ctrl.New(tasksDir, c.OutOrStdout(), c.ErrOrStderr())
+		ct := ctrl.New(tasksDir, c.OutOrStdout(), c.ErrOrStderr())
+		ct.SetCacheDir(getenv("SAKI_CACHE_DIR"))
+		return ct
 	}
 	cmd.AddCommand(
 		newCreate(newCtrl, assignee),
@@ -59,6 +75,7 @@ before the arguments when a value starts with "-", or it is read as a flag.`,
 		newAdd(newCtrl),
 		newRemove(newCtrl),
 		newSetSession(newCtrl, getenv),
+		newUpdateProject(newCtrl),
 		newAddSession(),
 		newSearch(),
 	)
@@ -81,11 +98,12 @@ func newCreate(newCtrl func(*cobra.Command) *ctrl.Controller, assignee Assignee)
 		Long: `Create the task.yaml of a new task, in the task directory, which is created if missing.
 It fails when task.yaml exists.
 
-Every key is written: name (the task id), description, type, status, tags, assignees,
-session, parent_session, project, parent_task, sub_tasks, derived_from, derived_tasks,
-repositories, issues, and pull_requests.
+Every key is written: name (the task id), description, type, status, status_detail,
+due_date, tags, assignees, session, parent_session, project, parent_task, sub_tasks,
+derived_from, derived_tasks, repositories, issues, and pull_requests.
 
-status defaults to draft, doing for pr-review, and not-started for project. assignees is
+status defaults to draft, doing for pr-review, and not-started for project and item.
+due_date is a date as YYYY-MM-DD. assignees is
 the login 'saki assignee' prints unless --assignee is given; when it can't be decided,
 assignees is left empty with a warning. session and parent_session are empty: set them
 with set-session.
@@ -101,8 +119,10 @@ created tasks/foo/task.yaml`,
 	}
 	fs := cmd.Flags()
 	fs.StringVar(&in.Description, "description", "", "the short description of the task (required)")
-	fs.StringVar(&in.Type, "type", task.TypeImplementation, "the type: implementation, investigation, pr-review, or project")
-	fs.StringVar(&in.Status, "status", "", "the status (default: draft, doing for pr-review, not-started for project)")
+	fs.StringVar(&in.Type, "type", task.TypeImplementation, "the type: implementation, investigation, pr-review, project, or item")
+	fs.StringVar(&in.Status, "status", "", "the status (default: draft, doing for pr-review, not-started for project and item)")
+	fs.StringVar(&in.StatusDetail, "status-detail", "", "the current situation in a few words, shown in the Checklist of the project")
+	fs.StringVar(&in.DueDate, "due-date", "", "the due date as YYYY-MM-DD")
 	fs.StringVar(&in.Project, "project", "", "the task id of the project the task belongs to")
 	fs.StringVar(&in.ParentTask, "parent-task", "", "the task id of the parent task")
 	fs.StringVar(&in.DerivedFrom, "derived-from", "", "the task id of the investigation task the task comes from")
@@ -123,12 +143,13 @@ func newSet(newCtrl func(*cobra.Command) *ctrl.Controller) *cobra.Command {
 		Use:   "set <task id> <key> <value>",
 		Short: "Set a key of task.yaml that holds a single value",
 		Long: `Set a key of task.yaml that holds a single value: name, description, type, status,
-project, parent_task, or derived_from. An empty value is allowed except for description,
-e.g. to take the task out of a project.
+status_detail, due_date, project, parent_task, or derived_from. An empty value is allowed
+except for description, e.g. to take the task out of a project.
 
 - status must be one of the values of the task's type
 - type fails when the current status isn't allowed for the new type. Give --status to
   change both at once
+- due_date must be a date as YYYY-MM-DD
 - name must be the task id. To rename a task, rename its directory, and then set name with
   the new id
 
@@ -148,6 +169,32 @@ $ saki task set foo type project --status in-progress`,
 }
 
 const listKeys = "tags, sub_tasks, derived_tasks, repositories, issues, or pull_requests"
+
+func newUpdateProject(newCtrl func(*cobra.Command) *ctrl.Controller) *cobra.Command {
+	return &cobra.Command{
+		Use:   "update-project <project id>",
+		Short: "Generate the Checklist and the status of a project and the projects above it",
+		Long: `Generate the Checklist and the status of a project and the projects above it from the
+task.yaml of their children.
+
+The other commands writing task.yaml do this for the projects the task belongs to. Run it
+when task.yaml was changed without saki task, such as when a task was deleted or a conflict
+was resolved with git, when the title of a child's document was changed, or when moving an
+existing project to the generated Checklist.
+
+It fails when the project has no document or the document has no markers of the Checklist.
+Even then, the status and the projects above are generated. Problems of the projects above
+are warnings.
+
+$ saki task update-project my-project
+updated the checklist of my-project
+set status of my-project to "in-progress"`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return newCtrl(cmd).UpdateProject(args[0])
+		},
+	}
+}
 
 func newAdd(newCtrl func(*cobra.Command) *ctrl.Controller) *cobra.Command {
 	return &cobra.Command{

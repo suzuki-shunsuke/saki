@@ -30,12 +30,22 @@ const TypePRReview = "pr-review"
 // project by naming it in its project.
 const TypeProject = "project"
 
+// TypeItem is the type of an item, a row of a project's Checklist without a task, such as
+// work a human does by hand or waiting for another team. An item has only task.yaml, and
+// its status is one of the statuses of projects.
+const TypeItem = "item"
+
 // Task is the metadata of a task, read from its task.yaml.
 type Task struct {
 	Name        string `yaml:"name"`
 	Description string `yaml:"description"`
 	Type        string `yaml:"type"`
 	Status      string `yaml:"status"`
+	// StatusDetail is the current situation in a few words, shown in the status detail
+	// column of the Checklist of the project the task belongs to.
+	StatusDetail string `yaml:"status_detail"`
+	// DueDate is the due date as YYYY-MM-DD, or empty if not decided.
+	DueDate string `yaml:"due_date"`
 	// Project is the task id of the project the task belongs to, or empty if none.
 	Project string   `yaml:"project"`
 	Tags    []string `yaml:"tags"`
