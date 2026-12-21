@@ -2,17 +2,12 @@
 
 <a short description of the project, the same text as description in task.yaml>
 
-## Next Action
-
-<what to do next>
-
 ## Status
 
-<!-- The Checklist: what to do to reach the Goal. One row per item. See "Projects" for how each column is written and updated. -->
+<!-- The Checklist: what to do to reach the Goal. saki generates the table between the two markers below from the task.yaml of the children. Don't write between them by hand. Write lang=<language> in the start marker when the document isn't in English. See "Projects". -->
 
-status | due date | check | status detail
---- | --- | --- | ---
-⚪ Not started | | <what to do, a link to its task or child project> | <the current situation in a few words, with links>
+<!-- saki:checklist:start -->
+<!-- saki:checklist:end -->
 
 ## Goal
 

@@ -339,6 +339,8 @@ func TestCreate(t *testing.T) {
 description: "Fix X: when Y"
 type: "implementation"
 status: "todo"
+status_detail: ""
+due_date: ""
 tags: []
 assignees:
   - "octocat"

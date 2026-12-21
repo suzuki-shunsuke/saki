@@ -26,7 +26,7 @@ If a human judges it necessary and explicitly invokes the skill, start the flow 
 1. If there is none, create task.yaml with `saki task create --status agent-overview`, record this session in its `session` if this pane is dedicated to the task (see "Recording the Session"), and generate the task documents from the templates before writing any code, write Background / What / Why / Scope / Out of Scope, and ask the human for a review (start from step 1 of Steps). If the request is too vague to write these, ask what they want implemented
     - If what to do (What) is not yet decided and investigation or organizing information is needed to decide it, start an investigation task (see "Investigation Tasks")
     - If the human asks to create a project, follow "Projects" instead
-1. If there is one, determine the progress from task.yaml's `type` and `status`, the Next Action at the top of `<task id>.md`, which sections are filled in, and the decision log in details.md, and resume from the next step. Name the herdr tab after the task (see "Naming the herdr Tab"). If this pane is dedicated to the task, record this session in its `session` unless it is already there (see "Recording the Session"): this also covers resuming the task after the human ran `/clear` in the pane
+1. If there is one, determine the progress from task.yaml's `type` and `status`, the Next Action at the top of `<task id>.md`, which sections are filled in, and the decision log in details.md, and resume from the next step. A project and an item have no Next Action: use `status`, `status_detail`, and details.md instead. Name the herdr tab after the task (see "Naming the herdr Tab"). If this pane is dedicated to the task, record this session in its `session` unless it is already there (see "Recording the Session"): this also covers resuming the task after the human ran `/clear` in the pane
     - If the work needs the task's worktree and it no longer exists (it was removed by "Cleaning Up a Finished Task", for example when a cancelled task is resumed), create it again from the task's branch and record its path in details.md (see "Recording the Worktree")
 
 Work on each task in its own herdr pane.
@@ -82,7 +82,7 @@ In the original task's session (for a child project, follow "Nested Projects" in
 
 1. Decide the task id as "Task ID" says, create task.yaml with `saki task create` (see "Writing task.yaml"), and generate the documents from the templates
     - Set `type` to `implementation`, or to `investigation` if deciding what to do needs investigation, whichever way the task is created
-    - For a row of a project's Checklist, set `project` to the project id, and write the project in Background
+    - For a row of a project's Checklist, set `project` to the project id, and write the project in Background. After writing the documents, run `saki task update-project <project id>` (see "Linking a Task to a Project")
     - Record this session in the draft's `parent_session` with `saki task set-session --parent <task id>` (see "Recording the Session"). Leave its `session` empty: it is the session the draft is started in later
     - Set `status` to `draft` (the default of `saki task create`): nobody works on it until it is started in its own session
     - Write the short description, `assignees`, and the other fields as "The Head of the Task Document" and "task.yaml" say
@@ -143,7 +143,7 @@ tasks/
 - Create documents per task. If you decide to split a task during design, split the documents too. Scope / Out of Scope is the criterion for whether to accept review comments, so if it is not split per task, judgments become inconsistent
   - When creating multiple pull requests, create documents per pull request as sub tasks, and make each pull request's scope clear. Reduce rework by settling the pull requests needed for the whole parent task and each pull request's specification before creating any pull request
 - `task.yaml`: the task's metadata, created with `saki task create` (see "task.yaml")
-- `<task id>.md`: the README-equivalent document, generated from `saki skill show dev-flow templates/design.md` (`saki skill show dev-flow templates/investigation.md` for investigation tasks, `saki skill show dev-flow templates/project.md` for projects). Give it a unique name rather than something like README.md so it is distinguishable by file name. It starts with a short description of the task and the Next Action (see "The Head of the Task Document")
+- `<task id>.md`: the README-equivalent document, generated from `saki skill show dev-flow templates/design.md` (`saki skill show dev-flow templates/investigation.md` for investigation tasks, `saki skill show dev-flow templates/project.md` for projects). Give it a unique name rather than something like README.md so it is distinguishable by file name. It starts with a short description of the task and the Next Action (see "The Head of the Task Document"). A project's document has no Next Action (see "The Project Document")
 - `details.md`: records what was discussed with the agent during design and the decisions made in review. Keeping it as primary information matters, but it grows large, is hard for humans to get the point of, and wastes context if the agent reads it all every time, so keep it separate from `<task id>.md`
 - `pr-explanation.md`: the PR Explanation (see "PR Explanation Format"). Not created for investigation tasks and projects
 
@@ -166,7 +166,7 @@ The human may ask to change a task id at any time. When asked:
 1. Rename `tasks/<old id>/` to `tasks/<new id>/` and `<old id>.md` to `<new id>.md`, and set `name` in task.yaml to the new id (`saki task set <new id> name <new id>`)
 1. Search tasks/ for the old id and replace the references to it with the new id
     - In task.yaml: the parent's `sub_tasks`, the child's `parent_task`, the investigation task's `derived_tasks`, the derived task's `derived_from`, and `project` of the tasks and child projects of a project. Replace an id in a list with `saki task remove` and then `saki task add`, and a single value with `saki task set`
-    - In a project's Checklist: the links to the task's document
+    - In a project's Checklist: don't edit it. After the rename, run `saki task update-project <project id>` for the project the task belongs to, so that saki regenerates its row
     - In documents: ids written in other tasks' Follow-ups, and the original task's id and links to its documents in the Background of tasks created from Follow-ups or from an investigation task
 1. Rename the herdr tab as "Naming the herdr Tab" says
 
@@ -221,19 +221,20 @@ Don't change anything outside tasks/, such as the branch, the worktree, or the p
 | When Notified of a Pull Request Event: handling an update, a comment, or a review of the pull request, from step 4 | `agent-impl` | Handling the event ("Follow the update of the pull request", "Address the review comment") |
 | A parent task split into sub tasks, while the sub tasks progress | `agent-impl` | The sub tasks left to do ("Proceed with sub tasks X and Y") |
 | Not started yet (including drafts, see "Drafting a Task for Later") | `draft` | The first work of the stage it starts from: designing the overview, or writing the investigation's direction for an investigation task, for a draft; for a sub task or a split-off task to be started later, the stage its documents have reached (e.g. implementing if Behaviour was approved in the parent's design) |
-| Stopped | `pending` | Why it stopped and what is needed to resume ("Wait for the release of X, then resume") |
+| Stopped by a blocker | `blocked` | The blocker and what is needed to resume ("Resolve X, then resume") |
+| Stopped for another reason | `pending` | Why it stopped and what is needed to resume ("Wait for the release of X, then resume") |
 | Cancelled | `cancel` | Nothing ("None (cancelled)") |
 | Completed | `done` | Nothing ("None (done)") |
 
 For the stages of a project, see "Project Status Values".
 
-- While you wait for the human's answer to a question, write the question as the Next Action regardless of the table, and set `status` to the `human-` value of that stage (see "Whose Turn"). This covers blocking Open Questions, changes to approved sections in step 3, changes to an investigation's direction, review comments that go back and forth, and any other question. Once answered, go back to the Next Action of the step. A running project is an exception (see "Changing an Approved Project")
+- While you wait for the human's answer to a question, write the question as the Next Action regardless of the table, and set `status` to the `human-` value of that stage (see "Whose Turn"). This covers blocking Open Questions, changes to approved sections in step 3, changes to an investigation's direction, review comments that go back and forth, and any other question. Once answered, go back to the Next Action of the step. A project has no Next Action (see "The Flow of a Project")
 - While you do short work following the human's decision, such as creating tasks from the approved Next Tasks of an investigation task or from the Follow-ups chosen in step 4 of Steps or step 3 of "Investigation Tasks", write that work ("Create the derived tasks", "Create tasks from the Follow-ups"), and keep `status` at the value of that step
 
 #### When to Update
 
 - Update the Next Action whenever what to do next changes: when you change `status` in task.yaml, when you ask the human for approval or an answer, and when the human approves or answers
-- Whenever you change `status` or the Next Action of a task with `project` (or of a sub task whose parent has it), update the project's document too (see "Updating the Project")
+- Whenever you change `status` or the Next Action of a task with `project`, update the task's `status_detail` too. The agent of a sub task whose parent has it updates the parent's `status_detail` if needed. saki regenerates the project (see "Updating the Project")
 - Change the Next Action at the same time as `status`, so that the two always match the table above (except while waiting for an answer, where `status` is the `human-` value of the stage, or doing short work following the human's decision, as described above)
 - Write the short description and the Next Action when you create a task. This applies to every task you create: a sub task, a task created from an investigation task or from Follow-ups, and a task split off during design
 - Leave existing documents without them as they are
@@ -249,9 +250,12 @@ description: Update the Terraform AWS Provider to v6 # the same text as the shor
 # investigation - a task that investigates and organizes information to decide what to do (see "Investigation Tasks")
 # pr-review - a review of a pull request created by someone else. It is created and handled by the pr-review flow (`saki skill show pr-review`), not this flow
 # project - a project that groups tasks for a goal (see "Projects")
+# item - a row of a project's Checklist without a task (see "Items")
 type: implementation
 # See "Status Values". A review of pr-review and a project use their own values
-status: agent-impl # draft, agent-overview, human-overview, agent-design, human-design, agent-impl, human-impl, human-pr, human-close, pending, cancel, done
+status: agent-impl # draft, agent-overview, human-overview, agent-design, human-design, agent-impl, human-impl, human-pr, human-close, blocked, pending, cancel, done
+status_detail: waiting for the review of [the PR](https://github.com/aquaproj/aqua-registry/pull/64947) # the current situation in a few words, shown in the project's Checklist (see "Updating the Project")
+due_date: "2027-01-31" # the due date as YYYY-MM-DD, shown in the project's Checklist. Empty if not decided
 tags:
   - terraform
 assignees: # GitHub logins of the people in charge of the task
@@ -274,7 +278,7 @@ pull_requests:
 - `saki task create` sets `assignees` to a list of the one login `saki assignee` prints. This tells whose task a task is when tasks/ is shared with git. It applies to every task you create: a new task, a sub task, an investigation task, a task created from an investigation task or from Follow-ups, a task split off during design, and a task for a pull request that already exists
     - If the login can't be decided, `saki task create` leaves `assignees` empty with a warning. Tell the human in a sentence with the warning, and continue. Don't retry
     - Don't change `assignees` after creating the task, even when you resume a task created by someone else, and don't add it to a task.yaml that has none. The human edits it to add or change the people in charge
-- Update `status` as the steps progress: on entering each step, and whenever the turn passes between the agent and the human, set the value "Status Values" and "Whose Turn" say. Set `done` or `cancel` only when the human says so. While waiting for the human, do not set `pending`; set the `human-` value of that stage. Update the Next Action at the top of `<task id>.md` at the same time (see "The Head of the Task Document"), and the project's document if the task belongs to one (see "Updating the Project")
+- Update `status` as the steps progress: on entering each step, and whenever the turn passes between the agent and the human, set the value "Status Values" and "Whose Turn" say. Set `done` or `cancel` only when the human says so. While waiting for the human, do not set `pending`; set the `human-` value of that stage. Update the Next Action at the top of `<task id>.md` at the same time (see "The Head of the Task Document"), and `status_detail` if the task belongs to a project (see "Updating the Project")
 - Once a task is `done` or `cancel` and nothing is left for the human, clean it up (see "Cleaning Up a Finished Task")
 - When you create a pull request or issue, add it to `pull_requests` / `issues`
 - When you create a sub task, set both the parent's `sub_tasks` and the child's `parent_task`
@@ -295,7 +299,8 @@ The `status` of an implementation task and an investigation task tells the stage
 | `human-impl` | Implementation | The human's turn: answering a question asked during implementation (step 3, including handling an event from step 4), during an investigation, or at a parent task while its sub tasks progress |
 | `human-pr` | Implementation | The human's turn: deciding on and merging the pull request, and choosing the Follow-ups that become tasks (step 4). Questions and review comments going back and forth in step 4 too. For an investigation task, approving the conclusion and choosing the Follow-ups (step 3 of "Investigation Tasks") |
 | `human-close` | Close | The human's turn, implementation tasks only: after the pull requests were merged or closed, or after the sub tasks all ended, deciding whether to set the task to `done` or `cancel` (for a closed pull request, whether to redo it), and choosing the Follow-ups if not chosen yet |
-| `pending` | - | Stopped because a blocker was found or the priority dropped |
+| `blocked` | - | Stopped because a blocker was found |
+| `pending` | - | Stopped for a reason other than a blocker, such as the priority dropped or waiting for something |
 | `cancel` | - | Decided not to do it |
 | `done` | - | Completed |
 
@@ -305,7 +310,7 @@ The `status` of an implementation task and an investigation task tells the stage
 - When the human's reply (an answer, a request to fix something, an instruction other than an approval) makes you do a chunk of work (rewriting a document, an agent review, changing code), set the `agent-` value of the stage, and set the `human-` value again when you next ask the human. If you only answer in the conversation or fix a document slightly, keep the `human-` value. An answer to a question asked in step 3 or during an investigation (`human-impl`) goes back to `agent-impl` even if you only answered, except where this section or "Checking the Premise After Approval" says otherwise (a parent whose sub tasks have all ended goes to `human-close`, and an investigation whose direction is to be revised goes to `agent-overview`)
 - In step 4, when the human asks in the conversation to change the code, set `agent-impl` as for an event of the pull request, and set `human-pr` back after the agent review and rewriting the PR Explanation
 - The close stage has no `agent-` value: when the human's instruction at `human-close` makes you do a chunk of work, set the `agent-` value of the work's stage: `agent-impl` for code or a pull request (redoing a closed pull request, an additional pull request), `agent-overview` or `agent-design` for rewriting the overview or the detailed design. Then follow the usual transitions
-- When you resume a `pending` or `cancel` task, or the human asks for more work on a `done` task, decide the stage and whose turn it is from the documents and the Next Action, and set that `agent-` or `human-` value. A task not started in a session yet goes back to `draft` if it isn't started now
+- When you resume a `blocked`, `pending`, or `cancel` task, or the human asks for more work on a `done` task, decide the stage and whose turn it is from the documents and the Next Action, and set that `agent-` or `human-` value. A task not started in a session yet goes back to `draft` if it isn't started now
 - A sub task or a task split off during design is created with the value of the stage it starts from when this session goes on to work on it: `agent-impl` if Behaviour was approved in the parent's design, `agent-design` if the detailed design is left, `agent-overview` if the overview is to be written. One to be started later in another session is created as `draft`, and its session sets the value of the stage it starts from, judged from its documents and Next Action (not necessarily the overview)
 - A parent task whose sub tasks progress is `agent-impl`. When the sub tasks are all `done` or `cancel` and the parent is `agent-impl`, the agent that set the last sub task to `done` or `cancel` sets the parent to `human-close`, and its Next Action to deciding whether to set the parent to `done` and which Follow-ups become tasks. If the parent has another value (such as `pending`, or `human-impl` for a question), that agent changes neither the parent's `status` nor its Next Action, and tells the human that the sub tasks have all ended. When the human answers a question asked at the parent (`human-impl`), set the parent back to `agent-impl` if sub tasks are left (the Next Action is the sub tasks left), or to `human-close` if they have all ended, even if you only answered
 
@@ -317,11 +322,12 @@ A task is given by its task id, without `tasks/`. The tasks directory is `./task
 
 | What | Command |
 |------|---------|
-| Create task.yaml | `saki task create <task id> --description '<short description>' --type <type> --status <status> [--repository <URL>] [--tag <tag>] [--project <id>] [--parent-task <id>] [--derived-from <id>]` |
-| Set a single value (`name`, `description`, `type`, `status`, `project`, `parent_task`, `derived_from`) | `saki task set <task id> <key> <value>` |
+| Create task.yaml | `saki task create <task id> --description '<short description>' --type <type> --status <status> [--repository <URL>] [--tag <tag>] [--project <id>] [--parent-task <id>] [--derived-from <id>] [--status-detail <text>] [--due-date <YYYY-MM-DD>]` |
+| Set a single value (`name`, `description`, `type`, `status`, `status_detail`, `due_date`, `project`, `parent_task`, `derived_from`) | `saki task set <task id> <key> <value>` |
 | Change `type` and `status` together | `saki task set <task id> type <type> --status <status>` |
 | Add to a list (`tags`, `sub_tasks`, `derived_tasks`, `repositories`, `issues`, `pull_requests`) | `saki task add <task id> <key> <value>...` |
 | Remove from a list | `saki task remove <task id> <key> <value>...` |
+| Regenerate the Checklist and the `status` of a project and the projects above it (see "Updating the Project") | `saki task update-project <project id>` |
 | Set `session` to this session (see "Recording the Session") | `saki task set-session <task id>` |
 | Set `parent_session` to this session | `saki task set-session --parent <task id>` |
 | Empty `session` | `saki task set-session --clear <task id>` |
@@ -441,8 +447,8 @@ Check the following:
 Do it yourself, not with a subagent, and only once: this is not a review loop. Record what you checked (the commands you ran and the code you read) and the results in details.md.
 
 - If you find no problem, go on to the next work without asking the human
-- If you find a problem, don't go on. Tell the human what the problem is, and ask what to do (e.g. revise the overview, cancel the task, or go on as it is). Write the question as the Next Action, and set `status` to `human-design` for an implementation task and `human-impl` for an investigation task (a project stays `not-started`)
-- If the human chooses to revise the overview, set `status` back to the value of the overview's stage (`agent-overview` for an implementation task and an investigation task, and `human-overview` when asking for the approval again; a project stays `not-started`), set the Next Action to that of writing the overview, revise it, and ask for the approval again. After the approval, don't repeat this check: go on to the next work, because the human approved the revised overview knowing the problem
+- If you find a problem, don't go on. Tell the human what the problem is, and ask what to do (e.g. revise the overview, cancel the task, or go on as it is). Write the question as the Next Action, and set `status` to `human-design` for an implementation task and `human-impl` for an investigation task. A project has no Next Action: write the question in its `status_detail`, and its `status` stays `not-started`
+- If the human chooses to revise the overview, set `status` back to the value of the overview's stage (`agent-overview` for an implementation task and an investigation task, and `human-overview` when asking for the approval again; a project stays `not-started`), set the Next Action to that of writing the overview (for a project, `status_detail`), revise it, and ask for the approval again. After the approval, don't repeat this check: go on to the next work, because the human approved the revised overview knowing the problem
 
 A task brought into the flow from an existing pull request (see "When a Pull Request Already Exists") skips this check: the change already exists, and the human approves the overview and Behaviour together.
 
@@ -558,102 +564,132 @@ As tasks run in parallel with AI, each task moves fast, but the overall picture 
 - A project's document is for humans to read and explain to others. Don't write details such as Behaviour or Implementation Plan: link to each task's document instead
 - A project creates no pull request, so it has no `pr-explanation.md`
 - A task may belong to no project. Nothing changes for such tasks
+- saki generates the project's Checklist and `status` from the task.yaml of its children (see "Updating the Project"). Nobody writes them by hand
 
 ### The Project Document
 
-Generate `<project id>.md` from `saki skill show dev-flow templates/project.md`. It starts with the title, the short description, and the Next Action like other tasks, followed by Status, Goal, Due Date, Why, and Background. Status comes first because it changes most often.
+Generate `<project id>.md` from `saki skill show dev-flow templates/project.md`. It starts with the title and the short description, followed by Status, Goal, Due Date, Why, and Background. Status comes first because it changes most often.
+Unlike other tasks, a project's document has no Next Action: the Checklist tells what is going on and what waits for whom.
 
-- Status: holds only the Checklist, a table of what to do to reach the Goal, one item per row. "The Checklist" in this section means this table. The project's overall status isn't written in the document: it is in task.yaml's `status`, shown in `saki serve`'s list
+- Status: holds the Checklist, a table of what to do to reach the Goal, one item per row. "The Checklist" in this section means this table. saki generates it between the two marker lines of the template (`<!-- saki:checklist:start -->` and `<!-- saki:checklist:end -->`). Don't write between them by hand: it's overwritten. The project's overall status isn't written in the document: it is in task.yaml's `status`, shown in `saki serve`'s list
     - status: the row's status, as `<emoji> <label>` (see "Project Status Values")
-    - due date: the item's due date. Empty if not decided
-    - check: what to do. Make it a relative link to the task's or the child project's document when the row has one
-    - status detail: the current situation in a few words, so that a reader sees at once what it waits for, what the problem is, or what is going on. Add links: the pull request for a review, the Slack message for a reply, and so on (e.g. "waiting for the review of [the PR](...)", "waiting for X's reply on [Slack](...)")
+    - due date: the child's `due_date`
+    - check: a link to the child's document, with the title of the document. An item's description, without a link
+    - status detail: the child's `status_detail`. For a task with sub tasks and a child project, saki adds the numbers of their statuses (e.g. `implementing X (sub tasks: 🏃 1 ✅ 2)`, `waiting for the review of [the PR](...) (⏳ 1 ⚪ 3 ✅ 2)`)
+    - The labels are in English. When you write the document in another language, write it in the start marker as `lang=<language>`, e.g. `<!-- saki:checklist:start lang=ja -->`. `en` and `ja` are supported
+    - You may write text outside the markers, such as a note before the table
 - Goal: the ideal state the project reaches
-- Due Date: the project's target date and why that date, with links (OKRs, announced deadlines, and so on) if any. The human decides it. Write "Undecided" if not decided
+- Due Date: the project's target date and why that date, with links (OKRs, announced deadlines, and so on) if any. The human decides it. Write "Undecided" if not decided. Whenever you write or change the date here, also run `saki task set <project id> due_date <YYYY-MM-DD>` (empty if undecided): the parent project's Checklist shows it and is ordered by it
 - Why / Background: why the project is done, and what a reader needs to know as a premise
 
-Each row of the Checklist is one of these kinds:
+Each row of the Checklist is a child: a task, a child project, or an item with `project: <project id>` in its task.yaml.
 
 - A task: the row's task does the item. Usually one row per task
 - A child project: an item too large for one task (see "Nested Projects")
-- No task: work a human does by hand, waiting for another team, and so on. The human or the agent of the project's session updates such a row
+- An item: work without a task, such as work a human does by hand or waiting for another team (see "Items")
+
+The rows are ordered by `due_date`, the rows without it last, and then by the task id.
+
+### Items
+
+An item (`type: item` in task.yaml) is a row of a Checklist without a task.
+
+- It has only task.yaml: no `<task id>.md`, no details.md, no worktree, and no steps of this flow
+- Create it with `saki task create <item id> --type item --project <project id> --description '<what to do>' [--due-date <YYYY-MM-DD>] [--status-detail '<text>']`. Its `status` is one of "Project Status Values" (`not-started` by default), and is the row's status as it is
+- The project's session or the human updates its `status` and `status_detail` with `saki task set`
+- When the item's work is to be done as a task, turn the item into the task instead of creating another task, so that the row isn't doubled and keeps its place: `saki task set <item id> type implementation --status draft` (`investigation` for an investigation), and generate its documents from the templates as for a draft (see "Drafting a Task for Later"). Then run `saki task update-project <project id>`
+- A session opened for an item only updates its `status` and `status_detail` as the human says. It's cleaned up as "Cleaning Up a Finished Task" says, reading `done` and `cancel` as `completed` and `cancelled`
 
 ### Project Status Values
 
-A row's status and the project's overall status use these values. Write the value in task.yaml's `status`, and the emoji and the label in the document's language in the Checklist. The values don't overlap with the tasks' `status`, so that `status:` in `saki serve` doesn't mix projects with tasks.
+A row's status and the project's overall status use these values. Projects and items have them in task.yaml's `status`. `blocked` is the same as the status of implementation and investigation tasks, so that `status:blocked` in `saki serve` lists everything stopped by a blocker; the other values don't overlap with the tasks' `status`.
 
-| task.yaml | Emoji | Label |
-|-----------|-------|-------|
-| `not-started` | ⚪ | Not started |
-| `in-progress` | 🏃 | In progress |
-| `blocked` | 🚨 | Blocked |
-| `waiting` | ⏳ | Waiting |
-| `completed` | ✅ | Completed |
-| `cancelled` | 🚫 | Cancelled |
+| task.yaml | Emoji | Label (en) | Label (ja) |
+|-----------|-------|------------|------------|
+| `not-started` | ⚪ | Not started | 未着手 |
+| `in-progress` | 🏃 | In progress | 進行中 |
+| `blocked` | 🚨 | Blocked | 問題あり |
+| `waiting` | ⏳ | Waiting | 待ち |
+| `completed` | ✅ | Completed | 完了 |
+| `cancelled` | 🚫 | Cancelled | 中止 |
 
-The stages of a project, its `status`, and its Next Action:
+The stages of a project and its `status`. Write the stage in the project's `status_detail` while the project isn't running, so that the row of a child project in its parent tells it:
 
-| Stage | `status` | What the Next Action conveys (example) |
-|-------|----------|-----------------------------------------|
-| Writing the project | `not-started` | Writing the project ("Write the project") |
-| Waiting for the human's approval | `not-started` | Approving the project ("Approve the project") |
-| Checking the premise, and creating and linking the tasks of the Checklist | `not-started` | Creating the tasks ("Create the tasks of the Checklist") |
-| Running | decided from the Checklist (see "Updating the Project") | decided from the Checklist |
-| Every row is completed or cancelled | `waiting` | Deciding whether the Goal is reached ("Decide whether the Goal is reached, and complete the project") |
-| Completed / Cancelled | `completed` / `cancelled` | Nothing ("None (completed)", "None (cancelled)") |
-
-A draft of a project (see "Nested Projects") is `not-started` with the Next Action "Write the project (an unreviewed draft exists)".
+| Stage | `status` |
+|-------|----------|
+| Writing the project, waiting for the human's approval, checking the premise, creating and linking the tasks of the Checklist | `not-started` |
+| Running | generated from the Checklist (see "Updating the Project") |
+| Every row is completed or cancelled | `waiting` (generated): the human decides whether the Goal is reached |
+| Completed / Cancelled | `completed` / `cancelled` |
 
 ### Linking a Task to a Project
 
-- Write `project: <project id>` in the task's task.yaml (`saki task set <task id> project <project id>`). A task belongs to at most one project. The project's task.yaml has no list of its tasks: see the Checklist, or filter `saki serve`'s list by `project:`
+- Write `project: <project id>` in the task's task.yaml (`saki task set <task id> project <project id>`, or `--project` of `saki task create`). A task belongs to at most one project. The project's task.yaml has no list of its tasks: the children are found by their `project`. saki adds the row to the Checklist
 - Write `project` only for a task that a row of the Checklist corresponds to
-    - Don't write it for its sub tasks: the parent's row stands for them, and the sub tasks' agents update it
-    - A task split off during design from a task of the project: write the same `project` and add a row
-    - A derived task of an investigation task of the project: write the same `project` and add a row, because it carries out the conclusion
-    - A task created from Follow-ups: don't write it, unless the human says to put it in the project when choosing the Follow-ups. Then write it and add a row
-    - A new task or child project the human asks to create as part of the project, or an existing task or project the human asks to link: write it and add a row
-    - If the task is for a row without a task, don't add a row: make the row's check a link to the task
+    - Don't write it for its sub tasks: the parent's row stands for them, and saki counts them in the row. A task with `parent_task`, or in `sub_tasks` of another task, doesn't become a row even with `project`
+    - A task split off during design from a task of the project: write the same `project`
+    - A derived task of an investigation task of the project: write the same `project`, because it carries out the conclusion
+    - A task created from Follow-ups: don't write it, unless the human says to put it in the project when choosing the Follow-ups
+    - A new task, child project, or item the human asks to create as part of the project, or an existing task or project the human asks to link: write it
+    - If the task is for the work of an item, turn the item into the task (see "Items")
 - A review of pr-review doesn't belong to a project
+- After creating a child as a draft and writing its documents, run `saki task update-project <project id>`, so that the check of its row has the title of its document (the document doesn't exist yet when its task.yaml is created)
+- To remove a row, empty the child's `project` (`saki task set <task id> project ''`). For an item, delete its directory and run `saki task update-project <project id>` (a cancelled item stays as a 🚫 row)
 
 ### The Flow of a Project
 
-1. When a human asks to create a project, create task.yaml with `saki task create <project id> --type project` (`status` is `not-started`) and generate `<project id>.md` from the templates, and write the Checklist, Goal, Due Date, Why, and Background. Ask the human for the due date and its reason. Decide the kind of each row (a task to create, a child project to create, an existing task to link, or no task) as a proposal, and record it in details.md. Don't write `project` in existing tasks yet: if linked before the approval, their agents would rewrite the project's status and Next Action, and the approval would be lost. Name the herdr tab after the project as "Naming the herdr Tab" says
+1. When a human asks to create a project, create task.yaml with `saki task create <project id> --type project` (`status` is `not-started`) and generate `<project id>.md` from the templates, and write the Goal, Due Date, Why, and Background, and the proposed Checklist. Write the proposed Checklist as a table in the Status section outside the markers, with the kind of each row (a task to create, a child project to create, an existing task to link, or an item), and record the kinds in details.md. saki writes a table with only the header between the markers; leave it. Ask the human for the due date and its reason, and when you write the date in Due Date, also run `saki task set <project id> due_date <YYYY-MM-DD>` (empty if undecided). Don't write `project` in existing tasks yet: once linked, the project's `status` is generated from them before the approval. Name the herdr tab after the project as "Naming the herdr Tab" says
     - Write it so that a human can read and explain it, without too much detail, with a Checklist enough to reach the Goal, and with the right kind for each row. Don't have an agent review it, as in step 1 of Steps
+    - Write the stage in `status_detail` (e.g. "writing the project", "waiting for the approval of the project")
 1. Get the human's approval of the Goal, Due Date, Why, the Checklist, and the kind of each row, showing the project id with them
 1. Check the premise of the approved project once (see "Checking the Premise After Approval")
-1. Create and link the tasks as approved: write `project` in the existing tasks, and create the tasks and child projects as drafts (see "Drafting a Task for Later"). Make each row's check a link to its task or child project. Then decide the project's `status` and Next Action as "Updating the Project" says. Each task or child project is started by the human from `saki serve`
-1. From here on, the agents of the tasks keep the project up to date (see "Updating the Project"). Clean up the project's session as "Cleaning Up a Finished Task" says: it isn't needed while the project runs
+1. Create and link the children as approved: write `project` in the existing tasks, create the tasks and child projects as drafts (see "Drafting a Task for Later"), and create the items. Then delete the proposed table, set the project's `status_detail` to a word on the whole or empty it, and run `saki task update-project <project id>`. Each task or child project is started by the human from `saki serve`
+1. From here on, saki keeps the project up to date as the children are updated (see "Updating the Project"). Clean up the project's session as "Cleaning Up a Finished Task" says: it isn't needed while the project runs
 
-When the human decides that the Goal is reached or that the project is cancelled, set `status` to `completed` or `cancelled`, set the Next Action to nothing, and clean it up (see "Cleaning Up a Finished Task").
+When the human decides that the Goal is reached or that the project is cancelled, set `status` to `completed` or `cancelled`, update `status_detail`, and clean it up (see "Cleaning Up a Finished Task").
+
+When a question arises while working on a project (for example in "Checking the Premise After Approval"), ask the human directly in the session, and write it in the project's `status_detail` while waiting for the answer.
 
 ### Changing an Approved Project
 
-- Changing the Goal, the Due Date, or Why needs the human's approval
+- Changing the Goal, the Due Date, or Why needs the human's approval. When the Due Date changes, also set `due_date`
 - Ask the human before adding or removing a row of the Checklist, except for the rows added without asking in "Linking a Task to a Project"
 - Updating statuses and status details needs no approval. Change due dates as the human says
-- While the project runs, ask the human these questions directly in the session where they arise, and don't write them in the project's Next Action. Other sessions rewrite the Next Action in parallel and would erase them
+- While the project runs, ask the human these questions directly in the session where they arise
 
 ### Updating the Project
 
-#### Who Updates It and When
+saki generates the Checklist of a project and its `status` from the task.yaml of its children. When `saki task create`, `set`, `add`, or `remove` changes a task.yaml, saki regenerates the projects the task belongs to, directly or through the tasks it's a sub task of, and the projects above them. Don't write the rows or the project's `status` by hand.
 
-- The agent of a task with `project`: whenever it changes the task's `status` or Next Action, it updates the task's row
-- The agent of a sub task whose parent has `project`: whenever it changes its `status` or Next Action, it updates the parent's row
-- The agent that changes the `status` or Next Action of a child project (a project with `project`), including the agent of a task that updated the child project: then updates the child project's row in the parent project, and the parent's `status` and Next Action, and so on up to the top
-- The agent of the project's session: when it changes a row, such as a row without a task
+- The agent of a task with `project`: whenever it changes the task's `status` or Next Action, it updates the task's `status_detail` with `saki task set <task id> status_detail '<text>'`
+- The agent of a sub task: whenever it changes its `status`, it updates the `status_detail` of the parent if the parent's needs to change (saki adds the numbers of the sub tasks)
+- The human or the project's session: updates the `status` and `status_detail` of items, and the `due_date` of the children as the human decides (`saki task set <task id> due_date <YYYY-MM-DD>`)
 
-After updating a row, update the project's `status` and Next Action in the same go. However:
+The status detail is the current situation in a few words, based on the task's Next Action, so that a reader sees whose turn it is and what it waits for, with links such as the pull requests in `pull_requests` (e.g. "waiting for the approval of the overview", "waiting for the review of [the PR](...)"). It is shown in the parent project's document, so write a link as an absolute URL or as `../<task id>/...`.
 
-- If the project is completed or cancelled, update only the row
-- If the project hasn't started running yet (its Next Action is that of a stage before "Running"), update only the row. The project's session decides the `status` and the Next Action when it finishes creating and linking the tasks
+When a task.yaml or a document changes without `saki task`, the Checklist isn't regenerated. Run `saki task update-project <project id>` then: for example after deleting a task, changing a task.yaml by hand, resolving a conflict of tasks/ with git, or changing the title of a child's document.
 
-Rewrite only the row and the Next Action, and don't touch the other rows and sections: several sessions may update the same project in parallel.
-If the task's row isn't in the Checklist, add it only in the cases "Linking a Task to a Project" allows without asking.
+#### A Row's Status
+
+saki decides a row's status from the child's `status`:
+
+| The child's `status` | The row's status |
+|----------------------|------------------|
+| `draft` | Not started |
+| `agent-overview`, `agent-design`, `agent-impl` | In progress |
+| `human-overview`, `human-design`, `human-impl`, `human-pr`, `human-close`, `pending` | Waiting |
+| `blocked` | Blocked |
+| `done` | Completed |
+| `cancel` | Cancelled |
+| A value of "Project Status Values" (a child project or an item) | The same value |
+| Anything else | ❓ with the value, combined as Blocked with a warning |
+
+- A task with sub tasks (`sub_tasks`) whose `status` is `agent-impl`: the statuses of its sub tasks combined (see "Combining Statuses"). Sub tasks of sub tasks are combined the same way
+- A child project: its `status`. A child project which isn't running yet is Not started; its stage is in its `status_detail`
 
 #### Combining Statuses
 
-To combine several statuses into one, take the first of these that applies. The same rule is used for a row of a task with sub tasks and for the project's overall status.
+To combine several statuses into one, saki takes the first of these that applies. The same rule is used for a row of a task with sub tasks and for the project's overall status.
 
 1. None: Not started
 1. Any Blocked: Blocked
@@ -664,54 +700,21 @@ To combine several statuses into one, take the first of these that applies. The 
 1. Any Completed (the others are Not started or Cancelled): In progress
 1. Otherwise (Not started or Cancelled only): Not started
 
-#### A Row's Status
-
-Decide a task's row from the task's `status`: its prefix tells whether the agent or the human is the one to act (see "Status Values").
-
-| The task's `status` | The row's status |
-|---------------------|------------------|
-| `draft` | Not started |
-| `agent-overview`, `agent-design`, `agent-impl` | In progress |
-| `human-overview`, `human-design`, `human-impl`, `human-pr`, `human-close` | Waiting |
-| `pending` | Blocked if a blocker was found, Waiting if it waits for something else or for the priority. Choose by the reason |
-| `done` | Completed |
-| `cancel` | Cancelled |
-
-- A task with sub tasks: if the parent's `status` is `agent-impl` (the sub tasks progress), convert each sub task with the table and combine them (see "Combining Statuses"). Otherwise, convert the parent's `status` with the table
-- A child project: from the child project's stage
-
-    | The child project's stage | The row's status |
-    |---------------------------|------------------|
-    | A draft | Not started |
-    | Writing the project, or creating the tasks | In progress |
-    | Waiting for the human's approval | Waiting |
-    | Running, every row completed or cancelled, completed, cancelled | The child project's `status` |
-
-- The status detail: the current situation in a few words, based on the task's Next Action, so that a reader sees whose turn it is and what it waits for, with links such as the pull requests in `pull_requests` (e.g. "waiting for the approval of the overview", "waiting for the review of [the PR](...)"). For a task with sub tasks, add the progress (e.g. "sub tasks 2/3 done, implementing X"). For a child project, write its stage, or its Blocked and Waiting rows in short
-
-#### The Project's Status and Next Action
-
-- `status`: combine all the rows of the Checklist, including the rows without a task (see "Combining Statuses"), and write it in the project's task.yaml. If the result is Completed or Cancelled, write Waiting instead: whether the Goal is reached is the human's decision
-- Next Action: take the first of these that applies. When several rows apply, write one bullet per row
-    1. Every row is Completed or Cancelled: "Decide whether the Goal is reached, and complete the project"
-    1. Any Blocked row: resolving it (e.g. "Resolve the blocker of A (link)")
-    1. Any row Waiting for a human: that work, with its verb (e.g. "Review the pull request of A (link)")
-    1. Any Not started row: "Start <the first Not started row>"
-    1. Otherwise (In progress, or Waiting for others than humans): "None (waiting for the tasks in progress and for others)"
+The project's `status` is all the rows combined. If the result is Completed or Cancelled, it is `waiting`: whether the Goal is reached is the human's decision. saki doesn't change the `status` of a project without children (it isn't running yet) or of a completed or cancelled project.
 
 ### Nested Projects
 
 A large project may have a child project for a row too large for one task.
 
-- Write `project: <parent project id>` in the child project's task.yaml, and make the parent's row link to the child project's document. A project belongs to at most one parent project. There is no limit to the depth, but don't make a cycle
+- Write `project: <parent project id>` in the child project's task.yaml. saki adds its row to the parent's Checklist, and regenerates the parent when the child project's Checklist changes. A project belongs to at most one parent project. There is no limit to the depth, but don't make a cycle
 - A child project goes through its own flow (see "The Flow of a Project") and is approved in its own session
-- When creating a child project as a draft, decide its id as "Task ID" says, create task.yaml with `saki task create <project id> --type project --project <parent project id>` (`status` is `not-started`), record this session in its `parent_session` with `saki task set-session --parent <project id>` (see "Recording the Session"), generate `<project id>.md` from the templates (`templates/project.md`), and write only what the parent's row tells in the Goal, Why, and Background. Write the parent project in Background. The Checklist may be empty. The Next Action is "Write the project (an unreviewed draft exists)". Create details.md, and record which project and row it came from, and what the human said about it. In the child project's session, start from step 1 of "The Flow of a Project", revising the draft
+- When creating a child project as a draft, decide its id as "Task ID" says, create task.yaml with `saki task create <project id> --type project --project <parent project id> --status-detail '<the stage, e.g. an unreviewed draft exists>'` (`status` is `not-started`), record this session in its `parent_session` with `saki task set-session --parent <project id>` (see "Recording the Session"), generate `<project id>.md` from the templates (`templates/project.md`), and write only what the parent's row tells in the Goal, Why, and Background. Write the parent project in Background. The proposed Checklist may be empty. Create details.md, and record which project and row it came from, and what the human said about it. Then run `saki task update-project <parent project id>`. In the child project's session, start from step 1 of "The Flow of a Project", revising the draft
 
 ## Cleaning Up a Finished Task
 
 When a task is finished, remove its worktrees and close the herdr pane the session runs in, so that finished tasks don't pile up as panes and tabs in herdr and as worktrees on disk.
 This applies to implementation tasks, investigation tasks, and projects alike.
-For a project, read `done` and `cancel` below as `completed` and `cancelled`. A project's session is also cleaned up once it has created and linked the tasks of the Checklist (step 4 of "The Flow of a Project"), with the same conditions except the first and, of the second, the Next Action: nothing must be left for the human to decide or answer in this session. While the project runs, the sessions of its tasks keep it up to date. A project creates no worktree.
+For a project and an item, read `done` and `cancel` below as `completed` and `cancelled`, and read the condition on the Next Action as "nothing is left for the human to decide or answer in this session", because they have no Next Action. A project's session is also cleaned up once it has created and linked the children of the Checklist (step 4 of "The Flow of a Project"), with the same conditions except the first. While the project runs, saki regenerates it as its children are updated. A project and an item create no worktree.
 
 ### When to Clean Up
 

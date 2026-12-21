@@ -300,7 +300,7 @@ func TestNewCommand_task(t *testing.T) {
 	if err := os.Mkdir(tasksDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	env := map[string]string{"CLAUDE_CODE_SESSION_ID": "s1"}
+	env := map[string]string{"CLAUDE_CODE_SESSION_ID": "s1", "SAKI_CACHE_DIR": t.TempDir()}
 	steps := [][]string{
 		{"task", "create", "foo", "--tasks-dir", tasksDir, "--description", "Fix X: when Y", "--status", "agent-overview", "--tag", "saki"},
 		{"task", "set", "--tasks-dir", tasksDir, "foo", "type", "project", "--status", "in-progress"},
@@ -329,7 +329,7 @@ func TestNewCommand_task(t *testing.T) {
 		t.Errorf("task (-want +got):\n%s", diff)
 	}
 	// Without --tasks-dir, ./tasks is used, which doesn't exist in the test's directory.
-	if _, _, err := execute(t, []string{"task", "set", "foo", "status", "done"}, nil); err == nil {
+	if _, _, err := execute(t, []string{"task", "set", "foo", "status", "done"}, env); err == nil {
 		t.Error("no error without the tasks directory")
 	}
 }
@@ -340,7 +340,7 @@ func TestNewCommand_taskSetSession(t *testing.T) {
 	if err := os.Mkdir(tasksDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	env := map[string]string{"CLAUDE_CODE_SESSION_ID": "s1"}
+	env := map[string]string{"CLAUDE_CODE_SESSION_ID": "s1", "SAKI_CACHE_DIR": t.TempDir()}
 	for _, args := range [][]string{
 		{"task", "create", "foo", "--tasks-dir", tasksDir, "--description", "foo"},
 		{"task", "set-session", "--tasks-dir", tasksDir, "foo"},
@@ -371,7 +371,7 @@ func TestNewCommand_taskAddSession(t *testing.T) {
 	if err := os.Mkdir(tasksDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	env := map[string]string{"CLAUDE_CODE_SESSION_ID": "s1"}
+	env := map[string]string{"CLAUDE_CODE_SESSION_ID": "s1", "SAKI_CACHE_DIR": t.TempDir()}
 	if _, out, err := execute(t, []string{"task", "create", "foo", "--tasks-dir", tasksDir, "--description", "foo"}, env); err != nil {
 		t.Fatalf("create: %v\n%s", err, out)
 	}
