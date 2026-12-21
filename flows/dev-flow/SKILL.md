@@ -234,7 +234,7 @@ For the stages of a project, see "Project Status Values".
 #### When to Update
 
 - Update the Next Action whenever what to do next changes: when you change `status` in task.yaml, when you ask the human for approval or an answer, and when the human approves or answers
-- Whenever you change `status` or the Next Action of a task with `project` (or of a sub task whose parent has it), update the task's `status_detail` too (see "Updating the Project"). saki regenerates the project
+- Whenever you change `status` or the Next Action of a task with `project`, update the task's `status_detail` too. The agent of a sub task whose parent has it updates the parent's `status_detail` if needed. saki regenerates the project (see "Updating the Project")
 - Change the Next Action at the same time as `status`, so that the two always match the table above (except while waiting for an answer, where `status` is the `human-` value of the stage, or doing short work following the human's decision, as described above)
 - Write the short description and the Next Action when you create a task. This applies to every task you create: a sub task, a task created from an investigation task or from Follow-ups, and a task split off during design
 - Leave existing documents without them as they are
