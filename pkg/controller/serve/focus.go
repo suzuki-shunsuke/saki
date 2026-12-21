@@ -161,14 +161,15 @@ func findTask(tasksDir, dir string) *task.Task {
 // <task id>", when herdr doesn't know the session of the pane. It finds the pane of a
 // session started by the open button without herdr's Claude Code integration, which tells
 // herdr the session of each pane. A pane whose session herdr knows runs another session, so
-// it isn't focused. A review of pr-review isn't looked for. It
+// it isn't focused. A review of pr-review with the URL of a pull request in pull_requests
+// isn't looked for: its tab is that of the review of the pull request (see sessionTab). It
 // returns nil when no pane is found, without listing the tabs when no Claude Code pane has
 // an unknown session. agents are the agents herdr listed.
 func focusTaskTab(ctx context.Context, logger *slog.Logger, h Herdr, agents []herdr.Agent, t *task.Task) *focusResponse {
-	if t.Type == task.TypePRReview {
+	label, reuse, _ := sessionTab(t)
+	if reuse {
 		return nil
 	}
-	label := sessionTabPrefix + t.Dir
 	paneID, err := findLabeledTabPane(ctx, h, agents, isUnknownClaude, func(l string) bool { return l == label })
 	if err != nil {
 		return herdrFailure(logger, err)

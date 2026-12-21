@@ -15,13 +15,15 @@ import (
 	"github.com/suzuki-shunsuke/saki/pkg/herdr"
 )
 
-// startingTasksDir returns tasks without a session: one and two, and a review of pr-review.
+// startingTasksDir returns tasks without a session: one and two, a review of pr-review, and
+// a review without the URL of a pull request.
 func startingTasksDir(t *testing.T) string {
 	t.Helper()
 	dir := emptyTasksDir(t)
 	writeTask(t, dir, "one", "name: one\n")
 	writeTask(t, dir, "two", "name: two\n")
 	writeTask(t, dir, "review_o_r_1", "name: review_o_r_1\ntype: pr-review\npull_requests:\n  - https://github.com/o/r/pull/1\n")
+	writeTask(t, dir, "review_nourl", "name: review_nourl\ntype: pr-review\npull_requests:\n  - https://github.com/o/r/issues/2\n")
 	return dir
 }
 
@@ -320,4 +322,66 @@ func TestStartSessionReview(t *testing.T) {
 	if f.agentLists != 0 {
 		t.Errorf("ListAgents was called %d times, want 0", f.agentLists)
 	}
+}
+
+// TestOpenReviewWithoutURLWithoutSession opens a review of pr-review without the URL of a pull
+// request nor a session. Its tab is task <task id>, so it's opened as the other tasks are: a
+// Claude Code pane in the tab is focused, and otherwise a session is started with pr-review.
+func TestOpenReviewWithoutURLWithoutSession(t *testing.T) {
+	t.Parallel()
+	t.Run("focus the tab", func(t *testing.T) {
+		t.Parallel()
+		f := &fakeHerdr{
+			agents: []herdr.Agent{{PaneID: "w1:p2", Kind: "claude", SessionID: "e3b0c442-98fc-4c14-9afb-f4c8996fb924", TabID: "w1:t2"}},
+			tabs:   []herdr.Tab{{TabID: "w1:t2", Label: "task review_nourl", WorkspaceID: "w1"}},
+		}
+		got := postFocusTask(t, newStartingHandler(t, f), "review_nourl")
+		want := focusResult{Result: "focused", Message: "Focused the pane in the tab task review_nourl"}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("response (-want +got):\n%s", diff)
+		}
+		if diff := cmp.Diff([]string{"w1:p2"}, f.focused); diff != "" {
+			t.Errorf("focused (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("start", func(t *testing.T) {
+		t.Parallel()
+		f := &fakeHerdr{}
+		got := postFocusTask(t, newStartingHandler(t, f), "review_nourl")
+		if got.Result != "started" {
+			t.Errorf("response = %+v, want started", got)
+		}
+		wantCalls := []string{"pane get w1:p1", "tab create w1 /repo/saki task review_nourl", "agent start w1:p9", "agent prompt"}
+		if diff := cmp.Diff(wantCalls, f.calls); diff != "" {
+			t.Errorf("calls (-want +got):\n%s", diff)
+		}
+		if !strings.HasPrefix(f.prompted, `Run "saki skill show pr-review" and follow the instructions.`) {
+			t.Errorf("prompt = %q, want pr-review's", f.prompted)
+		}
+	})
+	t.Run("already starting", func(t *testing.T) {
+		t.Parallel()
+		release := make(chan struct{})
+		f := &fakeHerdr{startRelease: release}
+		h := newStartingHandler(t, f)
+		var first focusResult
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			first = postFocusTask(t, h, "review_nourl")
+		})
+		waitCall(t, f, "agent start w1:p9")
+		got := postFocusTask(t, h, "review_nourl")
+		want := focusResult{Result: "already_starting", Message: "A new session of review_nourl is already starting"}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("second request (-want +got):\n%s", diff)
+		}
+		close(release)
+		wg.Wait()
+		if first.Result != "started" {
+			t.Errorf("first request = %+v, want started", first)
+		}
+		if n := countCalls(f, "tab create"); n != 1 {
+			t.Errorf("created %d tabs, want 1", n)
+		}
+	})
 }
