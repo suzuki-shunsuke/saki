@@ -14,7 +14,7 @@ import (
 )
 
 // taskTabs are the tabs of the fake herdr in the tests of finding the task's tab: two tabs
-// of the task one, and a tab of another task.
+// of the task one, tabs of other tasks, and the tabs task <task id> of the reviews.
 func taskTabs() []herdr.Tab {
 	return []herdr.Tab{
 		{TabID: "w1:t1", Label: "task other", WorkspaceID: "w1"},
@@ -22,6 +22,7 @@ func taskTabs() []herdr.Tab {
 		{TabID: "w1:t3", Label: "task one", WorkspaceID: "w1"},
 		{TabID: "w1:t4", Label: "task invalid", WorkspaceID: "w1"},
 		{TabID: "w1:t5", Label: "task review_o_r_1", WorkspaceID: "w1"},
+		{TabID: "w1:t6", Label: "task review_nourl", WorkspaceID: "w1"},
 	}
 }
 
@@ -37,6 +38,7 @@ func taskTabAgents() []herdr.Agent {
 		{PaneID: "w1:p6", Kind: "claude", TabID: "w1:t2"},
 		{PaneID: "w1:p7", Kind: "claude", TabID: "w1:t4"},
 		{PaneID: "w1:p8", Kind: "claude", TabID: "w1:t5"},
+		{PaneID: "w1:p10", Kind: "claude", TabID: "w1:t6"},
 	}
 }
 
@@ -81,6 +83,25 @@ func taskTabFoundCases() []taskTabCase {
 			wantCalls:   []string{"tab list"},
 			wantFocused: []string{"w1:p7"},
 		},
+		{
+			// A review without the URL of a pull request is looked for by the tab task
+			// <task id>, as the other tasks are.
+			name:        "review without the URL of a pull request",
+			task:        "review_nourl",
+			pane:        "w1:p1",
+			herdr:       &fakeHerdr{agents: taskTabAgents(), tabs: taskTabs()},
+			want:        focusResult{Result: "focused", Message: "Focused the pane in the tab task review_nourl"},
+			wantCalls:   []string{"tab list"},
+			wantFocused: []string{"w1:p10"},
+		},
+		{
+			name:        "review without the URL of a pull request outside herdr",
+			task:        "review_nourl",
+			herdr:       &fakeHerdr{agents: taskTabAgents(), tabs: taskTabs()},
+			want:        focusResult{Result: "focused", Message: "Focused the pane in the tab task review_nourl"},
+			wantCalls:   []string{"tab list"},
+			wantFocused: []string{"w1:p10"},
+		},
 	}
 }
 
@@ -113,7 +134,8 @@ func taskTabNotFoundCases() []taskTabCase {
 			wantCalls: []string{"tab list", "pane get w1:p1", "tab create w1 /work/last task one", "agent start w1:p9"},
 		},
 		{
-			// A review of pr-review isn't looked for by the tab task <task id>.
+			// A review of pr-review with the URL of a pull request isn't looked for by the tab
+			// task <task id>.
 			name: "review",
 			task: "review_o_r_1",
 			pane: "w1:p1",
@@ -121,6 +143,15 @@ func taskTabNotFoundCases() []taskTabCase {
 			herdr:     &fakeHerdr{agents: taskTabAgents(), tabs: taskTabs(), workspaces: []herdr.Workspace{{WorkspaceID: "w1", Label: "saki"}, {WorkspaceID: "w3", Label: "r"}}},
 			want:      focusResult{Result: "resumed", Message: "Resumed the session of review_o_r_1 in a new tab"},
 			wantCalls: []string{"tab list", "workspace list", "tab create w3 /work/last review O/R#1", "agent start w1:p9"},
+		},
+		{
+			// A review without the URL of a pull request is resumed in the tab task <task id>.
+			name:      "review without the URL of a pull request",
+			task:      "review_nourl",
+			pane:      "w1:p1",
+			herdr:     &fakeHerdr{agents: taskTabAgents(), tabs: taskTabs()[:5]},
+			want:      focusResult{Result: "resumed", Message: "Resumed the session of review_nourl in a new tab"},
+			wantCalls: []string{"tab list", "pane get w1:p1", "tab create w1 /work/last task review_nourl", "agent start w1:p9"},
 		},
 		{
 			name:      "outside herdr",
@@ -197,27 +228,43 @@ func TestOpenTaskTabWithoutLauncher(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name        string
+		task        string
 		herdr       *fakeHerdr
 		want        focusResult
 		wantFocused []string
 	}{
 		{
 			name:        "found",
+			task:        "one",
 			herdr:       &fakeHerdr{agents: taskTabAgents(), tabs: taskTabs()},
 			want:        focusResult{Result: "focused", Message: "Focused the pane in the tab task one"},
 			wantFocused: []string{"w1:p5"},
 		},
 		{
 			name:  "not found",
+			task:  "one",
 			herdr: &fakeHerdr{agents: taskTabAgents(), tabs: taskTabs()[:1]},
 			want:  focusResult{Result: "not_found", Message: "No herdr pane for the sessions of one"},
+		},
+		{
+			name:        "review without the URL of a pull request",
+			task:        "review_nourl",
+			herdr:       &fakeHerdr{agents: taskTabAgents(), tabs: taskTabs()},
+			want:        focusResult{Result: "focused", Message: "Focused the pane in the tab task review_nourl"},
+			wantFocused: []string{"w1:p10"},
+		},
+		{
+			name:  "review with the URL of a pull request",
+			task:  "review_o_r_1",
+			herdr: &fakeHerdr{agents: taskTabAgents(), tabs: taskTabs()},
+			want:  focusResult{Result: "not_found", Message: "No herdr pane for the sessions of review_o_r_1"},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			h := serve.NewHandler(slog.New(slog.DiscardHandler), "", resumeTasksDir(t), nil, tt.herdr, nil)
-			got := postFocusTask(t, h, "one")
+			got := postFocusTask(t, h, tt.task)
 			if diff := cmp.Diff(tt.want, got); diff != "" {
 				t.Errorf("response (-want +got):\n%s", diff)
 			}

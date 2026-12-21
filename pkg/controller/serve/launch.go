@@ -533,31 +533,20 @@ func serveNotify(ctx context.Context, logger *slog.Logger, l *Launcher, tasksDir
 	return res
 }
 
-// startSession starts a new Claude Code session for the task t in a new herdr tab, when its
-// open button is clicked and it has no session yet. While a session is being started for a
-// task other than a review of pr-review, another one isn't: the result is already_starting.
-// A review of pr-review focuses the tab already reviewing the pull request instead (see
-// reviewSessionJob).
-func (l *Launcher) startSession(ctx context.Context, logger *slog.Logger, tasksDir string, t *task.Task) *focusResponse {
-	if t.Type != task.TypePRReview {
-		if !l.markStartingSession(t.Dir) {
-			return alreadyStartingSession(t.Dir)
-		}
-		defer l.endStartingSession(t.Dir)
-	}
-	return l.launchSession(ctx, logger, tasksDir, t)
-}
-
 // openWithoutSession opens the task t, which has no session in task.yaml, when its open
 // button is clicked. It focuses a Claude Code pane in the task's tab, "task <task
 // id>", and otherwise starts a new session. The pane is focused whether or not herdr knows
 // its session: with no session written, there is none to compare with. It is the session
 // started by the open button that hasn't written its ID yet, or the session
-// started from the new task form before it writes its ID. A review of pr-review is started by
-// startSession, which focuses the tab already reviewing the pull request.
+// started from the new task form before it writes its ID. A review of pr-review with the URL
+// of a pull request in pull_requests starts a new session at once, whose tab is that of the
+// review of the pull request: a tab already reviewing it is focused instead (see
+// reviewSessionJob). A review without it has the tab "task <task id>" too (see sessionTab),
+// so it's opened as the other tasks are.
 func (l *Launcher) openWithoutSession(ctx context.Context, logger *slog.Logger, tasksDir string, t *task.Task) *focusResponse {
-	if t.Type == task.TypePRReview {
-		return l.startSession(ctx, logger, tasksDir, t)
+	label, reuse, _ := sessionTab(t)
+	if reuse {
+		return l.launchSession(ctx, logger, tasksDir, t)
 	}
 	if l.PaneID == "" {
 		return &focusResponse{Result: launchOutsideHerdr, Message: outsideHerdrMessage}
@@ -572,7 +561,6 @@ func (l *Launcher) openWithoutSession(ctx context.Context, logger *slog.Logger, 
 	if err != nil {
 		return herdrFailure(logger, err)
 	}
-	label := sessionTabPrefix + t.Dir
 	paneID, err := findLabeledTabPane(ctx, l.Herdr, agents, isClaude, func(s string) bool { return s == label })
 	if err != nil {
 		return herdrFailure(logger, err)

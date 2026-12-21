@@ -36,6 +36,8 @@ func resumeTasksDir(t *testing.T) string {
 	writeTask(t, dir, "norecord", "name: norecord\nsession: "+noRecordSession+"\n")
 	writeTask(t, dir, "nocwd", "name: nocwd\nsession: "+noCwdSession+"\n")
 	writeTask(t, dir, "review_o_r_1", "name: review_o_r_1\ntype: pr-review\npull_requests:\n  - https://github.com/o/r/issues/2\n  - https://github.com/O/R/pull/1/files\nsession: "+resumeSession+"\n")
+	// A review without the URL of a pull request has the tab task <task id>.
+	writeTask(t, dir, "review_nourl", "name: review_nourl\ntype: pr-review\npull_requests:\n  - https://github.com/o/r/issues/2\nsession: "+resumeSession+"\n")
 	return dir
 }
 

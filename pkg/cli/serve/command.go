@@ -55,13 +55,15 @@ isn't opened: the parent button opens it. This needs herdr's Claude Code integra
 integration install claude), which tells herdr the session of each pane. If the session has
 no pane, it focuses the pane where saki serve resumed the session before, or else a Claude
 Code pane whose session herdr doesn't know in the tab labeled "task <task id>", the label
-saki gives the tab of a task's session (except a review of pr-review). Otherwise it resumes
+saki gives the tab of a task's session (except a review of pr-review with the URL of a pull
+request in pull_requests, whose tab is "review <owner>/<repo>#<number>"). Otherwise it resumes
 the session (claude --resume) in a new herdr tab, in the directory the session was last
 working in. If the session can't be resumed, 'saki task set-session --clear <task id>'
 empties session. If the task has no session, it focuses a Claude Code pane in the task's tab
-"task <task id>", such as that of a session started by an earlier click, and otherwise
-starts a new Claude Code session for the task in a new herdr tab, which sets session of
-task.yaml to itself. To start over with a clean context, run /clear in the session's pane.
+"task <task id>", such as that of a session started by an earlier click (a review of pr-review
+with the URL of a pull request focuses its tab "review <owner>/<repo>#<number>" instead, if
+any), and otherwise starts a new Claude Code session for the task in a new herdr tab, which
+sets session of task.yaml to itself. To start over with a clean context, run /clear in the session's pane.
 
 A task's parent button opens parent_session, the session that created the task for another
 task, to look back at how the task came about. It is disabled when the task has none. If
