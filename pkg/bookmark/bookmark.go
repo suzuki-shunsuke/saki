@@ -30,6 +30,10 @@ const (
 	dirMode  fs.FileMode = 0o755
 )
 
+// ErrWrite is wrapped by the errors of Set which failed to write the file, rather than to
+// read it.
+var ErrWrite = errors.New("write the bookmark file")
+
 // ErrNoPath is returned by Locate when no environment variable tells where the file is.
 var ErrNoPath = errors.New("neither SAKI_BOOKMARKS, XDG_DATA_HOME nor HOME is set")
 
@@ -143,7 +147,7 @@ func (s *Store) Set(tasksDir, id string, bookmarked bool) (*Snapshot, error) {
 		return nil, fmt.Errorf("encode the bookmarks: %w", err)
 	}
 	if err := writeFile(s.path, b); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrWrite, err)
 	}
 	return snapshot(f, key, digestOf(b)), nil
 }
@@ -196,13 +200,13 @@ func normalizeDir(dir string) (string, error) {
 // file. When p is a symbolic link, the file it points to is replaced, and the link is
 // kept. The mode of an existing file is kept.
 func writeFile(p string, b []byte) error {
-	target := p
+	target, err := resolveLinks(p)
+	if err != nil {
+		return err
+	}
 	mode := fileMode
-	if resolved, err := filepath.EvalSymlinks(p); err == nil {
-		target = resolved
-		if info, err := os.Stat(resolved); err == nil {
-			mode = info.Mode().Perm()
-		}
+	if info, err := os.Stat(target); err == nil {
+		mode = info.Mode().Perm()
 	}
 	dir := filepath.Dir(target)
 	if err := os.MkdirAll(dir, dirMode); err != nil {
@@ -230,4 +234,34 @@ func writeFile(p string, b []byte) error {
 		return fmt.Errorf("replace the bookmark file: %w", err)
 	}
 	return nil
+}
+
+// maxLinks is the most symbolic links resolveLinks follows, so that a loop of links ends.
+const maxLinks = 40
+
+// resolveLinks follows the symbolic links of the file at p, and returns the path of the file
+// they point to, which may not exist yet: a link to a file to be created, e.g. in a
+// repository of dotfiles, is kept rather than replaced with the file.
+func resolveLinks(p string) (string, error) {
+	for range maxLinks {
+		info, err := os.Lstat(p)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return p, nil
+			}
+			return "", fmt.Errorf("get the information of the bookmark file: %w", err)
+		}
+		if info.Mode()&fs.ModeSymlink == 0 {
+			return p, nil
+		}
+		dest, err := os.Readlink(p)
+		if err != nil {
+			return "", fmt.Errorf("read the link of the bookmark file: %w", err)
+		}
+		if !filepath.IsAbs(dest) {
+			dest = filepath.Join(filepath.Dir(p), dest)
+		}
+		p = dest
+	}
+	return "", fmt.Errorf("too many links to the bookmark file: %s", p)
 }

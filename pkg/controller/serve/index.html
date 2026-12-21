@@ -387,7 +387,7 @@ body.panel-resizing, body.panel-resizing * {
 }
 </style>
 </head>
-<body data-instance="{{.Instance}}" data-fingerprint="{{.Fingerprint}}" data-reload-interval="{{.ReloadInterval}}" data-bookmarks="{{.BookmarksEnabled}}" data-query="{{.Query}}" data-filtering="{{.Filtering}}" data-total="{{.Total}}">
+<body data-instance="{{.Instance}}" data-fingerprint="{{.Fingerprint}}" data-reload-interval="{{.ReloadInterval}}" data-query="{{.Query}}" data-filtering="{{.Filtering}}" data-total="{{.Total}}">
 <div id="main">
 <header id="header">
 <span id="logo">saki</span>
@@ -613,7 +613,13 @@ const bookmarks = (() => {
   const copyFrom = (doc) => {
     const src = doc.getElementById("bookmarks");
     if (src !== null) {
-      renderOptions([...src.options].slice(1).map((o) => ({ dir: o.value, name: o.textContent })));
+      // The dropdown is rebuilt only when its choices changed, so that one being opened isn't
+      // closed by an update of the list.
+      const list = [...src.options].slice(1).map((o) => ({ dir: o.value, name: o.textContent }));
+      const current = [...select.options].slice(1).map((o) => ({ dir: o.value, name: o.textContent }));
+      if (JSON.stringify(list) !== JSON.stringify(current)) {
+        renderOptions(list);
+      }
     }
     const status = doc.getElementById("bookmark-status");
     if (status !== null) {
@@ -1372,7 +1378,7 @@ const postJSON = (path, body) => fetch(path, {
   // loadDoc gets the shown document and shows it. user is true for the user's action, which
   // shows a failure in place of the document; a failure of the automatic update keeps the
   // document shown. fingerprint is remembered only when the document was shown.
-  const loadDoc = async (user, fingerprint) => {
+  const loadDoc = async (user, fingerprint, generation = bookmarks.generation) => {
     const task = state.task;
     const doc = shownDoc();
     if (doc === null) {
@@ -1410,7 +1416,9 @@ const postJSON = (path, body) => fetch(path, {
       return;
     }
     showStatus("");
-    state.fingerprint = fingerprint;
+    // The fingerprint was taken before a bookmark saved since, so it isn't kept: the panel
+    // gets the documents again at the next check (see the bookmark buttons).
+    state.fingerprint = generation === bookmarks.generation ? fingerprint : null;
     // An unchanged document isn't replaced, so that the browser's find, the focus, and the
     // images stay.
     if (html === state.html) {
@@ -1532,7 +1540,7 @@ const postJSON = (path, body) => fetch(path, {
       clearBody();
     }
     updateURL();
-    await loadDoc(user, body.fingerprint);
+    await loadDoc(user, body.fingerprint, generation);
   };
 
   // showRestartedOnly empties the panel but for the notice to reload, after saki serve was

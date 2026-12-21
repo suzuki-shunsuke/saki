@@ -262,3 +262,50 @@ func TestSnapshotNil(t *testing.T) {
 		t.Error("a nil snapshot has a bookmark")
 	}
 }
+
+func TestStoreDanglingSymlink(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("symbolic links need a privilege on Windows")
+	}
+	root := t.TempDir()
+	tasksDir := mkdir(t, filepath.Join(root, "tasks"))
+	// The link points to a file to be created, relative to the link's directory.
+	mkdir(t, filepath.Join(root, "dotfiles"))
+	link := filepath.Join(root, "bookmarks.yaml")
+	if err := os.Symlink(filepath.Join("dotfiles", "bookmarks.yaml"), link); err != nil {
+		t.Fatal(err)
+	}
+	s := bookmark.NewStore(link)
+	if _, err := s.Set(tasksDir, "x", true); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode()&os.ModeSymlink == 0 {
+		t.Error("the link was replaced with a file")
+	}
+	if _, err := os.Stat(filepath.Join(root, "dotfiles", "bookmarks.yaml")); err != nil {
+		t.Errorf("the file the link points to wasn't created: %v", err)
+	}
+}
+
+func TestStoreWriteError(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("the mode of a directory doesn't stop writing on Windows")
+	}
+	root := t.TempDir()
+	tasksDir := mkdir(t, filepath.Join(root, "tasks"))
+	dir := mkdir(t, filepath.Join(root, "ro"))
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	_, err := bookmark.NewStore(filepath.Join(dir, "bookmarks.yaml")).Set(tasksDir, "x", true)
+	if !errors.Is(err, bookmark.ErrWrite) {
+		t.Errorf("error = %v, want ErrWrite", err)
+	}
+}

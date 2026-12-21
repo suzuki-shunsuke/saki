@@ -27,14 +27,17 @@ type bookmarkResult struct {
 	Message    string           `json:"message"`
 }
 
-// bookmarkTasks writes the tasks alpha (named "Zeta"), beta (named "alpha"), and gamma
-// (without a name), and returns the tasks directory and the path of the bookmark file.
+// bookmarkTasks writes the tasks alpha (named "Zeta"), beta (named "alpha"), gamma (without a
+// name), z-foo (named "Foo"), and a-foo (named "foo"), and returns the tasks directory and the path of the bookmark file.
 func bookmarkTasks(t *testing.T) (string, string) {
 	t.Helper()
 	dir := emptyTasksDir(t)
 	writeTask(t, dir, "alpha", "name: Zeta\n")
 	writeTask(t, dir, "beta", "name: alpha\n")
 	writeTask(t, dir, "gamma", "description: no name\n")
+	// The same names but for case are ordered by the directory name.
+	writeTask(t, dir, "z-foo", "name: Foo\n")
+	writeTask(t, dir, "a-foo", "name: foo\n")
 	return dir, filepath.Join(t.TempDir(), "data", "bookmarks.yaml")
 }
 
@@ -122,20 +125,20 @@ func getDocsBookmark(t *testing.T, h http.Handler, dir string) *docsBookmark {
 	return body
 }
 
-func TestHandlerBookmark(t *testing.T) { //nolint:funlen,cyclop // one scenario
+func TestHandlerBookmark(t *testing.T) { //nolint:funlen,cyclop,gocognit // one scenario
 	t.Parallel()
 	dir, path := bookmarkTasks(t)
 	h := newBookmarkHandler(dir, path, nil)
 
 	rows, opts, fp0 := indexBookmarks(t, h, "")
-	if diff := cmp.Diff(map[string]string{"alpha": "false", "beta": "false", "gamma": "false"}, rows); diff != "" {
+	if diff := cmp.Diff(map[string]string{"a-foo": "false", "alpha": "false", "beta": "false", "gamma": "false", "z-foo": "false"}, rows); diff != "" {
 		t.Errorf("rows (-want +got):\n%s", diff)
 	}
 	if len(opts) != 0 {
 		t.Errorf("options %v", opts)
 	}
 
-	for _, d := range []string{"alpha", "gamma", "beta"} {
+	for _, d := range []string{"alpha", "gamma", "beta", "z-foo", "a-foo"} {
 		code, res := postBookmark(t, h, `{"task":"`+d+`","bookmarked":true}`)
 		if code != http.StatusOK || !res.Bookmarked {
 			t.Fatalf("bookmark %s: %d %+v", d, code, res)
@@ -146,8 +149,22 @@ func TestHandlerBookmark(t *testing.T) { //nolint:funlen,cyclop // one scenario
 	if code != http.StatusOK || !res.Bookmarked {
 		t.Fatalf("bookmark again: %d %+v", code, res)
 	}
-	// Ordered by the name shown ignoring case; gamma shows its directory name.
-	wantOpts := []bookmarkOption{{Dir: "beta", Name: "alpha"}, {Dir: "gamma", Name: "gamma"}, {Dir: "alpha", Name: "Zeta"}}
+	// Ordered by the name shown ignoring case, then by the directory name; gamma shows its
+	// directory name.
+	wantOpts := []bookmarkOption{{Dir: "beta", Name: "alpha"}, {Dir: "a-foo", Name: "foo"}, {Dir: "z-foo", Name: "Foo"}, {Dir: "gamma", Name: "gamma"}, {Dir: "alpha", Name: "Zeta"}}
+	if diff := cmp.Diff(wantOpts, res.Bookmarks); diff != "" {
+		t.Errorf("response options (-want +got):\n%s", diff)
+	}
+	for _, d := range []string{"z-foo", "a-foo"} {
+		if code, res := postBookmark(t, h, `{"task":"`+d+`","bookmarked":false}`); code != http.StatusOK || res.Bookmarked {
+			t.Fatalf("remove %s: %d %+v", d, code, res)
+		}
+	}
+	code, res = postBookmark(t, h, `{"task":"alpha","bookmarked":true}`)
+	if code != http.StatusOK {
+		t.Fatalf("bookmark alpha: %d %+v", code, res)
+	}
+	wantOpts = []bookmarkOption{{Dir: "beta", Name: "alpha"}, {Dir: "gamma", Name: "gamma"}, {Dir: "alpha", Name: "Zeta"}}
 	if diff := cmp.Diff(wantOpts, res.Bookmarks); diff != "" {
 		t.Errorf("response options (-want +got):\n%s", diff)
 	}
@@ -158,7 +175,7 @@ func TestHandlerBookmark(t *testing.T) { //nolint:funlen,cyclop // one scenario
 	}
 
 	rows, opts, fp1 := indexBookmarks(t, h, "")
-	if diff := cmp.Diff(map[string]string{"alpha": "true", "beta": "true", "gamma": "false"}, rows); diff != "" {
+	if diff := cmp.Diff(map[string]string{"a-foo": "false", "alpha": "true", "beta": "true", "gamma": "false", "z-foo": "false"}, rows); diff != "" {
 		t.Errorf("rows (-want +got):\n%s", diff)
 	}
 	wantOpts = []bookmarkOption{{Dir: "beta", Name: "alpha"}, {Dir: "alpha", Name: "Zeta"}}
@@ -181,7 +198,7 @@ func TestHandlerBookmark(t *testing.T) { //nolint:funlen,cyclop // one scenario
 
 	// The dropdown has every bookmark whatever the query, and bookmark: filters the rows.
 	rows, opts, _ = indexBookmarks(t, h, "bookmark:false")
-	if diff := cmp.Diff(map[string]string{"gamma": "false"}, rows); diff != "" {
+	if diff := cmp.Diff(map[string]string{"a-foo": "false", "gamma": "false", "z-foo": "false"}, rows); diff != "" {
 		t.Errorf("bookmark:false rows (-want +got):\n%s", diff)
 	}
 	if diff := cmp.Diff(wantOpts, opts); diff != "" {
@@ -261,7 +278,7 @@ func TestHandlerBookmarkUnusable(t *testing.T) { //nolint:cyclop // one scenario
 				t.Errorf("the page doesn't say the file can't be read:\n%s", rec.Body.String())
 			}
 			rows, _, _ := indexBookmarks(t, h, "")
-			if diff := cmp.Diff(map[string]string{"alpha": "false", "beta": "false", "gamma": "false"}, rows); diff != "" {
+			if diff := cmp.Diff(map[string]string{"a-foo": "false", "alpha": "false", "beta": "false", "gamma": "false", "z-foo": "false"}, rows); diff != "" {
 				t.Errorf("rows (-want +got):\n%s", diff)
 			}
 			bookmarkFingerprint(t, h)

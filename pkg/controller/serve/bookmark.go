@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -92,10 +93,17 @@ func (b *bookmarker) set(dir string, bookmarked bool) *bookmarkState {
 		return &bookmarkState{enabled: true, err: b.pathErr}
 	}
 	snap, err := b.store.Set(b.tasksDir, dir, bookmarked)
-	b.report(err)
 	if err != nil {
+		// A failure to write tells nothing of whether the file can be read, which the reporter
+		// tracks, so it's logged for the request.
+		if errors.Is(err, bookmark.ErrWrite) {
+			b.logger.Error("save the bookmark", "error", err)
+		} else {
+			b.report(err)
+		}
 		return &bookmarkState{enabled: true, err: err}
 	}
+	b.report(nil)
 	return &bookmarkState{enabled: true, snap: snap}
 }
 
@@ -152,7 +160,7 @@ type bookmarkOption struct {
 }
 
 // options returns the bookmarked tasks among tasks, ordered by the name shown ignoring case,
-// then by case, then by the directory name. The name shown is the task's name, or its
+// then by the directory name. The name shown is the task's name, or its
 // directory name when the name is empty, as the list shows.
 func (s *bookmarkState) options(tasks []*task.Task) []bookmarkOption {
 	opts := []bookmarkOption{}
@@ -168,9 +176,6 @@ func (s *bookmarkState) options(tasks []*task.Task) []bookmarkOption {
 	}
 	slices.SortFunc(opts, func(a, b bookmarkOption) int {
 		if c := strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)); c != 0 {
-			return c
-		}
-		if c := strings.Compare(a.Name, b.Name); c != 0 {
 			return c
 		}
 		return strings.Compare(a.Dir, b.Dir)
