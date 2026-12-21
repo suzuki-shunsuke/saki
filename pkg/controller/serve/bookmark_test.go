@@ -125,7 +125,7 @@ func getDocsBookmark(t *testing.T, h http.Handler, dir string) *docsBookmark {
 	return body
 }
 
-func TestHandlerBookmark(t *testing.T) { //nolint:funlen,cyclop,gocognit // one scenario
+func TestHandlerBookmark(t *testing.T) { //nolint:funlen,cyclop,gocognit,gocyclo // one scenario
 	t.Parallel()
 	dir, path := bookmarkTasks(t)
 	h := newBookmarkHandler(dir, path, nil)
