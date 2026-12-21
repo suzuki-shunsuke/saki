@@ -500,7 +500,7 @@ func serveLaunch(w http.ResponseWriter, r *http.Request, logger *slog.Logger, l 
 		job, res, known = newLaunchJob(req)
 	}
 	if !known {
-		writeJSON(w, logger, http.StatusBadRequest, &focusResponse{Result: launchBadRequest, Message: "invalid request"})
+		writeJSON(w, logger, http.StatusBadRequest, &focusResponse{Result: launchBadRequest, Message: msgInvalidRequest})
 		return
 	}
 	if res == nil {

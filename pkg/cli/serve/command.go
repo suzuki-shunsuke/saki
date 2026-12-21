@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/suzuki-shunsuke/cobra-util/cobrautil"
+	"github.com/suzuki-shunsuke/saki/pkg/bookmark"
 	"github.com/suzuki-shunsuke/saki/pkg/claudesession"
 	"github.com/suzuki-shunsuke/saki/pkg/cli/flag"
 	"github.com/suzuki-shunsuke/saki/pkg/cli/skill"
@@ -64,6 +65,16 @@ empties session. If the task has no session, it focuses a Claude Code pane in th
 with the URL of a pull request focuses its tab "review <owner>/<repo>#<number>" instead, if
 any), and otherwise starts a new Claude Code session for the task in a new herdr tab, which
 sets session of task.yaml to itself. To start over with a clean context, run /clear in the session's pane.
+
+The star button before a task's name bookmarks the task, and clicking it again removes the
+bookmark. The panel showing a task has the same button. The dropdown "Bookmarks" lists the
+bookmarked tasks, and choosing one opens it in the panel. bookmark:true in the search box
+keeps the bookmarked tasks. The bookmarks belong to the person rather than the repository,
+so they're kept in a file outside the tasks directory: $SAKI_BOOKMARKS, else
+$XDG_DATA_HOME/saki/bookmarks.yaml, else ~/.local/share/saki/bookmarks.yaml. The file keeps
+the bookmarks per tasks directory, by its absolute path, and keeps the bookmarks of tasks
+which no longer exist. While the file can't be read, the page says so and nothing can be
+bookmarked; saki serve doesn't overwrite a broken file.
 
 A task's parent button opens parent_session, the session that created the task for another
 task, to look back at how the task came about. It is disabled when the task has none. If
@@ -156,6 +167,7 @@ func run(ctx context.Context, logger *slogutil.Logger, args *Args) error {
 	}
 	// Without a home directory, only CLAUDE_CONFIG_DIR tells where the sessions are.
 	home, _ := os.UserHomeDir()
+	bookmarkPath, bookmarkPathErr := bookmark.Locate(os.Getenv)
 	return serve.Serve(ctx, logger.Logger, &serve.Param{ //nolint:wrapcheck
 		TasksDir:        task.DefaultDir,
 		Port:            args.Port,
@@ -165,5 +177,7 @@ func run(ctx context.Context, logger *slogutil.Logger, args *Args) error {
 		Version:         args.Version,
 		PRPollInterval:  args.PRPollInterval,
 		GitHub:          gh.New(),
+		BookmarkPath:    bookmarkPath,
+		BookmarkPathErr: bookmarkPathErr,
 	})
 }

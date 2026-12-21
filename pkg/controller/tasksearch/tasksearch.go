@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/suzuki-shunsuke/saki/pkg/bookmark"
 	"github.com/suzuki-shunsuke/saki/pkg/task"
 )
 
@@ -46,6 +47,10 @@ type Input struct {
 	Query    string
 	// Limit is the most tasks returned. Zero returns every matched task.
 	Limit int
+	// BookmarkPath is the path of the bookmark file, read only when the query has a
+	// bookmark: condition. BookmarkPathErr is the error locating it, returned then.
+	BookmarkPath    string
+	BookmarkPathErr error
 }
 
 // Output is the JSON written by Search.
@@ -147,7 +152,17 @@ func Search(in *Input, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err //nolint:wrapcheck
 	}
-	out := search(q, tasksDir, read, in.Limit, func(id string, failures []*DocumentFailure) {
+	var bookmarks *bookmark.Snapshot
+	if q.HasCondition(task.KeyBookmark) {
+		if in.BookmarkPathErr != nil {
+			return fmt.Errorf("locate the bookmark file: %w", in.BookmarkPathErr)
+		}
+		bookmarks, err = bookmark.NewStore(in.BookmarkPath).Load(tasksDir)
+		if err != nil {
+			return fmt.Errorf("read the bookmarks: %w", err)
+		}
+	}
+	out := search(q, tasksDir, read, bookmarks, in.Limit, func(id string, failures []*DocumentFailure) {
 		for _, f := range failures {
 			fmt.Fprintf(stderr, "WARNING: the document %s of the task %s is skipped: %v\n", f.Name, id, f.Err)
 		}
@@ -162,12 +177,12 @@ func Search(in *Input, stdout, stderr io.Writer) error {
 
 // search returns the tasks of read matching q, the most relevant first, at most limit (zero
 // for no limit).
-func search(q *task.Query, tasksDir string, read *task.Result, limit int, report DocumentReporter) *Output {
+func search(q *task.Query, tasksDir string, read *task.Result, bookmarks *bookmark.Snapshot, limit int, report DocumentReporter) *Output {
 	out := &Output{Tasks: []*Result{}, Failures: make([]*Failure, 0, len(read.Failures))}
 	for _, f := range read.Failures {
 		out.Failures = append(out.Failures, &Failure{ID: f.Dir, Error: f.Err.Error()})
 	}
-	hits := Find(q, tasksDir, read.Tasks, report)
+	hits := Find(q, tasksDir, read.Tasks, bookmarks, report)
 	out.Total = len(hits)
 	if limit > 0 && len(hits) > limit {
 		hits = hits[:limit]
@@ -181,11 +196,12 @@ func search(q *task.Query, tasksDir string, read *task.Result, limit int, report
 // Find returns the tasks matching q, the most relevant first: by the score, then by the
 // occurrences of the words, then in the order of tasks. tasks are in the order of task.Read,
 // the order of saki serve's list, so a query without words keeps that order. report is
-// called for each task whose documents are read; it may be nil.
-func Find(q *task.Query, tasksDir string, tasks []*task.Task, report DocumentReporter) []*Hit {
+// called for each task whose documents are read; it may be nil. bookmarks are the bookmarks
+// of tasksDir for the bookmark: condition; nil has no bookmark.
+func Find(q *task.Query, tasksDir string, tasks []*task.Task, bookmarks *bookmark.Snapshot, report DocumentReporter) []*Hit {
 	hits := []*Hit{}
 	for _, t := range tasks {
-		if h := match(q, tasksDir, t, report); h != nil {
+		if h := match(q, tasksDir, t, bookmarks.Has(t.Dir), report); h != nil {
 			hits = append(hits, h)
 		}
 	}
@@ -216,8 +232,9 @@ func absTasksDir(dir string) (string, error) {
 }
 
 // match returns the hit of t if it matches the query, and nil otherwise.
-func match(q *task.Query, tasksDir string, t *task.Task, report DocumentReporter) *Hit {
+func match(q *task.Query, tasksDir string, t *task.Task, bookmarked bool, report DocumentReporter) *Hit {
 	fields := task.SearchFields(t)
+	fields.SetBookmark(bookmarked)
 	if !q.MatchConditions(fields) {
 		return nil
 	}

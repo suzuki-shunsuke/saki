@@ -77,7 +77,7 @@ before the arguments when a value starts with "-", or it is read as a flag.`,
 		newSetSession(newCtrl, getenv),
 		newUpdateProject(newCtrl),
 		newAddSession(),
-		newSearch(),
+		newSearch(getenv),
 	)
 	return cmd
 }

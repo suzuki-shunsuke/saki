@@ -275,7 +275,7 @@ pull_requests: [https://github.com/suzuki-shunsuke/saki/pull/105, https://github
 	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, nil, nil)
 	body := getIndex(h).Body.String()
 	for _, want := range []string{
-		`<input type="search" id="search" placeholder="Search the name, description, and documents, or filter by type:, status:, assignee:, project:, tag:, repo:, issue:, pr:" aria-label="Search the name, description, and documents, or filter by type:, status:, assignee:, project:, tag:, repo:, issue:, pr:" autocomplete="off">`,
+		`<input type="search" id="search" placeholder="Search the name, description, and documents, or filter by type:, status:, assignee:, project:, tag:, repo:, issue:, pr:, bookmark:" aria-label="Search the name, description, and documents, or filter by type:, status:, assignee:, project:, tag:, repo:, issue:, pr:, bookmark:" autocomplete="off">`,
 		`<span id="search-count" aria-live="polite"></span>`,
 		// The button to save the query and the dropdown of the saved queries, hidden until a
 		// query is saved.

@@ -50,6 +50,10 @@ type Param struct {
 	PRPollInterval time.Duration
 	// GitHub fetches the pull requests. It's needed when PRPollInterval isn't zero.
 	GitHub GitHub
+	// BookmarkPath is the path of the bookmark file. BookmarkPathErr is the error locating
+	// it: saki serve still starts, and shows that the bookmarks can't be used.
+	BookmarkPath    string
+	BookmarkPathErr error
 }
 
 // Serve serves the task list until ctx is canceled.
@@ -69,7 +73,8 @@ func Serve(ctx context.Context, logger *slog.Logger, param *Param) error {
 		Dir:       param.Dir,
 		ConfigDir: param.ClaudeConfigDir,
 	}
-	handler := NewHandler(logger, param.Version, param.TasksDir, result.Failures, h, launcher)
+	handler := NewHandler(logger, param.Version, param.TasksDir, result.Failures, h, launcher,
+		WithBookmarks(param.BookmarkPath, param.BookmarkPathErr))
 
 	addr := net.JoinHostPort(host, strconv.Itoa(param.Port))
 	lc := &net.ListenConfig{}

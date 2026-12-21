@@ -22,6 +22,11 @@ type docsResponse struct {
 	Name string `json:"name,omitempty"`
 	// Docs are the file names of the task's documents, in the order they're shown.
 	Docs []string `json:"docs"`
+	// Bookmarks tells that the bookmarks are turned on, so that the panel shows its bookmark
+	// button for a task which is found.
+	Bookmarks bool `json:"bookmarks"`
+	// Bookmarked tells whether the task is bookmarked.
+	Bookmarked bool `json:"bookmarked"`
 	// Message tells why the documents can't be shown, set unless the response is 200.
 	Message string `json:"message,omitempty"`
 }
@@ -57,7 +62,7 @@ func lookupTask(tasksDir, dir string) (*taskLookup, error) {
 // doesn't exist is 404, and a task without documents is 200 with no documents, so that the
 // panel shows these states and keeps checking. A task whose task.yaml can't be read is 500,
 // as it isn't a task which doesn't exist. Every response has the instance and the fingerprint.
-func serveDocs(w http.ResponseWriter, r *http.Request, logger *slog.Logger, instance, tasksDir string) {
+func serveDocs(w http.ResponseWriter, r *http.Request, logger *slog.Logger, b *bookmarker, instance, tasksDir string) {
 	dir := r.PathValue("dir")
 	res := &docsResponse{Instance: instance, Docs: []string{}}
 	// The fingerprint is taken before the documents are looked for, so that a change made
@@ -65,15 +70,17 @@ func serveDocs(w http.ResponseWriter, r *http.Request, logger *slog.Logger, inst
 	fp, err := task.Fingerprint(tasksDir)
 	if err != nil {
 		logger.Error("take the fingerprint of the tasks directory", "error", err)
-		res.Message = "failed to read the tasks directory"
+		res.Message = msgReadTasksFailed
 		writeJSON(w, logger, http.StatusInternalServerError, res)
 		return
 	}
-	res.Fingerprint = fp
+	bookmarks := b.load()
+	res.Fingerprint = bookmarks.fingerprint(fp)
+	res.Bookmarks = bookmarks.enabled
 	found, err := lookupTask(tasksDir, dir)
 	if err != nil {
 		logger.Error("read the tasks", "error", err)
-		res.Message = "failed to read the tasks directory"
+		res.Message = msgReadTasksFailed
 		writeJSON(w, logger, http.StatusInternalServerError, res)
 		return
 	}
@@ -88,6 +95,7 @@ func serveDocs(w http.ResponseWriter, r *http.Request, logger *slog.Logger, inst
 		writeJSON(w, logger, http.StatusNotFound, res)
 		return
 	}
+	res.Bookmarked = bookmarks.has(t.Dir)
 	res.Name = t.Name
 	if res.Name == "" {
 		res.Name = t.Dir
@@ -104,7 +112,7 @@ func serveDoc(w http.ResponseWriter, r *http.Request, logger *slog.Logger, tasks
 	found, err := lookupTask(tasksDir, dir)
 	if err != nil {
 		logger.Error("read the tasks", "error", err)
-		http.Error(w, "failed to read the tasks directory", http.StatusInternalServerError)
+		http.Error(w, msgReadTasksFailed, http.StatusInternalServerError)
 		return
 	}
 	if found.failure != nil {

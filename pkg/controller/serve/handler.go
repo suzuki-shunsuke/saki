@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/suzuki-shunsuke/saki/pkg/bookmark"
 	"github.com/suzuki-shunsuke/saki/pkg/controller/tasksearch"
 	"github.com/suzuki-shunsuke/saki/pkg/task"
 )
@@ -50,7 +51,9 @@ type row struct {
 	// HasParentSession tells that the task has a parent_session, so that its parent button
 	// is enabled.
 	HasParentSession bool
-	Cells            []cell
+	// Bookmarked tells that the task is bookmarked.
+	Bookmarked bool
+	Cells      []cell
 }
 
 type pageData struct {
@@ -70,9 +73,17 @@ type pageData struct {
 	// be fewer than the tasks.
 	Filtering bool
 	// Total is the number of the tasks, before the query filters them.
-	Total   int
-	Columns []column
-	Rows    []row
+	Total int
+	// BookmarksEnabled tells that the bookmarks are turned on, so that the page shows the
+	// bookmark buttons and the dropdown of the bookmarks.
+	BookmarksEnabled bool
+	// Bookmarks are the choices of the dropdown of the bookmarks: every bookmarked task,
+	// whatever the query.
+	Bookmarks []bookmarkOption
+	// BookmarkError is shown in the header while the bookmark file can't be used.
+	BookmarkError string
+	Columns       []column
+	Rows          []row
 }
 
 // columns are the columns of the task list, in the order they are shown.
@@ -162,47 +173,33 @@ func NewHandler(logger *slog.Logger, version, tasksDir string, initialFailures [
 	reporter := newFailureReporter(logger, initialFailures)
 	docReporter := newDocumentReporter(logger)
 	fpReporter := &fingerprintReporter{logger: logger}
+	bm := newBookmarker(logger, tasksDir, cfg)
+	list := &listConfig{
+		version: version, tasksDir: tasksDir, cfg: cfg, reporter: reporter,
+		docReporter: docReporter, bookmarks: bm,
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		// The fingerprint is taken before the tasks are read, so that a change made while they
-		// are read changes the fingerprint the page compares next, rather than being missed.
-		fp, err := task.Fingerprint(tasksDir)
-		if err != nil {
-			serveReadError(w, logger, err)
-			return
-		}
-		result, err := reporter.read(tasksDir)
-		if err != nil {
-			serveReadError(w, logger, err)
-			return
-		}
-		query := r.URL.Query().Get("q")
-		tasks, filtering := searchTasks(tasksDir, result.Tasks, query, docReporter)
-		serveIndex(w, logger, &pageData{
-			Version:        version,
-			Instance:       cfg.instance,
-			Fingerprint:    fp,
-			ReloadInterval: cfg.reloadInterval.Milliseconds(),
-			Query:          query,
-			Filtering:      filtering,
-			Total:          len(result.Tasks),
-		}, tasks)
+		serveList(w, r, logger, list)
 	})
 	mux.HandleFunc("GET /favicon.svg", serveFavicon)
 	mux.HandleFunc("GET /fingerprint", func(w http.ResponseWriter, _ *http.Request) {
-		serveFingerprint(w, fpReporter, cfg.instance, tasksDir)
+		serveFingerprint(w, fpReporter, bm, cfg.instance, tasksDir)
 	})
 	mux.HandleFunc("POST /open", func(w http.ResponseWriter, r *http.Request) {
 		serveOpen(w, r, logger, h, l, tasksDir)
 	})
 	mux.HandleFunc("GET /tasks/{dir}/docs", func(w http.ResponseWriter, r *http.Request) {
-		serveDocs(w, r, logger, cfg.instance, tasksDir)
+		serveDocs(w, r, logger, bm, cfg.instance, tasksDir)
 	})
 	mux.HandleFunc("GET /tasks/{dir}/docs/{file}", func(w http.ResponseWriter, r *http.Request) {
 		serveDoc(w, r, logger, tasksDir)
 	})
 	mux.HandleFunc("POST /launch", func(w http.ResponseWriter, r *http.Request) {
 		serveLaunch(w, r, logger, l, tasksDir)
+	})
+	mux.HandleFunc("POST /bookmark", func(w http.ResponseWriter, r *http.Request) {
+		serveBookmark(w, r, logger, bm, tasksDir)
 	})
 	mux.HandleFunc("POST /parent", func(w http.ResponseWriter, r *http.Request) {
 		serveParent(w, r, logger, h, l, tasksDir)
@@ -223,13 +220,13 @@ func serveFavicon(w http.ResponseWriter, _ *http.Request) {
 // search returns them: the most relevant first for a query with words, and in the order of
 // tasks otherwise. A query without a word or a field condition keeps every task, and reports
 // false, unlike saki task search, which fails.
-func searchTasks(tasksDir string, tasks []*task.Task, query string, docReporter *documentReporter) ([]*task.Task, bool) {
+func searchTasks(tasksDir string, tasks []*task.Task, query string, bookmarks *bookmark.Snapshot, docReporter *documentReporter) ([]*task.Task, bool) {
 	q := task.ParseQuery(query)
 	if q.IsEmpty() {
 		docReporter.forget(tasks)
 		return tasks, false
 	}
-	hits := tasksearch.Find(q, tasksDir, tasks, docReporter.report)
+	hits := tasksearch.Find(q, tasksDir, tasks, bookmarks, docReporter.report)
 	docReporter.forget(tasks)
 	matched := make([]*task.Task, 0, len(hits))
 	for _, h := range hits {
@@ -243,11 +240,11 @@ func serveReadError(w http.ResponseWriter, logger *slog.Logger, err error) {
 	// The tasks directory was removed or became unreadable after startup.
 	// The server keeps running and recovers once the directory is back.
 	logger.Error("read the tasks", "error", err)
-	http.Error(w, "failed to read the tasks directory", http.StatusInternalServerError)
+	http.Error(w, msgReadTasksFailed, http.StatusInternalServerError)
 }
 
 // serveIndex renders the page. data has the fields other than Columns and Rows.
-func serveIndex(w http.ResponseWriter, logger *slog.Logger, data *pageData, tasks []*task.Task) {
+func serveIndex(w http.ResponseWriter, logger *slog.Logger, data *pageData, tasks []*task.Task, bookmarks *bookmarkState) {
 	data.Columns = columns
 	data.Rows = make([]row, 0, len(tasks))
 	for _, t := range tasks {
@@ -258,6 +255,7 @@ func serveIndex(w http.ResponseWriter, logger *slog.Logger, data *pageData, task
 		data.Rows = append(data.Rows, row{
 			Dir:              t.Dir,
 			HasParentSession: t.ParentSession != "",
+			Bookmarked:       bookmarks.has(t.Dir),
 			Cells:            cells,
 		})
 	}
@@ -294,4 +292,47 @@ func isLoopbackHost(hostHeader string) bool {
 		name = h
 	}
 	return strings.EqualFold(name, "localhost") || name == host
+}
+
+// listConfig is what serveList needs from NewHandler.
+type listConfig struct {
+	version     string
+	tasksDir    string
+	cfg         *handlerConfig
+	reporter    *failureReporter
+	docReporter *documentReporter
+	bookmarks   *bookmarker
+}
+
+// serveList handles GET /: the page listing the tasks matching the query q.
+func serveList(w http.ResponseWriter, r *http.Request, logger *slog.Logger, c *listConfig) {
+	// The fingerprint is taken before the tasks are read, so that a change made while they
+	// are read changes the fingerprint the page compares next, rather than being missed.
+	fp, err := task.Fingerprint(c.tasksDir)
+	if err != nil {
+		serveReadError(w, logger, err)
+		return
+	}
+	result, err := c.reporter.read(c.tasksDir)
+	if err != nil {
+		serveReadError(w, logger, err)
+		return
+	}
+	// The bookmarks are read once, so that the fingerprint and the rows come from the same
+	// content of the file.
+	bookmarks := c.bookmarks.load()
+	query := r.URL.Query().Get("q")
+	tasks, filtering := searchTasks(c.tasksDir, result.Tasks, query, bookmarks.snap, c.docReporter)
+	serveIndex(w, logger, &pageData{
+		Version:          c.version,
+		Instance:         c.cfg.instance,
+		Fingerprint:      bookmarks.fingerprint(fp),
+		ReloadInterval:   c.cfg.reloadInterval.Milliseconds(),
+		Query:            query,
+		Filtering:        filtering,
+		Total:            len(result.Tasks),
+		BookmarksEnabled: bookmarks.enabled,
+		Bookmarks:        bookmarks.options(result.Tasks),
+		BookmarkError:    bookmarks.errorMessage(),
+	}, tasks, bookmarks)
 }
