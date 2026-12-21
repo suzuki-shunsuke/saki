@@ -76,6 +76,15 @@ the bookmarks per tasks directory, by its absolute path, and keeps the bookmarks
 which no longer exist. While the file can't be read, the page says so and nothing can be
 bookmarked; saki serve doesn't overwrite a broken file.
 
+The list has a due_date column showing due_date of task.yaml. The due dates are edited in the
+Checklist of a project: when the panel shows the main document of a project, the edit button
+of each row's due date cell sets due_date of the row's task, as "saki task set <task id>
+due_date <date>" does. It takes the same lock as saki task, $SAKI_CACHE_DIR/saki/locks or the
+user's cache directory, and generates the Checklists again. Emptying the date makes the due
+date undecided. A due date changed elsewhere since the panel showed it isn't overwritten. A
+Checklist which isn't the one generated from task.yaml, such as one edited by hand, can't be
+edited until "saki task update-project <project id>" generates it again.
+
 A task's parent button opens parent_session, the session that created the task for another
 task, to look back at how the task came about. It is disabled when the task has none. If
 another task has the session as its session, it does what that task's open button does. If
@@ -179,5 +188,6 @@ func run(ctx context.Context, logger *slogutil.Logger, args *Args) error {
 		GitHub:          gh.New(),
 		BookmarkPath:    bookmarkPath,
 		BookmarkPathErr: bookmarkPathErr,
+		CacheDir:        os.Getenv("SAKI_CACHE_DIR"),
 	})
 }

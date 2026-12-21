@@ -24,6 +24,8 @@ type handlerConfig struct {
 	bookmarks       bool
 	bookmarkPath    string
 	bookmarkPathErr error
+	// cacheDir is the directory of the lock file of the tasks directory (see WithCacheDir).
+	cacheDir string
 }
 
 // WithReloadInterval sets how often the page asks whether the tasks have changed.

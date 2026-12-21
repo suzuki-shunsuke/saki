@@ -579,7 +579,7 @@ Unlike other tasks, a project's document has no Next Action: the Checklist tells
     - The labels are in English. When you write the document in another language, write it in the start marker as `lang=<language>`, e.g. `<!-- saki:checklist:start lang=ja -->`. `en` and `ja` are supported
     - You may write text outside the markers, such as a note before the table
 - Goal: the ideal state the project reaches
-- Due Date: the project's target date and why that date, with links (OKRs, announced deadlines, and so on) if any. The human decides it. Write "Undecided" if not decided. Whenever you write or change the date here, also run `saki task set <project id> due_date <YYYY-MM-DD>` (empty if undecided): the parent project's Checklist shows it and is ordered by it
+- Due Date: why the project's target date is that date, with links (OKRs, announced deadlines, and so on) if any. Write "Undecided" if not decided. Don't write the date itself here: it is kept only in `due_date` of the project's task.yaml, so that it isn't written in two places which can differ. The human decides the date: set it with `saki task set <project id> due_date <YYYY-MM-DD>` (empty if undecided), or the human edits it in the parent project's Checklist in `saki serve`. The date is shown in the `due_date` column of `saki serve`'s list and in the parent project's Checklist, which is ordered by it. Leave the dates already written in the Due Date of existing projects as they are
 - Why / Background: why the project is done, and what a reader needs to know as a premise
 
 Each row of the Checklist is a child: a task, a child project, or an item with `project: <project id>` in its task.yaml.
@@ -638,7 +638,7 @@ The stages of a project and its `status`. Write the stage in the project's `stat
 
 ### The Flow of a Project
 
-1. When a human asks to create a project, create task.yaml with `saki task create <project id> --type project` (`status` is `not-started`) and generate `<project id>.md` from the templates, and write the Goal, Due Date, Why, and Background, and the proposed Checklist. Write the proposed Checklist as a table in the Status section outside the markers, with the kind of each row (a task to create, a child project to create, an existing task to link, or an item), and record the kinds in details.md. saki writes a table with only the header between the markers; leave it. Ask the human for the due date and its reason, and when you write the date in Due Date, also run `saki task set <project id> due_date <YYYY-MM-DD>` (empty if undecided). Don't write `project` in existing tasks yet: once linked, the project's `status` is generated from them before the approval. Name the herdr tab after the project as "Naming the herdr Tab" says
+1. When a human asks to create a project, create task.yaml with `saki task create <project id> --type project` (`status` is `not-started`) and generate `<project id>.md` from the templates, and write the Goal, Due Date, Why, and Background, and the proposed Checklist. Write the proposed Checklist as a table in the Status section outside the markers, with the kind of each row (a task to create, a child project to create, an existing task to link, or an item), and record the kinds in details.md. saki writes a table with only the header between the markers; leave it. Ask the human for the due date and its reason: set the date with `saki task set <project id> due_date <YYYY-MM-DD>` (empty if undecided), and write the reason in Due Date. Don't write `project` in existing tasks yet: once linked, the project's `status` is generated from them before the approval. Name the herdr tab after the project as "Naming the herdr Tab" says
     - Write it so that a human can read and explain it, without too much detail, with a Checklist enough to reach the Goal, and with the right kind for each row. Don't have an agent review it, as in step 1 of Steps
     - Write the stage in `status_detail` (e.g. "writing the project", "waiting for the approval of the project")
 1. Get the human's approval of the Goal, Due Date, Why, the Checklist, and the kind of each row, showing the project id with them
@@ -652,7 +652,7 @@ When a question arises while working on a project (for example in "Checking the 
 
 ### Changing an Approved Project
 
-- Changing the Goal, the Due Date, or Why needs the human's approval. When the Due Date changes, also set `due_date`
+- Changing the Goal, the due date, or Why needs the human's approval. Set the new date in `due_date`, and update the reason in Due Date if it changes. A due date the human changed in `saki serve` is already approved
 - Ask the human before adding or removing a row of the Checklist, except for the rows added without asking in "Linking a Task to a Project"
 - Updating statuses and status details needs no approval. Change due dates as the human says
 - While the project runs, ask the human these questions directly in the session where they arise
@@ -663,7 +663,7 @@ saki generates the Checklist of a project and its `status` from the task.yaml of
 
 - The agent of a task with `project`: whenever it changes the task's `status` or Next Action, it updates the task's `status_detail` with `saki task set <task id> status_detail '<text>'`
 - The agent of a sub task: whenever it changes its `status`, it updates the `status_detail` of the parent if the parent's needs to change (saki adds the numbers of the sub tasks)
-- The human or the project's session: updates the `status` and `status_detail` of items, and the `due_date` of the children as the human decides (`saki task set <task id> due_date <YYYY-MM-DD>`)
+- The human or the project's session: updates the `status` and `status_detail` of items, and the `due_date` of the children as the human decides (`saki task set <task id> due_date <YYYY-MM-DD>`). The human may also edit the due dates of the rows in the project's Checklist in `saki serve`, which sets `due_date` as `saki task set` does
 
 The status detail is the current situation in a few words, based on the task's Next Action, so that a reader sees whose turn it is and what it waits for, with links such as the pull requests in `pull_requests` (e.g. "waiting for the approval of the overview", "waiting for the review of [the PR](...)"). It is shown in the parent project's document, so write a link as an absolute URL or as `../<task id>/...`.
 

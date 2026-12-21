@@ -73,13 +73,13 @@ func checkScalar(key, value string, t *task.Task) error {
 	case task.KeyStatus:
 		return checkStatus(t.Type, value)
 	case task.KeyDueDate:
-		return checkDueDate(value)
+		return CheckDueDate(value)
 	}
 	return nil
 }
 
-// checkDueDate checks that a due date is empty or a date as YYYY-MM-DD.
-func checkDueDate(v string) error {
+// CheckDueDate checks that a due date is empty or a date as YYYY-MM-DD.
+func CheckDueDate(v string) error {
 	if v == "" {
 		return nil
 	}
@@ -188,7 +188,7 @@ func newTask(in *CreateInput) (*task.Task, error) {
 			return nil, err
 		}
 	}
-	if err := checkDueDate(t.DueDate); err != nil {
+	if err := CheckDueDate(t.DueDate); err != nil {
 		return nil, err
 	}
 	lists := []struct {
@@ -241,33 +241,40 @@ type SetInput struct {
 	HasStatus bool
 }
 
+// ErrConflict is returned by SetIfUnchanged when the value isn't the one expected.
+var ErrConflict = errors.New("the value was changed")
+
 // Set sets the scalar key of a task.
 func (c *Controller) Set(in *SetInput) error {
+	return c.set(context.Background(), in, nil)
+}
+
+// SetIfUnchanged sets the scalar key of a task as Set does, only if its current value is
+// current. Otherwise it writes nothing and returns ErrConflict. The value is compared holding
+// the lock, so that a change by another command between them isn't overwritten. ctx limits
+// waiting for the lock.
+func (c *Controller) SetIfUnchanged(ctx context.Context, in *SetInput, current string) error {
+	return c.set(ctx, in, func(t *task.Task) error {
+		p, ok := task.ScalarField(t, in.Key)
+		if !ok {
+			return errKey(in.Key, "set")
+		}
+		if *p != current {
+			return fmt.Errorf("%w: %s of %s is %s, not %s", ErrConflict, in.Key, in.ID, strconv.Quote(*p), strconv.Quote(current))
+		}
+		return nil
+	})
+}
+
+// checkSetInput checks the input of Set before the task is read.
+func checkSetInput(in *SetInput) error {
 	if in.HasStatus && in.Key != task.KeyType {
 		return errors.New("--status can only be given when setting type")
 	}
 	if _, ok := task.ScalarField(&task.Task{}, in.Key); !ok || isSessionKey(in.Key) {
 		return errKey(in.Key, "set")
 	}
-	if err := checkValue(in.Key, in.Value); err != nil {
-		return err
-	}
-	return c.withLock(context.Background(), func() error {
-		f, err := c.load(in.ID)
-		if err != nil {
-			return err
-		}
-		values, err := setValues(in, f.Task)
-		if err != nil {
-			return err
-		}
-		after, err := c.writeValues(f, in.ID, values)
-		if err != nil || after == nil {
-			return err
-		}
-		c.afterWrite(in.ID, f.Task, after)
-		return nil
-	})
+	return checkValue(in.Key, in.Value)
 }
 
 type keyValue struct {
@@ -375,6 +382,35 @@ func (c *Controller) SetSession(in *SetSessionInput) error {
 	}
 	return c.withLock(context.Background(), func() error {
 		return c.setSession(in.ID, key, value)
+	})
+}
+
+// set sets the scalar key of a task. precondition, if not nil, checks the task read holding
+// the lock before anything is written.
+func (c *Controller) set(ctx context.Context, in *SetInput, precondition func(t *task.Task) error) error {
+	if err := checkSetInput(in); err != nil {
+		return err
+	}
+	return c.withLock(ctx, func() error {
+		f, err := c.load(in.ID)
+		if err != nil {
+			return err
+		}
+		if precondition != nil {
+			if err := precondition(f.Task); err != nil {
+				return err
+			}
+		}
+		values, err := setValues(in, f.Task)
+		if err != nil {
+			return err
+		}
+		after, err := c.writeValues(f, in.ID, values)
+		if err != nil || after == nil {
+			return err
+		}
+		c.afterWrite(in.ID, f.Task, after)
+		return nil
 	})
 }
 

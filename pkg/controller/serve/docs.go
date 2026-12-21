@@ -136,7 +136,7 @@ func serveDoc(w http.ResponseWriter, r *http.Request, logger *slog.Logger, tasks
 		http.Error(w, "failed to read "+file, http.StatusInternalServerError)
 		return
 	}
-	body, err := renderMarkdown(t.Dir, source)
+	body, err := renderMarkdown(t.Dir, source, checklistOf(logger, tasksDir, t, file, source))
 	if err != nil {
 		logger.Error("render the document", "task", dir, "file", file, "error", err)
 		http.Error(w, "failed to render "+file, http.StatusInternalServerError)
@@ -145,4 +145,28 @@ func serveDoc(w http.ResponseWriter, r *http.Request, logger *slog.Logger, tasks
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(body)
+}
+
+// checklistOf returns the Checklist of the document file of the task t to mark, or nil when
+// the document isn't the main document of a project, or has no markers of the Checklist or
+// broken ones: the document is then rendered as it is. source is the content rendered, so
+// that whether the Checklist is in sync is judged on what is shown.
+func checklistOf(logger *slog.Logger, tasksDir string, t *task.Task, file string, source []byte) *checklistView {
+	if t.Type != task.TypeProject {
+		return nil
+	}
+	docs := task.Documents(filepath.Join(tasksDir, t.Dir), t)
+	if len(docs) == 0 || docs[0] != file || !task.IsMainDocument(file) {
+		return nil
+	}
+	p, err := task.ReadProjects(tasksDir)
+	if err != nil {
+		logger.Error("read the tasks to show the Checklist", "task", t.Dir, "error", err)
+		return nil
+	}
+	rows, inSync, err := p.ChecklistRows(t.Dir, source)
+	if err != nil {
+		return nil
+	}
+	return &checklistView{project: t.Dir, rows: rows, inSync: inSync}
 }
