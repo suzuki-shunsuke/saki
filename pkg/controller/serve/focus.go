@@ -273,7 +273,7 @@ func readTaskRequest(w http.ResponseWriter, r *http.Request, logger *slog.Logger
 	}
 	req := &taskRequest{}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxTaskRequestSize)).Decode(req); err != nil || req.Task == "" {
-		writeJSON(w, logger, http.StatusBadRequest, &focusResponse{Result: resultBadRequest, Message: "invalid request"})
+		writeJSON(w, logger, http.StatusBadRequest, &focusResponse{Result: resultBadRequest, Message: msgInvalidRequest})
 		return "", false
 	}
 	return req.Task, true

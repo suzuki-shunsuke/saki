@@ -42,7 +42,12 @@ type Condition struct {
 }
 
 // FieldKeys are the keys of the field conditions "<key>:<values>".
-var FieldKeys = []string{"type", "status", "assignee", "project", "tag", "repo", "issue", "pr"} //nolint:gochecknoglobals
+var FieldKeys = []string{"type", "status", "assignee", "project", "tag", "repo", "issue", "pr", KeyBookmark} //nolint:gochecknoglobals
+
+// KeyBookmark is the key of the field condition on whether the task is bookmarked. Its value
+// is "true" or "false". It isn't in task.yaml: the bookmarks are kept in a file of the person
+// (see pkg/bookmark), so the caller of SearchFields sets it with SetBookmark.
+const KeyBookmark = "bookmark"
 
 var (
 	// queryGitHubRefPattern matches the URL of a GitHub pull request or issue, optionally
@@ -88,6 +93,11 @@ func newWord(t string) *Word {
 	return w
 }
 
+// HasCondition reports whether the query has a field condition of the key.
+func (q *Query) HasCondition(key string) bool {
+	return slices.ContainsFunc(q.Conditions, func(c *Condition) bool { return c.Key == key })
+}
+
 // IsEmpty reports whether the query has neither a word nor a field condition, so that it
 // matches every task.
 func (q *Query) IsEmpty() bool {
@@ -104,7 +114,7 @@ func (f Fields) Has(key, v string) bool {
 }
 
 // SearchFields returns the values each field key matches for t, lowercase. type and status
-// are one value (none if empty).
+// are one value (none if empty). bookmark isn't set: see SetBookmark.
 func SearchFields(t *Task) Fields {
 	set := func(values ...string) map[string]struct{} {
 		m := make(map[string]struct{}, len(values))
@@ -125,6 +135,16 @@ func SearchFields(t *Task) Fields {
 		"issue":    set(SearchURLs(t.Issues)...),
 		"pr":       set(SearchURLs(t.PullRequests)...),
 	}
+}
+
+// SetBookmark sets the value of the bookmark field: "true" when the task is bookmarked, and
+// "false" otherwise.
+func (f Fields) SetBookmark(bookmarked bool) {
+	v := "false"
+	if bookmarked {
+		v = "true"
+	}
+	f[KeyBookmark] = map[string]struct{}{v: {}}
 }
 
 // Match reports whether the field key has a value matching the lowercase condition value v.

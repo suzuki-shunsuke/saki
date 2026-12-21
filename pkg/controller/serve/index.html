@@ -123,7 +123,7 @@ body {
   font-size: 0.8em;
   color: var(--muted);
 }
-#reload-status {
+#reload-status, #bookmark-status {
   font-size: 0.8em;
   color: var(--error);
 }
@@ -169,6 +169,27 @@ th {
 /* The id's display outranks the .hidden class, so the row is hidden by its own rule. */
 #saved-queries-box.hidden {
   display: none;
+}
+/* The dropdowns of the saved queries and of the bookmarks side by side. */
+#choosers {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 16px;
+}
+#bookmarks-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+#bookmarks-box.hidden {
+  display: none;
+}
+.bookmark-button {
+  margin-right: 4px;
+  padding: 0 4px;
+  font-size: 0.9em;
+  line-height: 1.2;
 }
 #pager {
   display: flex;
@@ -366,12 +387,13 @@ body.panel-resizing, body.panel-resizing * {
 }
 </style>
 </head>
-<body data-instance="{{.Instance}}" data-fingerprint="{{.Fingerprint}}" data-reload-interval="{{.ReloadInterval}}" data-query="{{.Query}}" data-filtering="{{.Filtering}}" data-total="{{.Total}}">
+<body data-instance="{{.Instance}}" data-fingerprint="{{.Fingerprint}}" data-reload-interval="{{.ReloadInterval}}" data-bookmarks="{{.BookmarksEnabled}}" data-query="{{.Query}}" data-filtering="{{.Filtering}}" data-total="{{.Total}}">
 <div id="main">
 <header id="header">
 <span id="logo">saki</span>
 <span id="version">{{.Version}}</span>
 <span id="reload-status" role="status" hidden></span>
+<span id="bookmark-status" role="status"{{if not .BookmarkError}} hidden{{end}}>{{.BookmarkError}}</span>
 <a id="repo-link" href="https://github.com/suzuki-shunsuke/saki" target="_blank" rel="noopener noreferrer">GitHub</a>
 <label id="theme-label">Theme <select id="theme">
 <option value="system">System</option>
@@ -384,7 +406,7 @@ body.panel-resizing, body.panel-resizing * {
 <button type="submit" id="launch-button" disabled>Create task</button>
 </form>
 <div id="search-box">
-<input type="search" id="search" placeholder="Search the name, description, and documents, or filter by type:, status:, assignee:, project:, tag:, repo:, issue:, pr:" aria-label="Search the name, description, and documents, or filter by type:, status:, assignee:, project:, tag:, repo:, issue:, pr:" autocomplete="off">
+<input type="search" id="search" placeholder="Search the name, description, and documents, or filter by type:, status:, assignee:, project:, tag:, repo:, issue:, pr:, bookmark:" aria-label="Search the name, description, and documents, or filter by type:, status:, assignee:, project:, tag:, repo:, issue:, pr:, bookmark:" autocomplete="off">
 <button type="button" id="save-query" title="Save the query in the search box with a name" disabled>Save</button>
 <span id="search-count" aria-live="polite"></span>
 <span id="pager">
@@ -400,11 +422,19 @@ body.panel-resizing, body.panel-resizing * {
 </select></label>
 </span>
 </div>
+<div id="choosers">
 <div id="saved-queries-box" class="hidden">
 <select id="saved-queries" aria-label="Saved queries">
 <option value="">Saved queries</option>
 </select>
 <button type="button" id="delete-query" title="Delete the saved query shown in the dropdown" disabled>Delete</button>
+</div>
+<div id="bookmarks-box"{{if not .Bookmarks}} class="hidden"{{end}}>
+<select id="bookmarks" aria-label="Bookmarks" title="Open a bookmarked task in the panel">
+<option value="">Bookmarks</option>
+{{range .Bookmarks}}<option value="{{.Dir}}">{{.Name}}</option>
+{{end}}</select>
+</div>
 </div>
 <fieldset id="columns">
 <legend>Columns</legend>
@@ -415,7 +445,7 @@ body.panel-resizing, body.panel-resizing * {
 <tr>{{range .Columns}}<th data-col="{{.Key}}">{{.Key}}</th>{{end}}</tr>
 </thead>
 <tbody id="task-rows">
-{{range .Rows}}{{$hasParentSession := .HasParentSession}}<tr data-dir="{{.Dir}}">{{range .Cells}}<td data-col="{{.Key}}">{{if eq .Key "name"}}<button type="button" class="docs-button" title="Show the documents in the panel">docs</button>{{if $hasParentSession}}<button type="button" class="parent-button" title="Open the Claude Code session that created this task (parent_session in task.yaml): focus its herdr pane, or resume it in a new herdr tab if it has no pane">parent</button>{{else}}<button type="button" class="parent-button" title="This task has no parent_session" disabled>parent</button>{{end}}<button type="button" class="open-button" title="Open the Claude Code session of this task (session in task.yaml): focus its herdr pane, resume it in a new herdr tab if it has no pane, or start a new session if the task has none">open</button>{{end}}{{range .Items}}<div>{{if .URL}}<a href="{{.URL}}" title="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}</div>{{end}}</td>{{end}}</tr>
+{{range .Rows}}{{$hasParentSession := .HasParentSession}}{{$bookmarked := .Bookmarked}}<tr data-dir="{{.Dir}}">{{range .Cells}}<td data-col="{{.Key}}">{{if eq .Key "name"}}{{if $.BookmarksEnabled}}<button type="button" class="bookmark-button" aria-pressed="{{$bookmarked}}" title="Bookmark this task, or remove its bookmark">{{if $bookmarked}}★{{else}}☆{{end}}</button>{{end}}<button type="button" class="docs-button" title="Show the documents in the panel">docs</button>{{if $hasParentSession}}<button type="button" class="parent-button" title="Open the Claude Code session that created this task (parent_session in task.yaml): focus its herdr pane, or resume it in a new herdr tab if it has no pane">parent</button>{{else}}<button type="button" class="parent-button" title="This task has no parent_session" disabled>parent</button>{{end}}<button type="button" class="open-button" title="Open the Claude Code session of this task (session in task.yaml): focus its herdr pane, resume it in a new herdr tab if it has no pane, or start a new session if the task has none">open</button>{{end}}{{range .Items}}<div>{{if .URL}}<a href="{{.URL}}" title="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}</div>{{end}}</td>{{end}}</tr>
 {{end}}</tbody>
 </table>
 <p id="no-match" hidden>No tasks match.</p>
@@ -423,7 +453,7 @@ body.panel-resizing, body.panel-resizing * {
 <aside id="doc-panel" aria-label="Documents" hidden>
 <div id="doc-resizer" title="Drag to resize the panel"></div>
 <div id="doc-head">
-<div id="doc-title"><span id="doc-name"></span><button type="button" id="doc-close" title="Close the panel (Esc)" aria-label="Close the panel">×</button></div>
+<div id="doc-title"><button type="button" id="doc-bookmark" class="bookmark-button" aria-pressed="false" title="Bookmark this task, or remove its bookmark" hidden>☆</button><span id="doc-name"></span><button type="button" id="doc-close" title="Close the panel (Esc)" aria-label="Close the panel">×</button></div>
 <div id="doc-tabs" role="tablist"></div>
 <div id="doc-status" role="status" aria-live="polite" hidden></div>
 </div>
@@ -539,6 +569,71 @@ body.panel-resizing, body.panel-resizing * {
   });
 })();
 
+// bookmarks are the helpers of the bookmark buttons and the dropdown of the bookmarks. A
+// bookmark is kept by saki serve in a file of the person, not in the browser. saving counts the
+// bookmarks being saved: the rows aren't replaced meanwhile, as with the open and parent
+// buttons. generation counts the responses of the saves: a page or a panel got before a save
+// finished may show the bookmarks before it, so it's thrown away and got again when the
+// generation changed while it was got. It changes when the response comes rather than when
+// the request is sent, because saki serve may answer a request sent after the save before
+// it writes the file.
+const bookmarks = (() => {
+  const box = document.getElementById("bookmarks-box");
+  const select = document.getElementById("bookmarks");
+  const heading = select.options[0];
+  const statusEl = document.getElementById("bookmark-status");
+
+  // setButton shows whether the task of the button is bookmarked.
+  const setButton = (button, bookmarked) => {
+    button.setAttribute("aria-pressed", String(bookmarked));
+    button.textContent = bookmarked ? "\u2605" : "\u2606";
+  };
+
+  // dirOf returns the task of a bookmark button: its row's, or the panel's.
+  const dirOf = (button) => button.closest("tr")?.dataset.dir ?? button.dataset.dir ?? "";
+
+  // buttonsFor returns the bookmark buttons of the task: its row and the panel showing it.
+  const buttonsFor = (dir) => [...document.querySelectorAll(".bookmark-button")].filter((b) => !b.hidden && dirOf(b) === dir);
+
+  // renderOptions replaces the choices of the dropdown, and hides it when nothing is
+  // bookmarked. list is [{dir, name}] in the order to show.
+  const renderOptions = (list) => {
+    select.replaceChildren(heading, ...list.map((e) => {
+      const o = document.createElement("option");
+      o.value = e.dir;
+      o.textContent = e.name;
+      return o;
+    }));
+    select.value = "";
+    box.classList.toggle("hidden", list.length === 0);
+  };
+
+  // copyFrom copies the dropdown and the state of the bookmark file from a page got from saki
+  // serve, when its rows replace the rows of the list.
+  const copyFrom = (doc) => {
+    const src = doc.getElementById("bookmarks");
+    if (src !== null) {
+      renderOptions([...src.options].slice(1).map((o) => ({ dir: o.value, name: o.textContent })));
+    }
+    const status = doc.getElementById("bookmark-status");
+    if (status !== null) {
+      statusEl.textContent = status.textContent;
+      statusEl.hidden = status.hidden;
+    }
+  };
+
+  // Choosing a task opens it in the panel, and the dropdown shows its heading again.
+  select.addEventListener("change", () => {
+    const dir = select.value;
+    select.value = "";
+    if (dir !== "") {
+      document.dispatchEvent(new CustomEvent("saki:open-task", { detail: { task: dir } }));
+    }
+  });
+
+  return { setButton, dirOf, buttonsFor, renderOptions, copyFrom, saving: 0, generation: 0 };
+})();
+
 // rowSource gets the rows of the list from saki serve and replaces the rows of the page with
 // them, for both the search box and the automatic update. saki serve searches: the page
 // gets "/?q=<query>", whose rows are the tasks matching the query in the order of saki task
@@ -575,7 +670,8 @@ const rowSource = (() => {
 
   // busy reports whether replacing the rows now would make an open or parent button waiting
   // for its result clickable again, and a double click could open two tabs.
-  const busy = () => tbody.querySelector(".parent-button[data-pending], .open-button[data-pending]") !== null;
+  // A bookmark being saved counts too, whether its button is in a row or in the panel.
+  const busy = () => bookmarks.saving > 0 || tbody.querySelector(".parent-button[data-pending], .open-button[data-pending]") !== null;
 
   // fetchPage gets the page of the list for the query. It returns null when saki serve was
   // restarted (and stops), and throws when it can't get the page.
@@ -605,6 +701,7 @@ const rowSource = (() => {
     for (const key of ["fingerprint", "query", "filtering", "total"]) {
       document.body.dataset[key] = doc.body.dataset[key] ?? "";
     }
+    bookmarks.copyFrom(doc);
     document.dispatchEvent(new CustomEvent("saki:rows-replaced", { detail: { resetPage } }));
   };
 
@@ -768,13 +865,18 @@ const listSearch = (() => {
   };
 
   // flush shows the rows of the held search unless a button waits for its result; the
-  // buttons tell when they're done with the saki:buttons-idle event.
+  // buttons tell when they're done with the saki:buttons-idle event. A page got before a
+  // bookmark was saved is got again (see bookmarks).
   const flush = () => {
     if (held === null || rowSource.busy()) {
       return;
     }
-    const doc = held;
+    const { doc, generation } = held;
     held = null;
+    if (generation !== bookmarks.generation) {
+      search(0);
+      return;
+    }
     rowSource.setSearchFailed(false);
     rowSource.replace(doc, true);
   };
@@ -785,6 +887,7 @@ const listSearch = (() => {
   const runSearch = async () => {
     const ctrl = new AbortController();
     searchAbort = ctrl;
+    const generation = bookmarks.generation;
     let doc;
     try {
       doc = await rowSource.fetchPage(lastQuery, ctrl.signal);
@@ -803,7 +906,7 @@ const listSearch = (() => {
       // saki serve was restarted.
       return;
     }
-    held = doc;
+    held = { doc, generation };
     flush();
   };
 
@@ -1101,6 +1204,7 @@ const postJSON = (path, body) => fetch(path, {
   const statusEl = document.getElementById("doc-status");
   const bodyEl = document.getElementById("doc-body");
   const closeButton = document.getElementById("doc-close");
+  const bookmarkButton = document.getElementById("doc-bookmark");
   const tbody = document.getElementById("task-rows");
   const instance = document.body.dataset.instance;
   const interval = Number(document.body.dataset.reloadInterval);
@@ -1318,9 +1422,22 @@ const postJSON = (path, body) => fetch(path, {
     state.html = html;
   };
 
+  // showBookmark shows the bookmark button of the task found, or hides it (bookmarked null).
+  const showBookmark = (task, bookmarked) => {
+    if (bookmarked === null) {
+      bookmarkButton.hidden = true;
+      delete bookmarkButton.dataset.dir;
+      return;
+    }
+    bookmarkButton.dataset.dir = task;
+    bookmarks.setButton(bookmarkButton, bookmarked);
+    bookmarkButton.hidden = false;
+  };
+
   // loadDocs gets the documents of the shown task, and then the shown document.
   const loadDocs = async (user) => {
     const task = state.task;
+    const generation = bookmarks.generation;
     if (user) {
       state.pending++;
     }
@@ -1347,6 +1464,11 @@ const postJSON = (path, body) => fetch(path, {
     if (isStale(task)) {
       return;
     }
+    // A bookmark saved while the documents were got may not be in the response.
+    if (generation !== bookmarks.generation) {
+      await loadDocs(user);
+      return;
+    }
     if (body !== null && typeof body.instance === "string" && body.instance !== instance) {
       markRestarted();
       if (user) {
@@ -1361,6 +1483,7 @@ const postJSON = (path, body) => fetch(path, {
       state.fingerprint = null;
       if (user || state.html === null) {
         clearTabs();
+        showBookmark(task, null);
         showMessage(`Failed to load ${task}: ${failure}`);
       } else {
         showStatus(cantUpdate);
@@ -1368,8 +1491,12 @@ const postJSON = (path, body) => fetch(path, {
       return;
     }
     showStatus("");
+    if (res.status !== 404) {
+      showBookmark(task, body.bookmarks === true ? body.bookmarked === true : null);
+    }
     if (res.status === 404) {
       state.fingerprint = body.fingerprint;
+      showBookmark(task, null);
       nameEl.textContent = task;
       clearTabs();
       showMessage(`${task} isn't found`);
@@ -1412,6 +1539,7 @@ const postJSON = (path, body) => fetch(path, {
   // restarted: the documents of the new saki serve aren't shown until a reload.
   const showRestartedOnly = () => {
     nameEl.textContent = state.task ?? "";
+    showBookmark(null, null);
     clearTabs();
     clearBody();
     showStatus(restartedText);
@@ -1629,6 +1757,7 @@ const postJSON = (path, body) => fetch(path, {
     state.doc = doc;
     state.fingerprint = null;
     nameEl.textContent = task;
+    showBookmark(null, null);
     clearTabs();
     clearBody();
     if (!state.restarted) {
@@ -1675,6 +1804,7 @@ const postJSON = (path, body) => fetch(path, {
     state.fingerprint = null;
     clearTimeout(state.timer);
     state.timer = null;
+    showBookmark(null, null);
     clearTabs();
     clearBody();
     if (!state.restarted) {
@@ -1741,11 +1871,91 @@ const postJSON = (path, body) => fetch(path, {
   // The automatic update of the list replaced the rows: highlight the shown task again.
   document.addEventListener("saki:rows-replaced", highlight);
 
+  // A bookmark was saved: get the documents again at the next check (see the bookmark
+  // buttons).
+  document.addEventListener("saki:bookmark-saved", () => {
+    state.fingerprint = null;
+  });
+
+  // The dropdown of the bookmarks opens the task chosen, as its docs button does.
+  document.addEventListener("saki:open-task", (e) => {
+    const task = e.detail?.task ?? "";
+    if (task === "") {
+      return;
+    }
+    const tr = tbody.querySelector(`tr[data-dir="${CSS.escape(task)}"]`);
+    open(task, null, visibleRow(tr) ? tr : null);
+  });
+
   const params = new URLSearchParams(location.search);
   const initial = params.get("task");
   if (initial !== null && initial !== "") {
     open(initial, params.get("doc"));
   }
+})();
+
+(() => {
+  // Clicking a bookmark button, in a row or in the panel, bookmarks the task or removes its
+  // bookmark. saki serve keeps it in a file, and returns the state and the choices of the
+  // dropdown, which update the buttons of the task and the dropdown at once. The rows matching
+  // the query are updated by the automatic update, as the bookmarks change the fingerprint.
+  // The buttons of the task can't be clicked until the result comes back: data-pending marks
+  // them while they wait.
+  document.addEventListener("click", async (e) => {
+    const button = e.target.closest(".bookmark-button");
+    if (!button || button.disabled || button.dataset.pending !== undefined) {
+      return;
+    }
+    const dir = bookmarks.dirOf(button);
+    if (dir === "") {
+      return;
+    }
+    const want = button.getAttribute("aria-pressed") !== "true";
+    const marked = bookmarks.buttonsFor(dir);
+    for (const b of marked) {
+      b.disabled = true;
+      b.dataset.pending = "";
+    }
+    bookmarks.saving++;
+    let res = null;
+    let body = null;
+    let failure = null;
+    try {
+      res = await postJSON("/bookmark", { task: dir, bookmarked: want });
+      try {
+        body = await res.json();
+      } catch {
+        body = null;
+      }
+    } catch (err) {
+      failure = String(err);
+    }
+    bookmarks.generation++;
+    bookmarks.saving--;
+    // The buttons are updated from the response below, not from a page or a panel got from
+    // saki serve, so the list and the panel forget the fingerprint they were got with and get
+    // them again at the next check. Otherwise a change back to the bookmarks they were got
+    // with, such as bookmarking the task again in another tab, would give the same
+    // fingerprint and wouldn't show.
+    document.body.dataset.fingerprint = "";
+    document.dispatchEvent(new Event("saki:bookmark-saved"));
+    for (const b of marked) {
+      delete b.dataset.pending;
+      b.disabled = false;
+    }
+    if (failure === null && res.ok && body !== null && typeof body.bookmarked === "boolean" && Array.isArray(body.bookmarks)) {
+      for (const b of bookmarks.buttonsFor(dir)) {
+        bookmarks.setButton(b, body.bookmarked);
+      }
+      bookmarks.renderOptions(body.bookmarks);
+    } else {
+      const text = failure ?? (typeof body?.message === "string" && body.message !== "" ? body.message : `HTTP ${res.status}`);
+      showToast(text.startsWith("Failed") ? text : `Failed to save the bookmark: ${text}`, false);
+    }
+    if (!rowSource.busy()) {
+      document.dispatchEvent(new Event("saki:buttons-idle"));
+    }
+  });
 })();
 
 (() => {
@@ -1967,15 +2177,16 @@ const postJSON = (path, body) => fetch(path, {
       return true;
     }
     const query = document.body.dataset.query ?? "";
+    const generation = bookmarks.generation;
     const doc = await rowSource.fetchPage(query);
     if (doc === null) {
       // saki serve was restarted.
       return true;
     }
-    // A button may have been clicked or text selected while the page was got, or a search
-    // may have shown the rows of another query: keep the fingerprint as it was, so that the
-    // next check gets the page again.
-    if (busy() || (document.body.dataset.query ?? "") !== query) {
+    // A button may have been clicked or text selected while the page was got, a search may
+    // have shown the rows of another query, or a bookmark may have been saved: keep the
+    // fingerprint as it was, so that the next check gets the page again.
+    if (busy() || (document.body.dataset.query ?? "") !== query || generation !== bookmarks.generation) {
       return true;
     }
     rowSource.replace(doc, false);

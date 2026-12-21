@@ -7,15 +7,13 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/suzuki-shunsuke/saki/pkg/bookmark"
 	"github.com/suzuki-shunsuke/saki/pkg/controller/tasksearch"
 	"github.com/suzuki-shunsuke/saki/pkg/task"
 )
 
-func newSearch() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "search [--limit <n>] <query>...",
-		Short: "Search the tasks with a query and print them as JSON",
-		Long: `Search the tasks with a query and print the matched tasks as JSON, the most relevant
+// searchHelp is the description of the search command.
+const searchHelp = `Search the tasks with a query and print the matched tasks as JSON, the most relevant
 first. Coding agents use it to find the tasks related to the one they work on.
 
 The arguments are joined with spaces into one query, so "saki task search herdr tab" and
@@ -27,10 +25,11 @@ The query has the syntax of the search box of saki serve. It is split by spaces 
 compared ignoring case:
 
 - <key>:<a>,<b> keeps the tasks whose field has a or b, and -<key>:<a>,<b> the tasks whose
-  field has neither. The keys are type, status, assignee, project, tag, repo, issue, and
-  pr. project: also matches a project's own name. repo:, issue:, and pr: match the URL or
-  its short form, <owner>/<repo> or <owner>/<repo>#<number>. A condition without values,
-  such as tag:, is ignored
+  field has neither. The keys are type, status, assignee, project, tag, repo, issue, pr,
+  and bookmark. project: also matches a project's own name. repo:, issue:, and pr: match
+  the URL or its short form, <owner>/<repo> or <owner>/<repo>#<number>. bookmark:true keeps
+  the tasks bookmarked in saki serve, and bookmark:false the others. A condition without
+  values, such as tag:, is ignored
 - A value ending with "*" matches the values starting with it without that "*", so
   status:human-* keeps the tasks whose status starts with human-, and tag:* the tasks with
   a tag. Only the last "*" is special: a "*" elsewhere is compared as it is
@@ -40,6 +39,11 @@ compared ignoring case:
   tasks with it in pull_requests or issues, and the URL of another page in a repository the
   tasks with the repository in repositories. Only -<key>: excludes: -word is a word that
   looks for "-word"
+
+The bookmarks are read from the bookmark file of saki serve only when the query has a
+bookmark: condition: $SAKI_BOOKMARKS, else $XDG_DATA_HOME/saki/bookmarks.yaml, else
+~/.local/share/saki/bookmarks.yaml. The bookmarks of the tasks directory (--tasks-dir) are
+used. The query fails when the file can't be read.
 
 A task matches when it meets every word and every condition. The query fails when it has
 neither a word nor a condition.
@@ -57,7 +61,13 @@ parent_session, updated_at, documents, score, and matches: at most 3 lines of th
 documents containing a word, with the file and the line number.
 
 $ saki task search herdr tab -status:cancel
-{"total":2,"tasks":[{"id":"rename_herdr_tab","path":"/home/foo/tasks/rename_herdr_tab",...}],"failures":[]}`,
+{"total":2,"tasks":[{"id":"rename_herdr_tab","path":"/home/foo/tasks/rename_herdr_tab",...}],"failures":[]}`
+
+func newSearch(getenv func(string) string) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "search [--limit <n>] <query>...",
+		Short: "Search the tasks with a query and print them as JSON",
+		Long:  searchHelp,
 		// The query is parsed by hand, so that a term such as -status:done isn't taken as a
 		// flag. Flags of the parent commands written before "search" are in args too.
 		DisableFlagParsing: true,
@@ -69,6 +79,7 @@ $ saki task search herdr tab -status:cancel
 			if help {
 				return cmd.Help()
 			}
+			in.BookmarkPath, in.BookmarkPathErr = bookmark.Locate(getenv)
 			return tasksearch.Search(in, cmd.OutOrStdout(), cmd.ErrOrStderr())
 		},
 	}

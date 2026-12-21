@@ -19,8 +19,11 @@ const DefaultReloadInterval = 2 * time.Second
 type HandlerOption func(*handlerConfig)
 
 type handlerConfig struct {
-	instance       string
-	reloadInterval time.Duration
+	instance        string
+	reloadInterval  time.Duration
+	bookmarks       bool
+	bookmarkPath    string
+	bookmarkPathErr error
 }
 
 // WithReloadInterval sets how often the page asks whether the tasks have changed.
@@ -79,12 +82,13 @@ func (r *fingerprintReporter) fingerprint(dir string) (string, error) {
 	return fp, nil
 }
 
-func serveFingerprint(w http.ResponseWriter, r *fingerprintReporter, instance, tasksDir string) {
+func serveFingerprint(w http.ResponseWriter, r *fingerprintReporter, b *bookmarker, instance, tasksDir string) {
 	fp, err := r.fingerprint(tasksDir)
 	if err != nil {
-		http.Error(w, "failed to read the tasks directory", http.StatusInternalServerError)
+		http.Error(w, msgReadTasksFailed, http.StatusInternalServerError)
 		return
 	}
+	fp = b.load().fingerprint(fp)
 	body, err := json.Marshal(&fingerprintResponse{Instance: instance, Fingerprint: fp})
 	if err != nil {
 		http.Error(w, "failed to encode the fingerprint", http.StatusInternalServerError)
