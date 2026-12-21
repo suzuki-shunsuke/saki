@@ -12,7 +12,7 @@ require (
 	github.com/spf13/pflag v1.1.0
 	github.com/suzuki-shunsuke/cobra-util v0.0.6
 	github.com/suzuki-shunsuke/slog-util v0.3.2
-	github.com/yuin/goldmark v1.8.8
+	github.com/yuin/goldmark/v2 v2.2.0
 )
 
 require (
