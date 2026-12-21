@@ -228,7 +228,7 @@ func (c *checklist) rowStatusOf(t *Task, visiting map[string]bool) (rowStatus, [
 			s, _ := c.rowStatusOf(child, visiting)
 			statuses = append(statuses, s)
 		}
-		return toRowStatus(t.Status), statuses
+		return c.ownStatus(t), statuses
 	}
 	subs := c.subTasks(t)
 	var statuses []rowStatus
@@ -239,7 +239,16 @@ func (c *checklist) rowStatusOf(t *Task, visiting map[string]bool) (rowStatus, [
 	if len(statuses) > 0 && t.Status == statusAgentImpl {
 		return rowStatus{value: combine(statuses)}, statuses
 	}
-	return toRowStatus(t.Status), statuses
+	return c.ownStatus(t), statuses
+}
+
+// ownStatus converts the status of t to a row status, with a warning when it isn't known.
+func (c *checklist) ownStatus(t *Task) rowStatus {
+	s := toRowStatus(t.Status)
+	if s.value == statusUnknown {
+		c.warnOnce(fmt.Sprintf("the status %q of %s isn't known, so it's combined as blocked", s.raw, t.Dir))
+	}
+	return s
 }
 
 // subTasks returns the tasks in sub_tasks of t. An id whose task.yaml isn't found is left
@@ -263,9 +272,6 @@ func (c *checklist) rows(id string) []*row {
 	rows := make([]*row, 0, len(children))
 	for _, t := range children {
 		status, counted := c.rowStatusOf(t, map[string]bool{id: true})
-		if status.value == statusUnknown {
-			c.warnOnce(fmt.Sprintf("the status %q of %s isn't known, so it's combined as blocked", status.raw, t.Dir))
-		}
 		rows = append(rows, &row{
 			id:      t.Dir,
 			status:  status,

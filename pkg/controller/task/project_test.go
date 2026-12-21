@@ -235,6 +235,9 @@ func TestController_Set_subTasks(t *testing.T) {
 	e.add(t, &task.Task{Dir: "s1", Type: task.TypeImplementation, Status: "done", ParentTask: "parent"}, "")
 	e.add(t, &task.Task{Dir: "s2", Type: task.TypeImplementation, Status: "agent-impl", ParentTask: "parent", SubTasks: []string{"g"}}, "")
 	e.add(t, &task.Task{Dir: "g", Type: task.TypeImplementation, Status: "draft", ParentTask: "s2"}, "")
+	e.add(t, &task.Task{Dir: "p2", Type: task.TypeProject, Status: "not-started"}, projectDoc("P2", ""))
+	e.add(t, &task.Task{Dir: "parent2", Type: task.TypeImplementation, Status: "agent-impl", Project: "p2", SubTasks: []string{"u"}}, "")
+	e.add(t, &task.Task{Dir: "u", Type: task.TypePRReview, Status: "doing", ParentTask: "parent2"}, "")
 
 	// A change of a sub task of a sub task updates the project of the top task.
 	if err := e.ctrl.Set(&ctrl.SetInput{ID: "g", Key: "status", Value: "blocked"}); err != nil {
@@ -248,6 +251,16 @@ func TestController_Set_subTasks(t *testing.T) {
 		t.Errorf("status = %q", got)
 	}
 	if !strings.Contains(e.stderr.String(), "the sub task gone of parent isn't found") {
+		t.Errorf("stderr = %s", e.stderr.String())
+	}
+	// An unknown status of a sub task is combined as blocked with a warning.
+	if err := e.ctrl.UpdateProject("p2"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.status(t, "p2"); got != "blocked" {
+		t.Errorf("status of p2 = %q", got)
+	}
+	if !strings.Contains(e.stderr.String(), `the status "doing" of u isn't known`) {
 		t.Errorf("stderr = %s", e.stderr.String())
 	}
 }

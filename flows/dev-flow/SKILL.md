@@ -327,6 +327,7 @@ A task is given by its task id, without `tasks/`. The tasks directory is `./task
 | Change `type` and `status` together | `saki task set <task id> type <type> --status <status>` |
 | Add to a list (`tags`, `sub_tasks`, `derived_tasks`, `repositories`, `issues`, `pull_requests`) | `saki task add <task id> <key> <value>...` |
 | Remove from a list | `saki task remove <task id> <key> <value>...` |
+| Regenerate the Checklist and the `status` of a project and the projects above it (see "Updating the Project") | `saki task update-project <project id>` |
 | Set `session` to this session (see "Recording the Session") | `saki task set-session <task id>` |
 | Set `parent_session` to this session | `saki task set-session --parent <task id>` |
 | Empty `session` | `saki task set-session --clear <task id>` |
@@ -637,7 +638,7 @@ The stages of a project and its `status`. Write the stage in the project's `stat
 
 ### The Flow of a Project
 
-1. When a human asks to create a project, create task.yaml with `saki task create <project id> --type project` (`status` is `not-started`) and generate `<project id>.md` from the templates, and write the Goal, Due Date, Why, and Background, and the proposed Checklist. Write the proposed Checklist as a table in the Status section outside the markers, with the kind of each row (a task to create, a child project to create, an existing task to link, or an item), and record the kinds in details.md. saki writes a table with only the header between the markers; leave it. Ask the human for the due date and its reason. Don't write `project` in existing tasks yet: once linked, the project's `status` is generated from them before the approval. Name the herdr tab after the project as "Naming the herdr Tab" says
+1. When a human asks to create a project, create task.yaml with `saki task create <project id> --type project` (`status` is `not-started`) and generate `<project id>.md` from the templates, and write the Goal, Due Date, Why, and Background, and the proposed Checklist. Write the proposed Checklist as a table in the Status section outside the markers, with the kind of each row (a task to create, a child project to create, an existing task to link, or an item), and record the kinds in details.md. saki writes a table with only the header between the markers; leave it. Ask the human for the due date and its reason, and when you write the date in Due Date, also run `saki task set <project id> due_date <YYYY-MM-DD>` (empty if undecided). Don't write `project` in existing tasks yet: once linked, the project's `status` is generated from them before the approval. Name the herdr tab after the project as "Naming the herdr Tab" says
     - Write it so that a human can read and explain it, without too much detail, with a Checklist enough to reach the Goal, and with the right kind for each row. Don't have an agent review it, as in step 1 of Steps
     - Write the stage in `status_detail` (e.g. "writing the project", "waiting for the approval of the project")
 1. Get the human's approval of the Goal, Due Date, Why, the Checklist, and the kind of each row, showing the project id with them
