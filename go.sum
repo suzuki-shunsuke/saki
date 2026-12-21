@@ -1,5 +1,3 @@
-github.com/chromedp/cdproto v0.162.1 h1:74V4e1e81h29fYfM+2VbHh/amIfW16WmZOpSZBYXVec=
-github.com/chromedp/cdproto v0.162.1/go.mod h1:h68JaIuFr9o3yiayxEYhBdvaxgYO3shDrPSYhNlyfu0=
 github.com/chromedp/cdproto v0.162.2 h1:FMOYWI4gmoc77zPHItJmxNZgzc0mYkCZcJ2r+DhuSmE=
 github.com/chromedp/cdproto v0.162.2/go.mod h1:h68JaIuFr9o3yiayxEYhBdvaxgYO3shDrPSYhNlyfu0=
 github.com/chromedp/chromedp v0.24.8 h1:4G5nbRfAwyd77xBn9W0xstMOBUlWjzeE6q6APQDmKjg=
