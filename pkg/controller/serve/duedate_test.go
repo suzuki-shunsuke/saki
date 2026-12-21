@@ -32,17 +32,18 @@ func dueDateTasks(t *testing.T) string {
 	writeTask(t, dir, "c", "name: c\ndescription: task c\ntype: implementation\nstatus: draft\nproject: proj\ndue_date: TBD\n")
 	writeTask(t, dir, "other", "name: other\ntype: implementation\nstatus: draft\n")
 	writeDoc(t, dir, "other", "other.md", projectDocSource)
-	updateProject(t, dir, "proj")
+	updateProject(t, dir)
 	return dir
 }
 
-func updateProject(t *testing.T, dir, id string) {
+// updateProject generates the Checklist of the project proj again.
+func updateProject(t *testing.T, dir string) {
 	t.Helper()
 	p, err := task.ReadProjects(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.Update(id); err != nil {
+	if _, err := p.Update("proj"); err != nil {
 		t.Fatal(err)
 	}
 }
