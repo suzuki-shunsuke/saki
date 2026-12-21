@@ -87,6 +87,76 @@ func TestRenderMarkdown(t *testing.T) { //nolint:funlen // one case per row
 			src:  "[a](https://example.com/\"onmouseover=x)\n",
 			want: "<p><a href=\"https://example.com/%22onmouseover=x\" target=\"_blank\" rel=\"noopener noreferrer\">a</a></p>\n",
 		},
+		{
+			name: "HTML comment blocks around a table aren't shown",
+			src:  "## S\n\n<!-- saki:checklist:start lang=ja -->\n| a |\n|---|\n| 1 |\n<!-- saki:checklist:end -->\n",
+			want: "<h2>S</h2>\n<table>\n<thead>\n<tr>\n<th>a</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>1</td>\n</tr>\n</tbody>\n</table>\n",
+		},
+		{
+			name: "an HTML comment block over lines isn't shown",
+			src:  "<!-- a\nb -->\n",
+			want: "",
+		},
+		{
+			name: "an HTML comment block in a list item isn't shown",
+			src:  "- x\n\n  <!-- c -->\n",
+			want: "<ul>\n<li>\n<p>x</p>\n</li>\n</ul>\n",
+		},
+		{
+			name: "an HTML comment block with a blank line isn't shown",
+			src:  "<!-- a\n\nb -->\n\nc\n",
+			want: "<p>c</p>\n",
+		},
+		{
+			name: "empty HTML comments aren't shown",
+			src:  "<!-->\n\n<!--->\n\nx <!--> y <!---> z\n",
+			want: "<p>x  y  z</p>\n",
+		},
+		{
+			name: "the rest of an HTML block without comments is shown",
+			src:  "<!-- a --> text\n\n<div><!-- c --></div>\n\n<div>\n<!-- x -->\n</div>\n",
+			want: "<div class=\"raw-html\"> text\n</div>\n<div class=\"raw-html\">&lt;div&gt;&lt;/div&gt;\n</div>\n<div class=\"raw-html\">&lt;div&gt;\n\n&lt;/div&gt;\n</div>\n",
+		},
+		{
+			name: "an HTML comment in an attribute of an HTML block isn't shown",
+			src:  "<div title=\"<!-- x -->\">\n",
+			want: "<div class=\"raw-html\">&lt;div title=&quot;&quot;&gt;\n</div>\n",
+		},
+		{
+			name: "inline HTML comments aren't shown",
+			src:  "foo <!-- x --> bar\n\nfoo <!-- m\nl --> bar\n\n| a |\n|---|\n| x <!-- c --> y |\n",
+			want: "<p>foo  bar</p>\n<p>foo  bar</p>\n<table>\n<thead>\n<tr>\n<th>a</th>\n</tr>\n</thead>\n<tbody>\n<tr>\n<td>x  y</td>\n</tr>\n</tbody>\n</table>\n",
+		},
+		{
+			name: "an unclosed HTML comment block is shown",
+			src:  "<!-- unclosed\n\npara\n",
+			want: "<div class=\"raw-html\">&lt;!-- unclosed\n\npara\n</div>\n",
+		},
+		{
+			name: "an unclosed HTML comment block in a list item ends with the item",
+			src:  "- <!-- a\n\n  x\n- y\n",
+			want: "<ul>\n<li>\n<div class=\"raw-html\">&lt;!-- a\n\nx\n</div>\n</li>\n<li>y</li>\n</ul>\n",
+		},
+		{
+			name: "an HTML comment cut by a blank line is shown",
+			src:  "<div>\n<!-- x\n\n--> y</div>\n\nfoo <!-- a\n\nb --> bar\n",
+			want: "<div class=\"raw-html\">&lt;div&gt;\n&lt;!-- x\n</div>\n<p>--&gt; y&lt;/div&gt;</p>\n<p>foo &lt;!-- a</p>\n<p>b --&gt; bar</p>\n",
+		},
+		{
+			name: "HTML comments in code and escaped ones are shown",
+			src:  "`<!-- x -->`\n\n```\n<!-- y -->\n```\n\nfoo \\<!-- x --> bar\n",
+			want: "<p><code>&lt;!-- x --&gt;</code></p>\n<pre><code>&lt;!-- y --&gt;\n</code></pre>\n<p>foo &lt;!-- x --&gt; bar</p>\n",
+		},
+		{
+			name: "an HTML comment in an attribute of inline raw HTML is shown",
+			src:  "foo <a title=\"<!-- x -->\">y</a> bar\n",
+			want: "<p>foo &lt;a title=&quot;&lt;!-- x --&gt;&quot;&gt;y&lt;/a&gt; bar</p>\n",
+		},
+		{
+			name: "HTML comments in alt text aren't shown",
+			src:  "![a <!-- c --> b](https://example.com/a.png) ![l <!-- c --> m](img/a.png)\n",
+			want: "<p><img src=\"https://example.com/a.png\" alt=\"a  b\"> l  m</p>\n",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -96,6 +166,29 @@ func TestRenderMarkdown(t *testing.T) { //nolint:funlen // one case per row
 				t.Fatal(err)
 			}
 			if diff := cmp.Diff(tt.want, string(got)); diff != "" {
+				t.Errorf("(-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestStripHTMLComments(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		src  string
+		want string
+	}{
+		{name: "no comment", src: "<div>\n", want: "<div>\n"},
+		{name: "comments", src: "a<!-- x -->b<!-- y\nz -->c", want: "abc"},
+		{name: "empty comments", src: "a<!-->b<!--->c<!---->d", want: "abcd"},
+		{name: "a comment containing --", src: "a<!-- x -- y -->b", want: "ab"},
+		{name: "unclosed", src: "a<!-- x -->b<!-- y", want: "ab<!-- y"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if diff := cmp.Diff(tt.want, string(stripHTMLComments([]byte(tt.src)))); diff != "" {
 				t.Errorf("(-want +got):\n%s", diff)
 			}
 		})
