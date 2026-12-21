@@ -56,6 +56,7 @@ type dueDatePage struct {
 	*browserPage
 
 	dir string
+	srv *panelServer
 }
 
 // openDueDate serves the tasks of dueDateTasks with the automatic update on, and opens the
@@ -65,12 +66,13 @@ func openDueDate(t, top *testing.T, b *testBrowser) *dueDatePage {
 	dir := dueDateTasks(t)
 	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, nil, nil,
 		serve.WithInstance("first"), serve.WithReloadInterval(panelInterval), serve.WithCacheDir(t.TempDir()))
-	srv := httptest.NewServer(h)
+	ps := &panelServer{h: h}
+	srv := httptest.NewServer(ps)
 	top.Cleanup(srv.Close)
 	p := b.openTab(t)
 	p.do(chromedp.EmulateViewport(1200, 800))
 	p.navigate(srv.URL + "/?task=proj")
-	d := &dueDatePage{browserPage: p, dir: dir}
+	d := &dueDatePage{browserPage: p, dir: dir, srv: ps}
 	d.waitChecklist("opened", func(s *checklistState) bool { return s.Buttons == 3 })
 	return d
 }
@@ -206,6 +208,26 @@ func TestBrowserDueDate(t *testing.T) { //nolint:funlen,gocognit,cyclop // one s
 		time.Sleep(10 * panelInterval)
 		if s := p.checklist(); s.Editing != "a" || strings.Join(s.Rows, ",") != "a=<editing>,c=TBD,b=" {
 			t.Fatalf("the panel was updated during the edit: %+v", s)
+		}
+		p.clickEditor("due-date-cancel")
+		p.waitChecklist("updated after the edit", func(s *checklistState) bool {
+			return strings.Join(s.Rows, ",") == "b=2027-01-01,a=2027-02-01,c=TBD"
+		})
+	})
+
+	t.Run("an automatic update in flight doesn't discard an edit", func(t *testing.T) {
+		t.Parallel()
+		p := openDueDate(t, t, b)
+		release := p.srv.holdPath("/tasks/proj/docs/proj.md")
+		writeTask(t, p.dir, "b", "name: b\ndescription: item b\ntype: item\nstatus: not-started\nproject: proj\ndue_date: \"2027-01-01\"\n")
+		updateProject(t, p.dir, "proj")
+		// Let the automatic update reach the held request of the document.
+		time.Sleep(5 * panelInterval)
+		p.clickEdit("a")
+		release()
+		time.Sleep(5 * panelInterval)
+		if s := p.checklist(); s.Editing != "a" {
+			t.Fatalf("the edit was discarded by the automatic update: %+v", s)
 		}
 		p.clickEditor("due-date-cancel")
 		p.waitChecklist("updated after the edit", func(s *checklistState) bool {

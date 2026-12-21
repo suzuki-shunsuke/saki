@@ -1638,6 +1638,12 @@ const postJSON = (path, body) => fetch(path, {
     if (isStale(task, doc)) {
       return;
     }
+    // A due date edited or saved since the automatic update started isn't replaced. The
+    // fingerprint isn't remembered, so that the next check gets the document again.
+    if (!user && (dueDates.editing() || state.pending > 0)) {
+      state.fingerprint = null;
+      return;
+    }
     if (failure !== null) {
       state.fingerprint = null;
       if (user || state.html === null) {
