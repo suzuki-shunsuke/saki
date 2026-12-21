@@ -15,7 +15,7 @@
 
 ## Due Date
 
-<the target date of the project and why that date, with links if any. "Undecided" if not decided>
+<why the project's target date is that date, with links if any. "Undecided" if not decided. The date itself is due_date in task.yaml, not written here>
 
 ## Why
 

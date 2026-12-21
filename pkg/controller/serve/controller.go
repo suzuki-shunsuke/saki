@@ -54,6 +54,9 @@ type Param struct {
 	// it: saki serve still starts, and shows that the bookmarks can't be used.
 	BookmarkPath    string
 	BookmarkPathErr error
+	// CacheDir is the directory of the lock file of the tasks directory, shared with saki
+	// task ($SAKI_CACHE_DIR), or empty for the user's cache directory.
+	CacheDir string
 }
 
 // Serve serves the task list until ctx is canceled.
@@ -74,7 +77,7 @@ func Serve(ctx context.Context, logger *slog.Logger, param *Param) error {
 		ConfigDir: param.ClaudeConfigDir,
 	}
 	handler := NewHandler(logger, param.Version, param.TasksDir, result.Failures, h, launcher,
-		WithBookmarks(param.BookmarkPath, param.BookmarkPathErr))
+		WithBookmarks(param.BookmarkPath, param.BookmarkPathErr), WithCacheDir(param.CacheDir))
 
 	addr := net.JoinHostPort(host, strconv.Itoa(param.Port))
 	lc := &net.ListenConfig{}

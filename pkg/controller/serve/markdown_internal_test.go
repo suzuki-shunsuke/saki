@@ -161,7 +161,7 @@ func TestRenderMarkdown(t *testing.T) { //nolint:funlen // one case per row
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := renderMarkdown("my-task", []byte(tt.src))
+			got, err := renderMarkdown("my-task", []byte(tt.src), nil)
 			if err != nil {
 				t.Fatal(err)
 			}

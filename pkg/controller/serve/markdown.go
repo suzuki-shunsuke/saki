@@ -6,10 +6,13 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/suzuki-shunsuke/saki/pkg/task"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
+	east "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/renderer"
+	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 )
 
@@ -20,19 +23,86 @@ const docRendererPriority = 100
 // renderMarkdown renders a document of the task in the directory dir as an HTML fragment.
 // It supports CommonMark and GFM. Raw HTML is shown as the text written, rather than
 // interpreted or dropped, except HTML comments, which aren't shown. Links and images are
-// rewritten as docRenderer says.
-func renderMarkdown(dir string, source []byte) ([]byte, error) {
+// rewritten as docRenderer says. cl, if not nil, marks the table of the Checklist of a
+// project's document (see markChecklist).
+func renderMarkdown(dir string, source []byte, cl *checklistView) ([]byte, error) {
 	md := goldmark.New(
 		goldmark.WithExtensions(extension.GFM),
 		goldmark.WithRendererOptions(
 			renderer.WithNodeRenderers(util.Prioritized(&docRenderer{dir: dir}, docRendererPriority)),
 		),
 	)
+	doc := md.Parser().Parse(text.NewReader(source))
+	if cl != nil {
+		markChecklist(doc, source, cl)
+	}
 	buf := &bytes.Buffer{}
-	if err := md.Convert(source, buf); err != nil {
+	if err := md.Renderer().Render(buf, source, doc); err != nil {
 		return nil, fmt.Errorf("render the markdown: %w", err)
 	}
 	return buf.Bytes(), nil
+}
+
+// checklistView is the Checklist of the project whose document is rendered, for the page to
+// edit the due dates of its rows.
+type checklistView struct {
+	// project is the project id.
+	project string
+	// rows are the rows generated from the tasks, in the order of the table.
+	rows []*task.ChecklistRow
+	// inSync tells that the table in the document is the one generated from the tasks, so
+	// that its rows are the rows in order.
+	inSync bool
+}
+
+// markChecklist marks the table of the Checklist: the table right after the start marker,
+// both at the top level of the document. When the Checklist is in sync, the table gets
+// data-checklist with the project id, and each row of its body gets data-task with the row's
+// task id and data-due-date with its due_date, so that the page can edit the due dates.
+// Otherwise the table gets data-checklist-stale with the project id, so that the page tells
+// why it can't be edited. Nothing is marked when the table isn't found, or when the number
+// of its rows isn't that of the rows generated, which doesn't happen for a table in sync.
+func markChecklist(doc ast.Node, source []byte, cl *checklistView) {
+	table := findChecklistTable(doc, source)
+	if table == nil {
+		return
+	}
+	if !cl.inSync {
+		table.SetAttributeString("data-checklist-stale", cl.project)
+		return
+	}
+	var rows []*east.TableRow
+	for c := table.FirstChild(); c != nil; c = c.NextSibling() {
+		if r, ok := c.(*east.TableRow); ok {
+			rows = append(rows, r)
+		}
+	}
+	if len(rows) != len(cl.rows) {
+		return
+	}
+	table.SetAttributeString("data-checklist", cl.project)
+	for i, r := range rows {
+		r.SetAttributeString("data-task", cl.rows[i].ID)
+		r.SetAttributeString("data-due-date", cl.rows[i].DueDate)
+	}
+}
+
+// findChecklistTable returns the table right after the start marker of the Checklist, both at
+// the top level of the document, or nil if there is none.
+func findChecklistTable(doc ast.Node, source []byte) *east.Table {
+	for n := doc.FirstChild(); n != nil; n = n.NextSibling() {
+		block, ok := n.(*ast.HTMLBlock)
+		if !ok || block.Lines().Len() == 0 {
+			continue
+		}
+		first := block.Lines().At(0)
+		if !task.IsChecklistStartMarker(string(first.Value(source))) {
+			continue
+		}
+		table, _ := n.NextSibling().(*east.Table)
+		return table
+	}
+	return nil
 }
 
 // docRenderer renders raw HTML, links, and images of a task's document.

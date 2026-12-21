@@ -93,6 +93,7 @@ var columns = []column{ //nolint:gochecknoglobals
 	{Key: "description", cells: func(t *task.Task) []item { return texts(t.Description) }},
 	{Key: "type", cells: func(t *task.Task) []item { return texts(t.Type) }},
 	{Key: "status", cells: func(t *task.Task) []item { return texts(t.Status) }},
+	{Key: task.KeyDueDate, cells: func(t *task.Task) []item { return texts(t.DueDate) }},
 	{Key: "assignees", cells: func(t *task.Task) []item { return texts(t.Assignees...) }},
 	{Key: "project", cells: func(t *task.Task) []item { return texts(t.Project) }},
 	{Key: "updated_at", cells: updatedAt},
@@ -200,6 +201,9 @@ func NewHandler(logger *slog.Logger, version, tasksDir string, initialFailures [
 	})
 	mux.HandleFunc("POST /bookmark", func(w http.ResponseWriter, r *http.Request) {
 		serveBookmark(w, r, logger, bm, tasksDir)
+	})
+	mux.HandleFunc("POST /due-date", func(w http.ResponseWriter, r *http.Request) {
+		serveDueDate(w, r, logger, tasksDir, cfg.cacheDir)
 	})
 	mux.HandleFunc("POST /parent", func(w http.ResponseWriter, r *http.Request) {
 		serveParent(w, r, logger, h, l, tasksDir)

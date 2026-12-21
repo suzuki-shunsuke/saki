@@ -2,6 +2,7 @@ package task_test
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -394,5 +395,52 @@ func TestController_UpdateProject(t *testing.T) {
 	}
 	if err := e.ctrl.UpdateProject("missing"); err == nil {
 		t.Error("no error for a missing task")
+	}
+}
+
+func TestController_SetIfUnchanged(t *testing.T) {
+	t.Parallel()
+	e := newProjectEnv(t)
+	e.add(t, &task.Task{Dir: "p", Type: task.TypeProject, Status: task.ProjectNotStarted}, projectDoc("P", ""))
+	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "draft", Project: "p", DueDate: "2027-01-31"}, "")
+	e.add(t, &task.Task{Dir: "b", Type: task.TypeImplementation, Status: "draft", Project: "p"}, "")
+
+	// The due date was changed since it was shown: nothing is written.
+	err := e.ctrl.SetIfUnchanged(t.Context(), &ctrl.SetInput{ID: "a", Key: "due_date", Value: "2027-03-01"}, "2027-02-01")
+	if !errors.Is(err, ctrl.ErrConflict) {
+		t.Fatalf("error = %v, want ErrConflict", err)
+	}
+	tk, err := task.ReadTask(filepath.Join(e.dir, "a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tk.DueDate != "2027-01-31" {
+		t.Errorf("due_date = %q after a conflict", tk.DueDate)
+	}
+}
+
+func TestController_SetIfUnchanged_set(t *testing.T) {
+	t.Parallel()
+	e := newProjectEnv(t)
+	e.add(t, &task.Task{Dir: "p", Type: task.TypeProject, Status: task.ProjectNotStarted}, projectDoc("P", ""))
+	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "draft", Project: "p", DueDate: "2027-01-31"}, "")
+	e.add(t, &task.Task{Dir: "b", Type: task.TypeImplementation, Status: "draft", Project: "p"}, "")
+
+	// The due date is the one shown: it's set, and the Checklist is generated again in the
+	// order of the new due dates.
+	if err := e.ctrl.SetIfUnchanged(t.Context(), &ctrl.SetInput{ID: "b", Key: "due_date", Value: "2027-01-01"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	table := e.table(t, "p")
+	if i, j := strings.Index(table, "desc of b"), strings.Index(table, "desc of a"); i < 0 || j < 0 || i > j {
+		t.Errorf("b isn't before a in the Checklist:\n%s", table)
+	}
+	if !strings.Contains(table, "2027-01-01") {
+		t.Errorf("the new due date isn't in the Checklist:\n%s", table)
+	}
+
+	// An invalid due date isn't set even if the current value matches.
+	if err := e.ctrl.SetIfUnchanged(t.Context(), &ctrl.SetInput{ID: "b", Key: "due_date", Value: "2027-02-30"}, "2027-01-01"); err == nil || errors.Is(err, ctrl.ErrConflict) {
+		t.Errorf("error = %v, want an error of the value", err)
 	}
 }

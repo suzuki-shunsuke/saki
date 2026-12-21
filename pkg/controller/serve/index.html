@@ -385,6 +385,24 @@ body.panel-resizing, body.panel-resizing * {
 #doc-body .doc-message {
   color: var(--muted);
 }
+/* The due dates of a project's Checklist are edited in their cells. */
+#doc-body .due-date-edit {
+  margin-left: 0.3em;
+  padding: 0 0.3em;
+}
+#doc-body .due-date-editor {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3em;
+}
+#doc-body .due-date-note {
+  color: var(--muted);
+}
+#doc-body .due-date-error {
+  display: block;
+  color: var(--error);
+}
 </style>
 </head>
 <body data-instance="{{.Instance}}" data-fingerprint="{{.Fingerprint}}" data-reload-interval="{{.ReloadInterval}}" data-query="{{.Query}}" data-filtering="{{.Filtering}}" data-total="{{.Total}}">
@@ -1289,6 +1307,220 @@ const postJSON = (path, body) => fetch(path, {
 
   const shownDoc = () => (state.doc !== null && state.docs.includes(state.doc) ? state.doc : state.docs[0] ?? null);
 
+  // dueDates edits the due dates of the rows of a project's Checklist in the panel. saki serve
+  // marks the table of a Checklist in sync with task.yaml with data-checklist, and each of its
+  // rows with data-task (the row's task) and data-due-date (its due_date); a Checklist out of
+  // sync gets data-checklist-stale instead, and can't be edited. One row is edited at a time.
+  // Whether a row is edited is told by the editor being in the document shown, so that
+  // replacing the document (closing the panel, choosing another document or task) discards
+  // the edit and lets the automatic update go on. A save counts in state.pending, which stops
+  // the automatic update until its response comes.
+  const dueDates = (() => {
+    // editor is the edit open, or null. Its root may have left the document shown.
+    let editor = null;
+
+    const current = () => (editor !== null && editor.root.isConnected ? editor : null);
+
+    const editing = () => current() !== null;
+
+    const editButtons = () => bodyEl.querySelectorAll("table[data-checklist] .due-date-edit");
+
+    // decorate adds the edit buttons to the due date cells of the Checklist, and tells why a
+    // Checklist out of sync can't be edited. It's called when a document is shown.
+    const decorate = () => {
+      editor = null;
+      for (const table of bodyEl.querySelectorAll("table[data-checklist-stale]")) {
+        const p = document.createElement("p");
+        p.className = "doc-message checklist-stale";
+        p.textContent = `The due dates of this Checklist can't be edited, because it isn't the one generated from task.yaml. Run "saki task update-project ${table.dataset.checklistStale}" to generate it again.`;
+        table.before(p);
+      }
+      for (const tr of bodyEl.querySelectorAll("table[data-checklist] tr[data-task]")) {
+        const cell = tr.cells[1];
+        if (cell === undefined) {
+          continue;
+        }
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "due-date-edit";
+        b.textContent = "\u270E";
+        b.title = "Edit the due date";
+        b.setAttribute("aria-label", `Edit the due date of ${tr.dataset.task}`);
+        cell.append(b);
+      }
+    };
+
+    // close puts the cell of the edit back. focus moves the focus to its edit button.
+    const close = (focus) => {
+      const ed = current();
+      editor = null;
+      if (ed === null) {
+        return;
+      }
+      ed.cell.replaceChildren(...ed.saved);
+      if (focus) {
+        ed.cell.querySelector(".due-date-edit")?.focus();
+      }
+    };
+
+    const button = (text, className) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = className;
+      b.textContent = text;
+      return b;
+    };
+
+    // open opens the edit of the row tr, closing the edit of another row without saving it.
+    const open = (tr) => {
+      if (tr === null || tr.dataset.task === undefined || current()?.saving) {
+        return;
+      }
+      close(false);
+      const cell = tr.cells[1];
+      const value = tr.dataset.dueDate ?? "";
+      const root = document.createElement("span");
+      root.className = "due-date-editor";
+      const input = document.createElement("input");
+      input.type = "date";
+      input.setAttribute("aria-label", `The due date of ${tr.dataset.task}`);
+      input.value = value;
+      const saveButton = button("Save", "due-date-save");
+      const cancelButton = button("Cancel", "due-date-cancel");
+      root.append(input, saveButton, cancelButton);
+      // The browser empties a value which isn't a date that exists, such as TBD or 2027-02-30.
+      // Such a value is shown, and saving without changing the input keeps it; Clear empties it.
+      let clearButton = null;
+      if (input.value !== value) {
+        clearButton = button("Clear", "due-date-clear");
+        const note = document.createElement("span");
+        note.className = "due-date-note";
+        note.textContent = `${JSON.stringify(value)} isn't a date. Saving a date replaces it.`;
+        root.append(clearButton, note);
+      }
+      const error = document.createElement("span");
+      error.className = "due-date-error";
+      error.setAttribute("role", "alert");
+      error.hidden = true;
+      root.append(error);
+      editor = {
+        task: tr.dataset.task,
+        value,
+        initial: input.value,
+        saved: [...cell.childNodes],
+        cell,
+        root,
+        input,
+        saveButton,
+        cancelButton,
+        clearButton,
+        error,
+        saving: false,
+      };
+      cell.replaceChildren(root);
+      input.focus();
+    };
+
+    const cancel = () => close(true);
+
+    const showError = (ed, text) => {
+      ed.error.textContent = text;
+      ed.error.hidden = text === "";
+    };
+
+    // setSaving disables the controls of the edit and the other edit buttons while it's saved.
+    const setSaving = (ed, saving) => {
+      ed.saving = saving;
+      for (const el of [ed.input, ed.saveButton, ed.cancelButton, ed.clearButton]) {
+        if (el !== null) {
+          el.disabled = saving;
+        }
+      }
+      for (const b of editButtons()) {
+        b.disabled = saving;
+      }
+    };
+
+    // showConflict tells that the due date wasn't saved because it was changed elsewhere: in
+    // the row of the task in the document got again, or in the panel's status when the row
+    // is gone, such as when the task moved to another project.
+    const showConflict = (task, text) => {
+      const tr = bodyEl.querySelector(`table[data-checklist] tr[data-task="${CSS.escape(task)}"]`);
+      if (tr === null || tr.cells[1] === undefined) {
+        showStatus(text);
+        return;
+      }
+      const span = document.createElement("span");
+      span.className = "due-date-error";
+      span.setAttribute("role", "alert");
+      span.textContent = text;
+      tr.cells[1].append(span);
+    };
+
+    // save saves value, or the input's value when value is undefined.
+    const save = async (value) => {
+      const ed = current();
+      if (ed === null || ed.saving) {
+        return;
+      }
+      if (value === undefined) {
+        if (ed.input.validity.badInput) {
+          showError(ed, "The date is incomplete. Enter a whole date, or empty the input to make it undecided.");
+          return;
+        }
+        if (ed.input.value === ed.initial) {
+          close(true);
+          return;
+        }
+        value = ed.input.value;
+      }
+      showError(ed, "");
+      setSaving(ed, true);
+      const task = state.task;
+      const doc = shownDoc();
+      state.pending++;
+      let res = null;
+      let failure = null;
+      try {
+        res = await postJSON("/due-date", { task: ed.task, due_date: value, current: ed.value });
+        if (!res.ok && res.status !== 409) {
+          failure = await reason(res, true);
+        }
+      } catch (err) {
+        failure = String(err);
+      } finally {
+        state.pending--;
+      }
+      // The saving state is cleared whatever comes next, so that the controls and the
+      // automatic update aren't left stopped.
+      if (ed.root.isConnected) {
+        setSaving(ed, false);
+      }
+      if (isStale(task, doc)) {
+        return;
+      }
+      if (failure !== null) {
+        if (ed.root.isConnected) {
+          showError(ed, `Failed to save the due date: ${failure}`);
+          ed.input.focus();
+        }
+        return;
+      }
+      if (editor === ed) {
+        close(false);
+      }
+      const conflict = res.status === 409 ? await reason(res, true) : null;
+      // The documents are got with the user's request, so that the panel remembers the new
+      // fingerprint and the automatic update doesn't clear the message right after.
+      await loadDocs(true);
+      if (conflict !== null && !isStale(task, doc)) {
+        showConflict(ed.task, conflict);
+      }
+    };
+
+    return { decorate, open, cancel, save, current, editing };
+  })();
+
   // updateURL keeps the task and the document in the URL without adding a history entry. doc
   // is left out for the first document.
   const updateURL = () => {
@@ -1406,6 +1638,12 @@ const postJSON = (path, body) => fetch(path, {
     if (isStale(task, doc)) {
       return;
     }
+    // A due date edited or saved since the automatic update started isn't replaced. The
+    // fingerprint isn't remembered, so that the next check gets the document again.
+    if (!user && (dueDates.editing() || state.pending > 0)) {
+      state.fingerprint = null;
+      return;
+    }
     if (failure !== null) {
       state.fingerprint = null;
       if (user || state.html === null) {
@@ -1426,6 +1664,7 @@ const postJSON = (path, body) => fetch(path, {
     }
     const top = bodyEl.scrollTop;
     bodyEl.innerHTML = html;
+    dueDates.decorate();
     bodyEl.scrollTop = top;
     state.html = html;
   };
@@ -1573,7 +1812,7 @@ const postJSON = (path, body) => fetch(path, {
   };
 
   const check = async () => {
-    if (state.task === null || state.restarted || state.pending > 0 || selecting()) {
+    if (state.task === null || state.restarted || state.pending > 0 || selecting() || dueDates.editing()) {
       return;
     }
     const task = state.task;
@@ -1606,7 +1845,7 @@ const postJSON = (path, body) => fetch(path, {
     if (statusEl.textContent === cantUpdate && state.fingerprint !== null) {
       showStatus("");
     }
-    if (body.fingerprint === state.fingerprint || state.pending > 0 || selecting()) {
+    if (body.fingerprint === state.fingerprint || state.pending > 0 || selecting() || dueDates.editing()) {
       return;
     }
     await loadDocs(false);
@@ -1873,6 +2112,10 @@ const postJSON = (path, body) => fetch(path, {
     if (t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName))) {
       return;
     }
+    // Esc in the editor of a due date cancels the edit instead (see dueDates).
+    if (t instanceof Element && t.closest(".due-date-editor") !== null) {
+      return;
+    }
     close();
   });
 
@@ -1893,6 +2136,48 @@ const postJSON = (path, body) => fetch(path, {
     }
     const tr = tbody.querySelector(`tr[data-dir="${CSS.escape(task)}"]`);
     open(task, null, visibleRow(tr) ? tr : null);
+  });
+
+  bodyEl.addEventListener("click", (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    if (target === null || target.closest("button:disabled") !== null) {
+      return;
+    }
+    const edit = target.closest(".due-date-edit");
+    if (edit !== null) {
+      dueDates.open(edit.closest("tr"));
+      return;
+    }
+    const ed = dueDates.current();
+    if (ed === null || !ed.root.contains(target)) {
+      return;
+    }
+    const b = target.closest("button");
+    if (b === ed.saveButton) {
+      dueDates.save();
+    } else if (b === ed.clearButton) {
+      dueDates.save("");
+    } else if (b === ed.cancelButton) {
+      dueDates.cancel();
+    }
+  });
+
+  bodyEl.addEventListener("keydown", (e) => {
+    const ed = dueDates.current();
+    if (ed === null || !(e.target instanceof Element) || !ed.root.contains(e.target) || e.isComposing) {
+      return;
+    }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (!ed.saving) {
+        dueDates.cancel();
+      }
+      return;
+    }
+    if (e.key === "Enter" && e.target === ed.input) {
+      e.preventDefault();
+      dueDates.save();
+    }
   });
 
   const params = new URLSearchParams(location.search);

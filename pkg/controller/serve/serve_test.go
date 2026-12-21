@@ -320,7 +320,7 @@ func TestHandlerColumnOrder(t *testing.T) {
 		got = append(got, m[1])
 	}
 	want := []string{
-		"name", "description", "type", "status", "assignees", "project", "updated_at", "tags", "parent_task",
+		"name", "description", "type", "status", "due_date", "assignees", "project", "updated_at", "tags", "parent_task",
 		"sub_tasks", "derived_from", "derived_tasks", "repositories", "issues", "pull_requests", "session", "parent_session",
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
