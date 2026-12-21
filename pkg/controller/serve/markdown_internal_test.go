@@ -133,6 +133,11 @@ func TestRenderMarkdown(t *testing.T) { //nolint:funlen // one case per row
 			want: "<div class=\"raw-html\">&lt;!-- unclosed\n\npara\n</div>\n",
 		},
 		{
+			name: "an unclosed HTML comment block in a list item ends with the item",
+			src:  "- <!-- a\n\n  x\n- y\n",
+			want: "<ul>\n<li>\n<div class=\"raw-html\">&lt;!-- a\n\nx\n</div>\n</li>\n<li>y</li>\n</ul>\n",
+		},
+		{
 			name: "an HTML comment cut by a blank line is shown",
 			src:  "<div>\n<!-- x\n\n--> y</div>\n\nfoo <!-- a\n\nb --> bar\n",
 			want: "<div class=\"raw-html\">&lt;div&gt;\n&lt;!-- x\n</div>\n<p>--&gt; y&lt;/div&gt;</p>\n<p>foo &lt;!-- a</p>\n<p>b --&gt; bar</p>\n",
