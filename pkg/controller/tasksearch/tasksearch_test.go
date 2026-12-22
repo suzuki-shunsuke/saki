@@ -208,7 +208,7 @@ func TestSearch_output(t *testing.T) { //nolint:funlen
 			{
 				ID: "herdr_tab", Path: filepath.Join(tasksDir, "herdr_tab"), Name: "herdr_tab", Description: "Rename the tab",
 				Type: "implementation", Status: "done", Tags: []string{"saki"}, Assignees: []string{},
-				SubTasks: []string{}, DerivedTasks: []string{},
+				DerivedTasks: []string{},
 				Repositories: []string{"https://github.com/o/r"}, Issues: []string{},
 				PullRequests: []string{"https://github.com/o/r/pull/1"},
 				Documents:    []string{"herdr_tab.md"}, Score: 4,
@@ -217,19 +217,19 @@ func TestSearch_output(t *testing.T) { //nolint:funlen
 			{
 				ID: "pane_once", Path: filepath.Join(tasksDir, "pane_once"), Name: "pane_once", Description: "Close the herdr pane",
 				Type: "implementation", Status: "draft", Tags: []string{}, Assignees: []string{},
-				SubTasks: []string{}, DerivedTasks: []string{}, Repositories: []string{}, Issues: []string{}, PullRequests: []string{},
+				DerivedTasks: []string{}, Repositories: []string{}, Issues: []string{}, PullRequests: []string{},
 				Documents: []string{"pane_once.md"}, Score: 3, Matches: []*tasksearch.Match{},
 			},
 			{
 				ID: "pane_many", Path: filepath.Join(tasksDir, "pane_many"), Name: "pane_many", Description: "Move the herdr pane",
 				Type: "implementation", Status: "draft", Tags: []string{}, Assignees: []string{},
-				SubTasks: []string{}, DerivedTasks: []string{}, Repositories: []string{}, Issues: []string{}, PullRequests: []string{},
+				DerivedTasks: []string{}, Repositories: []string{}, Issues: []string{}, PullRequests: []string{},
 				Documents: []string{"pane_many.md"}, Score: 3, Matches: []*tasksearch.Match{},
 			},
 			{
 				ID: "tab_label", Path: filepath.Join(tasksDir, "tab_label"), Name: "tab_label", Description: "Keep the label",
 				Type: "implementation", Status: "agent-impl", Tags: []string{}, Assignees: []string{},
-				SubTasks: []string{}, DerivedTasks: []string{}, Repositories: []string{}, Issues: []string{}, PullRequests: []string{},
+				DerivedTasks: []string{}, Repositories: []string{}, Issues: []string{}, PullRequests: []string{},
 				Documents: []string{"details.md"}, Score: 1,
 				// The line is trimmed.
 				Matches: []*tasksearch.Match{{File: "details.md", Line: 2, Text: "herdr move"}},

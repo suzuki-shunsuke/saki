@@ -218,3 +218,35 @@ func TestRenderTable(t *testing.T) {
 		t.Errorf("(-want +got):\n%s", diff)
 	}
 }
+
+func TestChecklist_children(t *testing.T) {
+	t.Parallel()
+	tasks := []*Task{
+		{Dir: "p", Type: TypeProject},
+		{Dir: "self", Parent: "self"},
+		{Dir: "b", Parent: "p"},
+		{Dir: "a", Parent: "p"},
+		{Dir: "c", Parent: "p", DueDate: "2027-02-01"},
+		{Dir: "d", Parent: "p", DueDate: "2027-01-01"},
+		{Dir: "s", Parent: "a"},
+	}
+	c := newChecklist("", tasks, func(string) {})
+	ids := func(children []*Task) []string {
+		out := make([]string, len(children))
+		for i, t := range children {
+			out[i] = t.Dir
+		}
+		return out
+	}
+	// By due_date, the empty ones last, and then by the ids.
+	if diff := cmp.Diff([]string{"d", "c", "a", "b"}, ids(c.children("p"))); diff != "" {
+		t.Errorf("children of p (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff([]string{"s"}, ids(c.children("a"))); diff != "" {
+		t.Errorf("children of a (-want +got):\n%s", diff)
+	}
+	// A task naming itself in parent isn't its own child.
+	if got := c.children("self"); len(got) != 0 {
+		t.Errorf("children of self = %v", ids(got))
+	}
+}

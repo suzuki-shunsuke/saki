@@ -28,7 +28,6 @@ func setupTasks(t *testing.T) string {
 description: a task with every key
 type: implementation
 status: doing
-project: proj
 tags:
   - saki
 assignees:
@@ -39,7 +38,10 @@ parent_session: def
 claude_sessions:
   - id: ghi
     description: wrote the overview
-parent_task: parent
+parent: parent
+# project, parent_task, and sub_tasks were replaced with parent, and are ignored.
+project: proj
+parent_task: old
 sub_tasks:
   - sub
 derived_from: origin
@@ -102,13 +104,11 @@ func TestRead(t *testing.T) {
 			Description:   "a task with every key",
 			Type:          "implementation",
 			Status:        "doing",
-			Project:       "proj",
 			Tags:          []string{"saki"},
 			Assignees:     []string{"octocat"},
 			Session:       "abc",
 			ParentSession: "def",
-			ParentTask:    "parent",
-			SubTasks:      []string{"sub"},
+			Parent:        "parent",
 			DerivedFrom:   "origin",
 			DerivedTasks:  []string{"derived"},
 			Repositories:  []string{"https://github.com/suzuki-shunsuke/saki"},

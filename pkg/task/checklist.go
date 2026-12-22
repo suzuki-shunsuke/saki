@@ -140,32 +140,47 @@ type row struct {
 type checklist struct {
 	tasksDir string
 	tasks    map[string]*Task
-	// subTaskOf are the ids of the tasks having a task in their sub_tasks, by the sub task.
-	subTaskOf map[string][]string
-	warn      func(string)
+	// childrenOf are the tasks naming a task in their parent, by the parent's id, ordered by
+	// due_date, the empty ones last, and then by their ids. A task naming itself isn't a child.
+	childrenOf map[string][]*Task
+	warn       func(string)
 	// warned keeps a warning from being given twice.
 	warned map[string]struct{}
 }
 
 func newChecklist(tasksDir string, tasks []*Task, warn func(string)) *checklist {
 	c := &checklist{
-		tasksDir:  tasksDir,
-		tasks:     make(map[string]*Task, len(tasks)),
-		subTaskOf: map[string][]string{},
-		warn:      warn,
-		warned:    map[string]struct{}{},
+		tasksDir:   tasksDir,
+		tasks:      make(map[string]*Task, len(tasks)),
+		childrenOf: map[string][]*Task{},
+		warn:       warn,
+		warned:     map[string]struct{}{},
 	}
 	for _, t := range tasks {
 		c.tasks[t.Dir] = t
-	}
-	for _, t := range tasks {
-		for _, sub := range t.SubTasks {
-			if !slices.Contains(c.subTaskOf[sub], t.Dir) {
-				c.subTaskOf[sub] = append(c.subTaskOf[sub], t.Dir)
-			}
+		if t.Parent != "" && t.Parent != t.Dir {
+			c.childrenOf[t.Parent] = append(c.childrenOf[t.Parent], t)
 		}
 	}
+	for _, children := range c.childrenOf {
+		slices.SortFunc(children, compareChildren)
+	}
 	return c
+}
+
+// compareChildren orders the children of a task by due_date, the empty ones last, and then by
+// their ids.
+func compareChildren(a, b *Task) int {
+	if a.DueDate != b.DueDate {
+		switch {
+		case a.DueDate == "":
+			return 1
+		case b.DueDate == "":
+			return -1
+		}
+		return cmp.Compare(a.DueDate, b.DueDate)
+	}
+	return cmp.Compare(a.Dir, b.Dir)
 }
 
 func (c *checklist) warnOnce(msg string) {
@@ -176,40 +191,10 @@ func (c *checklist) warnOnce(msg string) {
 	c.warn(msg)
 }
 
-// isSubTask reports whether t is a sub task: it has parent_task, or is in sub_tasks of
-// another task.
-func (c *checklist) isSubTask(t *Task) bool {
-	return t.ParentTask != "" || len(c.subTaskOf[t.Dir]) > 0
-}
-
-// children returns the tasks forming the rows of the project id: the tasks with the project
-// in project, except sub tasks. They're ordered by due_date, the empty ones last, and then
-// by their ids.
+// children returns the children of the task id: the tasks naming it in their parent. They are
+// the rows of the Checklist of a project, and the sub tasks of any other task.
 func (c *checklist) children(id string) []*Task {
-	var children []*Task
-	for _, t := range c.tasks {
-		if t.Project != id || t.Dir == id {
-			continue
-		}
-		if c.isSubTask(t) {
-			c.warnOnce(fmt.Sprintf("%s has project %s but isn't a row of its Checklist, because it's a sub task", t.Dir, id))
-			continue
-		}
-		children = append(children, t)
-	}
-	slices.SortFunc(children, func(a, b *Task) int {
-		if a.DueDate != b.DueDate {
-			switch {
-			case a.DueDate == "":
-				return 1
-			case b.DueDate == "":
-				return -1
-			}
-			return cmp.Compare(a.DueDate, b.DueDate)
-		}
-		return cmp.Compare(a.Dir, b.Dir)
-	})
-	return children
+	return c.childrenOf[id]
 }
 
 // rowStatusOf returns the status of the row of t, and the statuses of its direct sub tasks
@@ -222,19 +207,13 @@ func (c *checklist) rowStatusOf(t *Task, visiting map[string]bool) (rowStatus, [
 	}
 	visiting[t.Dir] = true
 	defer delete(visiting, t.Dir)
-	if t.Type == TypeProject {
-		var statuses []rowStatus
-		for _, child := range c.children(t.Dir) {
-			s, _ := c.rowStatusOf(child, visiting)
-			statuses = append(statuses, s)
-		}
-		return c.ownStatus(t), statuses
-	}
-	subs := c.subTasks(t)
 	var statuses []rowStatus
-	for _, sub := range subs {
-		s, _ := c.rowStatusOf(sub, visiting)
+	for _, child := range c.children(t.Dir) {
+		s, _ := c.rowStatusOf(child, visiting)
 		statuses = append(statuses, s)
+	}
+	if t.Type == TypeProject {
+		return c.ownStatus(t), statuses
 	}
 	if len(statuses) > 0 && t.Status == statusAgentImpl {
 		return rowStatus{value: combine(statuses)}, statuses
@@ -249,21 +228,6 @@ func (c *checklist) ownStatus(t *Task) rowStatus {
 		c.warnOnce(fmt.Sprintf("the status %q of %s isn't known, so it's combined as blocked", s.raw, t.Dir))
 	}
 	return s
-}
-
-// subTasks returns the tasks in sub_tasks of t. An id whose task.yaml isn't found is left
-// out with a warning.
-func (c *checklist) subTasks(t *Task) []*Task {
-	subs := make([]*Task, 0, len(t.SubTasks))
-	for _, id := range t.SubTasks {
-		sub, ok := c.tasks[id]
-		if !ok {
-			c.warnOnce(fmt.Sprintf("the sub task %s of %s isn't found", id, t.Dir))
-			continue
-		}
-		subs = append(subs, sub)
-	}
-	return subs
 }
 
 // rows returns the rows of the Checklist of the project id.

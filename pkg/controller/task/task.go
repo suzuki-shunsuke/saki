@@ -115,11 +115,11 @@ type CreateInput struct {
 	Status       string
 	StatusDetail string
 	DueDate      string
-	Project      string
-	ParentTask   string
+	// Parent is the task id of the parent: a project to be a row of its Checklist, or a task to
+	// be its sub task.
+	Parent       string
 	DerivedFrom  string
 	Tags         []string
-	SubTasks     []string
 	DerivedTasks []string
 	Repositories []string
 	Issues       []string
@@ -178,17 +178,10 @@ func newTask(in *CreateInput) (*task.Task, error) {
 		Status:       status,
 		StatusDetail: in.StatusDetail,
 		DueDate:      in.DueDate,
-		Project:      in.Project,
-		ParentTask:   in.ParentTask,
+		Parent:       in.Parent,
 		DerivedFrom:  in.DerivedFrom,
 	}
-	for _, key := range []string{task.KeyDescription, task.KeyStatusDetail, task.KeyDueDate, task.KeyProject, task.KeyParentTask, task.KeyDerivedFrom} {
-		p, _ := task.ScalarField(t, key)
-		if err := checkValue(key, *p); err != nil {
-			return nil, err
-		}
-	}
-	if err := CheckDueDate(t.DueDate); err != nil {
+	if err := checkNewScalars(in.ID, t); err != nil {
 		return nil, err
 	}
 	lists := []struct {
@@ -196,7 +189,6 @@ func newTask(in *CreateInput) (*task.Task, error) {
 		values []string
 	}{
 		{task.KeyTags, in.Tags},
-		{task.KeySubTasks, in.SubTasks},
 		{task.KeyDerivedTasks, in.DerivedTasks},
 		{task.KeyRepositories, in.Repositories},
 		{task.KeyIssues, in.Issues},
@@ -212,6 +204,20 @@ func newTask(in *CreateInput) (*task.Task, error) {
 		*p = values
 	}
 	return t, nil
+}
+
+// checkNewScalars checks the scalar values of the new task t with the id id.
+func checkNewScalars(id string, t *task.Task) error {
+	for _, key := range []string{task.KeyDescription, task.KeyStatusDetail, task.KeyDueDate, task.KeyParent, task.KeyDerivedFrom} {
+		p, _ := task.ScalarField(t, key)
+		if err := checkValue(key, *p); err != nil {
+			return err
+		}
+	}
+	if err := CheckDueDate(t.DueDate); err != nil {
+		return err
+	}
+	return checkParent(id, t.Parent)
 }
 
 // listValues checks the values to put in the list key, and returns them without duplicates.
@@ -295,6 +301,10 @@ func setValues(in *SetInput, t *task.Task) ([]keyValue, error) {
 		if err := checkScalar(in.Key, in.Value, t); err != nil {
 			return nil, err
 		}
+	case task.KeyParent:
+		if err := checkParent(in.ID, in.Value); err != nil {
+			return nil, err
+		}
 	case task.KeyType:
 		status, err := typeStatus(in, t)
 		if err != nil {
@@ -305,6 +315,14 @@ func setValues(in *SetInput, t *task.Task) ([]keyValue, error) {
 		}
 	}
 	return values, nil
+}
+
+// checkParent checks the parent of the task id: a task can't be its own parent.
+func checkParent(id, parent string) error {
+	if parent == id {
+		return fmt.Errorf("the parent of %s can't be %s itself", id, id)
+	}
+	return nil
 }
 
 // typeStatus checks the new type of in, and returns the status the task has with it: the
@@ -354,7 +372,7 @@ func isSessionKey(key string) bool {
 // session that only created it for another task.
 var ErrAddSessionRemoved = errors.New("add-session was removed: " +
 	"to record this session as the session working on the task, run 'saki task set-session <task id>'; " +
-	"to record it as the session that only created the task for another task, such as from its Follow-ups, run 'saki task set-session --parent <task id>'")
+	"to record it as the session that only created the task for another task, such as from its Follow-ups, run 'saki task set-session --parent-session <task id>'")
 
 // SetSessionInput is the values of SetSession.
 type SetSessionInput struct {
@@ -362,18 +380,18 @@ type SetSessionInput struct {
 	ID string
 	// SessionID is the Claude Code session ID to set. It isn't used when Clear is true.
 	SessionID string
-	// Parent sets parent_session instead of session.
-	Parent bool
+	// ParentSession sets parent_session instead of session.
+	ParentSession bool
 	// Clear empties the key instead of setting SessionID.
 	Clear bool
 }
 
-// SetSession sets session, or parent_session with Parent, of a task to the Claude Code
+// SetSession sets session, or parent_session with ParentSession, of a task to the Claude Code
 // session SessionID, replacing the session already there. With Clear, it empties the key.
 // Nothing is written when the value doesn't change.
 func (c *Controller) SetSession(in *SetSessionInput) error {
 	key := task.KeySession
-	if in.Parent {
+	if in.ParentSession {
 		key = task.KeyParentSession
 	}
 	value, err := sessionValue(in)

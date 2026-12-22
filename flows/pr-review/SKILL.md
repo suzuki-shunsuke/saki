@@ -82,7 +82,7 @@ saki task create <review id> --type pr-review \
 | `repositories` | `https://github.com/<owner>/<repo>` |
 | `issues` | the URLs of the issues the pull request closes (`closingIssuesReferences`), or empty |
 | `pull_requests` | `https://github.com/<owner>/<repo>/pull/<pr number>` |
-| `parent_task`, `sub_tasks`, `derived_from`, `derived_tasks` | empty |
+| `parent`, `derived_from`, `derived_tasks` | empty |
 
 `saki task create` sets `assignees` to a list of the one login `saki assignee` prints. This tells whose review a review is when tasks/ is shared with git. If the login can't be decided, it leaves `assignees` empty with a warning: tell the human in a sentence with the warning, and continue. Don't retry. Don't change `assignees` afterwards, even when you resume a review created by someone else, and don't add it to a task.yaml that has none. The human edits it to add or change the people in charge.
 

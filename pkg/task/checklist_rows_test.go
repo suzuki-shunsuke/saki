@@ -33,8 +33,8 @@ func TestProjects_ChecklistRows(t *testing.T) {
 	}
 	doc := "# P\n\n<!-- saki:checklist:start lang=ja -->\n<!-- saki:checklist:end -->\n"
 	writeRowsTask(t, dir, &task.Task{Dir: "p", Type: task.TypeProject, Status: task.ProjectNotStarted}, doc)
-	writeRowsTask(t, dir, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "draft", Project: "p"}, "")
-	writeRowsTask(t, dir, &task.Task{Dir: "b", Type: task.TypeItem, Status: task.ProjectNotStarted, Project: "p", DueDate: "2027-01-31"}, "")
+	writeRowsTask(t, dir, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "draft", Parent: "p"}, "")
+	writeRowsTask(t, dir, &task.Task{Dir: "b", Type: task.TypeItem, Status: task.ProjectNotStarted, Parent: "p", DueDate: "2027-01-31"}, "")
 	writeRowsTask(t, dir, &task.Task{Dir: "c", Type: task.TypeImplementation, Status: "draft"}, "no markers\n")
 
 	p, err := task.ReadProjects(dir)

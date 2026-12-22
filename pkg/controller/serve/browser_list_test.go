@@ -49,7 +49,7 @@ description: Update the docs
 type: Investigation
 status: in-review
 assignees: [octocat, hubot]
-project: proj
+parent: proj
 tags: [docs, all]
 repositories: [https://github.com/Owner/Repo]
 pull_requests: [https://github.com/Owner/Repo/pull/3]
@@ -65,7 +65,7 @@ issues: [https://github.com/other/thing/issues/9]
 description: see foo:bar for details
 type: implementation
 status: done
-project: proj
+parent: proj
 tags: [backend, all]
 `)
 	writeBrowserTask(t, dir, "proj", `name: proj
@@ -273,8 +273,8 @@ func TestBrowserSearch(t *testing.T) { //nolint:funlen // one table of queries
 		{query: "-status:do*", rows: []string{"beta", "delta"}},
 		{query: "type:investigation", rows: []string{"beta"}},
 		{query: "type:project", rows: []string{"proj"}},
-		{query: "project:proj", rows: []string{"beta", "gamma", "proj"}},
-		{query: "project:PROJ", rows: []string{"beta", "gamma", "proj"}},
+		{query: "parent:proj", rows: []string{"beta", "gamma", "proj"}},
+		{query: "parent:PROJ", rows: []string{"beta", "gamma", "proj"}},
 		{query: "tag:frontend", rows: []string{"Alpha", "delta"}},
 		{query: "tag:FRONTEND", rows: []string{"Alpha", "delta"}},
 		{query: "tag:backend,docs", rows: []string{"beta", "delta", "gamma"}},

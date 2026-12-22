@@ -82,8 +82,8 @@ In the original task's session (for a child project, follow "Nested Projects" in
 
 1. Decide the task id as "Task ID" says, create task.yaml with `saki task create` (see "Writing task.yaml"), and generate the documents from the templates
     - Set `type` to `implementation`, or to `investigation` if deciding what to do needs investigation, whichever way the task is created
-    - For a row of a project's Checklist, set `project` to the project id, and write the project in Background. After writing the documents, run `saki task update-project <project id>` (see "Linking a Task to a Project")
-    - Record this session in the draft's `parent_session` with `saki task set-session --parent <task id>` (see "Recording the Session"). Leave its `session` empty: it is the session the draft is started in later
+    - For a row of a project's Checklist, set `parent` to the project id, and write the project in Background. After writing the documents, run `saki task update-project <project id>` (see "Linking a Task to a Project")
+    - Record this session in the draft's `parent_session` with `saki task set-session --parent-session <task id>` (see "Recording the Session"). Leave its `session` empty: it is the session the draft is started in later
     - Set `status` to `draft` (the default of `saki task create`): nobody works on it until it is started in its own session
     - Write the short description, `assignees`, and the other fields as "The Head of the Task Document" and "task.yaml" say
 1. Write only what is known in this session in the overview: Background / What / Why / Scope / Out of Scope, and for an investigation task the Questions and Done When in What. Leave a section empty rather than guess
@@ -165,8 +165,8 @@ The human may ask to change a task id at any time. When asked:
 1. Confirm that no directory in tasks/ uses the new id
 1. Rename `tasks/<old id>/` to `tasks/<new id>/` and `<old id>.md` to `<new id>.md`, and set `name` in task.yaml to the new id (`saki task set <new id> name <new id>`)
 1. Search tasks/ for the old id and replace the references to it with the new id
-    - In task.yaml: the parent's `sub_tasks`, the child's `parent_task`, the investigation task's `derived_tasks`, the derived task's `derived_from`, and `project` of the tasks and child projects of a project. Replace an id in a list with `saki task remove` and then `saki task add`, and a single value with `saki task set`
-    - In a project's Checklist: don't edit it. After the rename, run `saki task update-project <project id>` for the project the task belongs to, so that saki regenerates its row
+    - In task.yaml: `parent` of the children (the tasks and child projects of a project, and the sub tasks of a task), the investigation task's `derived_tasks`, and the derived task's `derived_from`. Find the children with `saki task search --limit 0 parent:<old id>`: the result has the task itself too, so take only the tasks whose `parent` is the old id. Replace an id in a list with `saki task remove` and then `saki task add`, and a single value with `saki task set`
+    - In a project's Checklist: don't edit it. After the rename, run `saki task update-project <project id>` for the project above the task, so that saki regenerates its row
     - In documents: ids written in other tasks' Follow-ups, and the original task's id and links to its documents in the Background of tasks created from Follow-ups or from an investigation task
 1. Rename the herdr tab as "Naming the herdr Tab" says
 
@@ -234,7 +234,7 @@ For the stages of a project, see "Project Status Values".
 #### When to Update
 
 - Update the Next Action whenever what to do next changes: when you change `status` in task.yaml, when you ask the human for approval or an answer, and when the human approves or answers
-- Whenever you change `status` or the Next Action of a task with `project`, update the task's `status_detail` too. The agent of a sub task whose parent has it updates the parent's `status_detail` if needed. saki regenerates the project (see "Updating the Project")
+- Whenever you change `status` or the Next Action of a row of a project's Checklist (a task whose `parent` is a project), update the task's `status_detail` too. The agent of a sub task whose parent is such a row updates the parent's `status_detail` if needed. saki regenerates the project (see "Updating the Project"). Tell whether a parent is a project by its `type`, e.g. with `saki task search --limit 0 parent:<parent id>`, whose result has the parent itself
 - Change the Next Action at the same time as `status`, so that the two always match the table above (except while waiting for an answer, where `status` is the `human-` value of the stage, or doing short work following the human's decision, as described above)
 - Write the short description and the Next Action when you create a task. This applies to every task you create: a sub task, a task created from an investigation task or from Follow-ups, and a task split off during design
 - Leave existing documents without them as they are
@@ -262,9 +262,7 @@ assignees: # GitHub logins of the people in charge of the task
   - octocat
 session: xxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx # the Claude Code session working on the task (see "Recording the Session")
 parent_session: "" # the Claude Code session that only created the task for another task, such as from its Follow-ups
-project: "" # the task id of the project the task belongs to (see "Projects")
-parent_task: "" # for a sub task, the parent's task id
-sub_tasks: [] # task ids of the children
+parent: "" # the task id of the parent: a project for a row of its Checklist (see "Projects"), or a task for its sub task. The parent has no list of its children
 derived_from: "" # for a task created from an investigation task's conclusion, the original investigation task's task id
 derived_tasks: [] # task ids of tasks created from this investigation task's conclusion
 repositories:
@@ -278,10 +276,10 @@ pull_requests:
 - `saki task create` sets `assignees` to a list of the one login `saki assignee` prints. This tells whose task a task is when tasks/ is shared with git. It applies to every task you create: a new task, a sub task, an investigation task, a task created from an investigation task or from Follow-ups, a task split off during design, and a task for a pull request that already exists
     - If the login can't be decided, `saki task create` leaves `assignees` empty with a warning. Tell the human in a sentence with the warning, and continue. Don't retry
     - Don't change `assignees` after creating the task, even when you resume a task created by someone else, and don't add it to a task.yaml that has none. The human edits it to add or change the people in charge
-- Update `status` as the steps progress: on entering each step, and whenever the turn passes between the agent and the human, set the value "Status Values" and "Whose Turn" say. Set `done` or `cancel` only when the human says so. While waiting for the human, do not set `pending`; set the `human-` value of that stage. Update the Next Action at the top of `<task id>.md` at the same time (see "The Head of the Task Document"), and `status_detail` if the task belongs to a project (see "Updating the Project")
+- Update `status` as the steps progress: on entering each step, and whenever the turn passes between the agent and the human, set the value "Status Values" and "Whose Turn" say. Set `done` or `cancel` only when the human says so. While waiting for the human, do not set `pending`; set the `human-` value of that stage. Update the Next Action at the top of `<task id>.md` at the same time (see "The Head of the Task Document"), and `status_detail` if the task is a row of a project's Checklist (see "Updating the Project")
 - Once a task is `done` or `cancel` and nothing is left for the human, clean it up (see "Cleaning Up a Finished Task")
 - When you create a pull request or issue, add it to `pull_requests` / `issues`
-- When you create a sub task, set both the parent's `sub_tasks` and the child's `parent_task`
+- When you create a sub task, set the child's `parent` to the parent's task id (`--parent` of `saki task create`). The parent has no list of its children: they are found by their `parent`. Setting `parent` replaces the current parent
 - When you create a task from an investigation task's Next Tasks, set both the investigation task's `derived_tasks` and the new task's `derived_from`. Distinguish these from sub tasks (one task split per pull request). Don't set them for a task created from an investigation task's Follow-ups: like a task created from an implementation task's Follow-ups, it is linked by the id written in the original task's Follow-ups and by the original task written in its Background
 
 #### Status Values
@@ -312,7 +310,7 @@ The `status` of an implementation task and an investigation task tells the stage
 - The close stage has no `agent-` value: when the human's instruction at `human-close` makes you do a chunk of work, set the `agent-` value of the work's stage: `agent-impl` for code or a pull request (redoing a closed pull request, an additional pull request), `agent-overview` or `agent-design` for rewriting the overview or the detailed design. Then follow the usual transitions
 - When you resume a `blocked`, `pending`, or `cancel` task, or the human asks for more work on a `done` task, decide the stage and whose turn it is from the documents and the Next Action, and set that `agent-` or `human-` value. A task not started in a session yet goes back to `draft` if it isn't started now
 - A sub task or a task split off during design is created with the value of the stage it starts from when this session goes on to work on it: `agent-impl` if Behaviour was approved in the parent's design, `agent-design` if the detailed design is left, `agent-overview` if the overview is to be written. One to be started later in another session is created as `draft`, and its session sets the value of the stage it starts from, judged from its documents and Next Action (not necessarily the overview)
-- A parent task whose sub tasks progress is `agent-impl`. When the sub tasks are all `done` or `cancel` and the parent is `agent-impl`, the agent that set the last sub task to `done` or `cancel` sets the parent to `human-close`, and its Next Action to deciding whether to set the parent to `done` and which Follow-ups become tasks. If the parent has another value (such as `pending`, or `human-impl` for a question), that agent changes neither the parent's `status` nor its Next Action, and tells the human that the sub tasks have all ended. When the human answers a question asked at the parent (`human-impl`), set the parent back to `agent-impl` if sub tasks are left (the Next Action is the sub tasks left), or to `human-close` if they have all ended, even if you only answered
+- A parent task whose sub tasks progress is `agent-impl`. List the sub tasks with `saki task search --limit 0 parent:<parent id>`: the result has the parent itself too, so take only the tasks whose `parent` is the parent's id. When the sub tasks are all `done` or `cancel` and the parent is `agent-impl`, the agent that set the last sub task to `done` or `cancel` sets the parent to `human-close`, and its Next Action to deciding whether to set the parent to `done` and which Follow-ups become tasks. If the parent has another value (such as `pending`, or `human-impl` for a question), that agent changes neither the parent's `status` nor its Next Action, and tells the human that the sub tasks have all ended. When the human answers a question asked at the parent (`human-impl`), set the parent back to `agent-impl` if sub tasks are left (the Next Action is the sub tasks left), or to `human-close` if they have all ended, even if you only answered
 
 #### Writing task.yaml
 
@@ -322,14 +320,14 @@ A task is given by its task id, without `tasks/`. The tasks directory is `./task
 
 | What | Command |
 |------|---------|
-| Create task.yaml | `saki task create <task id> --description '<short description>' --type <type> --status <status> [--repository <URL>] [--tag <tag>] [--project <id>] [--parent-task <id>] [--derived-from <id>] [--status-detail <text>] [--due-date <YYYY-MM-DD>]` |
-| Set a single value (`name`, `description`, `type`, `status`, `status_detail`, `due_date`, `project`, `parent_task`, `derived_from`) | `saki task set <task id> <key> <value>` |
+| Create task.yaml | `saki task create <task id> --description '<short description>' --type <type> --status <status> [--repository <URL>] [--tag <tag>] [--parent <id>] [--derived-from <id>] [--status-detail <text>] [--due-date <YYYY-MM-DD>]` |
+| Set a single value (`name`, `description`, `type`, `status`, `status_detail`, `due_date`, `parent`, `derived_from`) | `saki task set <task id> <key> <value>` |
 | Change `type` and `status` together | `saki task set <task id> type <type> --status <status>` |
-| Add to a list (`tags`, `sub_tasks`, `derived_tasks`, `repositories`, `issues`, `pull_requests`) | `saki task add <task id> <key> <value>...` |
+| Add to a list (`tags`, `derived_tasks`, `repositories`, `issues`, `pull_requests`) | `saki task add <task id> <key> <value>...` |
 | Remove from a list | `saki task remove <task id> <key> <value>...` |
 | Regenerate the Checklist and the `status` of a project and the projects above it (see "Updating the Project") | `saki task update-project <project id>` |
 | Set `session` to this session (see "Recording the Session") | `saki task set-session <task id>` |
-| Set `parent_session` to this session | `saki task set-session --parent <task id>` |
+| Set `parent_session` to this session (not `parent`) | `saki task set-session --parent-session <task id>` |
 | Empty `session` | `saki task set-session --clear <task id>` |
 
 - Quote values for the shell, e.g. the description in single quotes. Put `--` before the arguments when a value starts with `-`, e.g. `saki task set -- <task id> description '-x ...'`, or it is read as a flag
@@ -348,7 +346,7 @@ The session that works on a task writes itself in `session`, and the session tha
 
 - In a pane dedicated to the task (your prompt contains "This pane is dedicated to this task. Don't open another pane."), run `saki task set-session <task id>` when you start working on the task, unless `session` is already this session: when you create the task (including a session started from the new task form of `saki serve`) and when you resume it. A session already there is replaced. This covers a human running `/clear` in the pane and asking you to resume the task: the session ID changes, and you write the new one
 - When this session goes on to work on a task it created for another task, such as a sub task, a task split off during design, or a task derived from an investigation task, run `saki task set-session <task id>` when you start working on it, but only if its `session` is empty or already this session. If another session is there, the task already has its own session: don't work on it here, and tell the human. Replacing a session is only for a pane dedicated to the task, not for taking a task from another live session
-- When you create a task to be worked on later in another session, run `saki task set-session --parent <task id>` right after creating its task.yaml. This covers drafts (see "Drafting a Task for Later") and sub tasks or split-off tasks you don't go on to work on in this session
+- When you create a task to be worked on later in another session, run `saki task set-session --parent-session <task id>` right after creating its task.yaml. This covers drafts (see "Drafting a Task for Later") and sub tasks or split-off tasks you don't go on to work on in this session
 - A session that isn't dedicated to the task and doesn't work on it, such as one that opens a new pane for the task (see "Starting the Flow"), doesn't write `session`. It writes `parent_session` only when it created the task to be worked on later, as above
 
 If `saki task add-session` is mentioned somewhere, it was removed: use `saki task set-session` as above.
@@ -409,7 +407,7 @@ saki task search herdr -status:cancel type:implementation
 saki task search https://github.com/suzuki-shunsuke/saki/pull/53
 ```
 
-- The query has the syntax of `saki serve`'s search box: words (all must match), and `<key>:<values>` / `-<key>:<values>` for `type`, `status`, `assignee`, `project`, `tag`, `repo`, `issue`, and `pr`. A value ending with `*` matches by prefix (e.g. `status:human-*`). `-word` doesn't exclude a word. Run `saki task search --help` for the details
+- The query has the syntax of `saki serve`'s search box: words (all must match), and `<key>:<values>` / `-<key>:<values>` for `type`, `status`, `assignee`, `parent`, `tag`, `repo`, `issue`, and `pr`. A value ending with `*` matches by prefix (e.g. `status:human-*`). `parent:<id>` matches the children of `<id>` and `<id>` itself, and `parent:*` the tasks with a parent. `saki task search` prints at most 20 tasks unless `--limit` is given: give `--limit 0` to list every child. `-word` doesn't exclude a word. Run `saki task search --help` for the details
 - Each task in the output has `path` and `documents`, and `matches`, the lines of the documents containing a word. Read `matches` first, and read the documents of the tasks that look related
 - Give the tasks directory's absolute path with `--tasks-dir` when you have moved to another directory, such as a worktree
 
@@ -582,7 +580,7 @@ Unlike other tasks, a project's document has no Next Action: the Checklist tells
 - Due Date: why the project's target date is that date, with links (OKRs, announced deadlines, and so on) if any. Write "Undecided" if not decided. Don't write the date itself here: it is kept only in `due_date` of the project's task.yaml, so that it isn't written in two places which can differ. The human decides the date: set it with `saki task set <project id> due_date <YYYY-MM-DD>` (empty if undecided), or the human edits it in the parent project's Checklist in `saki serve`. The date is shown in the `due_date` column of `saki serve`'s list and in the parent project's Checklist, which is ordered by it. Leave the dates already written in the Due Date of existing projects as they are
 - Why / Background: why the project is done, and what a reader needs to know as a premise
 
-Each row of the Checklist is a child: a task, a child project, or an item with `project: <project id>` in its task.yaml.
+Each row of the Checklist is a child: a task, a child project, or an item with `parent: <project id>` in its task.yaml.
 
 - A task: the row's task does the item. Usually one row per task
 - A child project: an item too large for one task (see "Nested Projects")
@@ -595,7 +593,7 @@ The rows are ordered by `due_date`, the rows without it last, and then by the ta
 An item (`type: item` in task.yaml) is a row of a Checklist without a task.
 
 - It has only task.yaml: no `<task id>.md`, no details.md, no worktree, and no steps of this flow
-- Create it with `saki task create <item id> --type item --project <project id> --description '<what to do>' [--due-date <YYYY-MM-DD>] [--status-detail '<text>']`. Its `status` is one of "Project Status Values" (`not-started` by default), and is the row's status as it is
+- Create it with `saki task create <item id> --type item --parent <project id> --description '<what to do>' [--due-date <YYYY-MM-DD>] [--status-detail '<text>']`. Its `status` is one of "Project Status Values" (`not-started` by default), and is the row's status as it is
 - The project's session or the human updates its `status` and `status_detail` with `saki task set`
 - When the item's work is to be done as a task, turn the item into the task instead of creating another task, so that the row isn't doubled and keeps its place: `saki task set <item id> type implementation --status draft` (`investigation` for an investigation), and generate its documents from the templates as for a draft (see "Drafting a Task for Later"). Then run `saki task update-project <project id>`
 - A session opened for an item only updates its `status` and `status_detail` as the human says. It's cleaned up as "Cleaning Up a Finished Task" says, reading `done` and `cancel` as `completed` and `cancelled`
@@ -624,26 +622,27 @@ The stages of a project and its `status`. Write the stage in the project's `stat
 
 ### Linking a Task to a Project
 
-- Write `project: <project id>` in the task's task.yaml (`saki task set <task id> project <project id>`, or `--project` of `saki task create`). A task belongs to at most one project. The project's task.yaml has no list of its tasks: the children are found by their `project`. saki adds the row to the Checklist
-- Write `project` only for a task that a row of the Checklist corresponds to
-    - Don't write it for its sub tasks: the parent's row stands for them, and saki counts them in the row. A task with `parent_task`, or in `sub_tasks` of another task, doesn't become a row even with `project`
-    - A task split off during design from a task of the project: write the same `project`
-    - A derived task of an investigation task of the project: write the same `project`, because it carries out the conclusion
-    - A task created from Follow-ups: don't write it, unless the human says to put it in the project when choosing the Follow-ups
-    - A new task, child project, or item the human asks to create as part of the project, or an existing task or project the human asks to link: write it
+- Write `parent: <project id>` in the task's task.yaml (`saki task set <task id> parent <project id>`, or `--parent` of `saki task create`). A task has at most one parent. The project's task.yaml has no list of its tasks: the children are found by their `parent`. saki adds the row to the Checklist
+- Write the project in `parent` only for a task that a row of the Checklist corresponds to
+    - Not for its sub tasks: their `parent` is the task of the row, which stands for them, and saki counts them in the row
+    - Setting `parent` replaces the current parent. Before linking an existing task to a project, check its `parent`: if it names a task which isn't a project (the task is a sub task), don't change it, and ask the human
+    - A task split off during design from a task of the project: write the same project in `parent`
+    - A derived task of an investigation task of the project: write the same project in `parent`, because it carries out the conclusion
+    - A task created from Follow-ups: don't write the project, unless the human says to put it in the project when choosing the Follow-ups
+    - A new task, child project, or item the human asks to create as part of the project, or an existing task or project the human asks to link: write the project
     - If the task is for the work of an item, turn the item into the task (see "Items")
 - A review of pr-review doesn't belong to a project
 - After creating a child as a draft and writing its documents, run `saki task update-project <project id>`, so that the check of its row has the title of its document (the document doesn't exist yet when its task.yaml is created)
-- To remove a row, empty the child's `project` (`saki task set <task id> project ''`). For an item, delete its directory and run `saki task update-project <project id>` (a cancelled item stays as a 🚫 row)
+- To remove a row, empty the child's `parent` (`saki task set <task id> parent ''`). For an item, delete its directory and run `saki task update-project <project id>` (a cancelled item stays as a 🚫 row)
 
 ### The Flow of a Project
 
-1. When a human asks to create a project, create task.yaml with `saki task create <project id> --type project` (`status` is `not-started`) and generate `<project id>.md` from the templates, and write the Goal, Due Date, Why, and Background, and the proposed Checklist. Write the proposed Checklist as a table in the Status section outside the markers, with the kind of each row (a task to create, a child project to create, an existing task to link, or an item), and record the kinds in details.md. saki writes a table with only the header between the markers; leave it. Ask the human for the due date and its reason: set the date with `saki task set <project id> due_date <YYYY-MM-DD>` (empty if undecided), and write the reason in Due Date. Don't write `project` in existing tasks yet: once linked, the project's `status` is generated from them before the approval. Name the herdr tab after the project as "Naming the herdr Tab" says
+1. When a human asks to create a project, create task.yaml with `saki task create <project id> --type project` (`status` is `not-started`) and generate `<project id>.md` from the templates, and write the Goal, Due Date, Why, and Background, and the proposed Checklist. Write the proposed Checklist as a table in the Status section outside the markers, with the kind of each row (a task to create, a child project to create, an existing task to link, or an item), and record the kinds in details.md. saki writes a table with only the header between the markers; leave it. Ask the human for the due date and its reason: set the date with `saki task set <project id> due_date <YYYY-MM-DD>` (empty if undecided), and write the reason in Due Date. Don't write the project in `parent` of existing tasks yet: once linked, the project's `status` is generated from them before the approval. Name the herdr tab after the project as "Naming the herdr Tab" says
     - Write it so that a human can read and explain it, without too much detail, with a Checklist enough to reach the Goal, and with the right kind for each row. Don't have an agent review it, as in step 1 of Steps
     - Write the stage in `status_detail` (e.g. "writing the project", "waiting for the approval of the project")
 1. Get the human's approval of the Goal, Due Date, Why, the Checklist, and the kind of each row, showing the project id with them
 1. Check the premise of the approved project once (see "Checking the Premise After Approval")
-1. Create and link the children as approved: write `project` in the existing tasks, create the tasks and child projects as drafts (see "Drafting a Task for Later"), and create the items. Then delete the proposed table, set the project's `status_detail` to a word on the whole or empty it, and run `saki task update-project <project id>`. Each task or child project is started by the human from `saki serve`
+1. Create and link the children as approved: write the project in `parent` of the existing tasks (see "Linking a Task to a Project"), create the tasks and child projects as drafts (see "Drafting a Task for Later"), and create the items. Then delete the proposed table, set the project's `status_detail` to a word on the whole or empty it, and run `saki task update-project <project id>`. Each task or child project is started by the human from `saki serve`
 1. From here on, saki keeps the project up to date as the children are updated (see "Updating the Project"). Clean up the project's session as "Cleaning Up a Finished Task" says: it isn't needed while the project runs
 
 When the human decides that the Goal is reached or that the project is cancelled, set `status` to `completed` or `cancelled`, update `status_detail`, and clean it up (see "Cleaning Up a Finished Task").
@@ -659,9 +658,9 @@ When a question arises while working on a project (for example in "Checking the 
 
 ### Updating the Project
 
-saki generates the Checklist of a project and its `status` from the task.yaml of its children. When `saki task create`, `set`, `add`, or `remove` changes a task.yaml, saki regenerates the projects the task belongs to, directly or through the tasks it's a sub task of, and the projects above them. Don't write the rows or the project's `status` by hand.
+saki generates the Checklist of a project and its `status` from the task.yaml of its children. When `saki task create`, `set`, `add`, or `remove` changes a task.yaml, saki follows `parent` up from the task, before and after the change, and regenerates the projects on the way, the deepest first. Don't write the rows or the project's `status` by hand.
 
-- The agent of a task with `project`: whenever it changes the task's `status` or Next Action, it updates the task's `status_detail` with `saki task set <task id> status_detail '<text>'`
+- The agent of a row of the Checklist (a task whose `parent` is a project): whenever it changes the task's `status` or Next Action, it updates the task's `status_detail` with `saki task set <task id> status_detail '<text>'`
 - The agent of a sub task: whenever it changes its `status`, it updates the `status_detail` of the parent if the parent's needs to change (saki adds the numbers of the sub tasks)
 - The human or the project's session: updates the `status` and `status_detail` of items, and the `due_date` of the children as the human decides (`saki task set <task id> due_date <YYYY-MM-DD>`). The human may also edit the due dates of the rows in the project's Checklist in `saki serve`, which sets `due_date` as `saki task set` does
 
@@ -684,7 +683,7 @@ saki decides a row's status from the child's `status`:
 | A value of "Project Status Values" (a child project or an item) | The same value |
 | Anything else | ❓ with the value, combined as Blocked with a warning |
 
-- A task with sub tasks (`sub_tasks`) whose `status` is `agent-impl`: the statuses of its sub tasks combined (see "Combining Statuses"). Sub tasks of sub tasks are combined the same way
+- A task with sub tasks (tasks naming it in `parent`) whose `status` is `agent-impl`: the statuses of its sub tasks combined (see "Combining Statuses"). Sub tasks of sub tasks are combined the same way
 - A child project: its `status`. A child project which isn't running yet is Not started; its stage is in its `status_detail`
 
 #### Combining Statuses
@@ -706,9 +705,9 @@ The project's `status` is all the rows combined. If the result is Completed or C
 
 A large project may have a child project for a row too large for one task.
 
-- Write `project: <parent project id>` in the child project's task.yaml. saki adds its row to the parent's Checklist, and regenerates the parent when the child project's Checklist changes. A project belongs to at most one parent project. There is no limit to the depth, but don't make a cycle
+- Write `parent: <parent project id>` in the child project's task.yaml. saki adds its row to the parent's Checklist, and regenerates the parent when the child project's Checklist changes. A project has at most one parent. There is no limit to the depth, but don't make a cycle
 - A child project goes through its own flow (see "The Flow of a Project") and is approved in its own session
-- When creating a child project as a draft, decide its id as "Task ID" says, create task.yaml with `saki task create <project id> --type project --project <parent project id> --status-detail '<the stage, e.g. an unreviewed draft exists>'` (`status` is `not-started`), record this session in its `parent_session` with `saki task set-session --parent <project id>` (see "Recording the Session"), generate `<project id>.md` from the templates (`templates/project.md`), and write only what the parent's row tells in the Goal, Why, and Background. Write the parent project in Background. The proposed Checklist may be empty. Create details.md, and record which project and row it came from, and what the human said about it. Then run `saki task update-project <parent project id>`. In the child project's session, start from step 1 of "The Flow of a Project", revising the draft
+- When creating a child project as a draft, decide its id as "Task ID" says, create task.yaml with `saki task create <project id> --type project --parent <parent project id> --status-detail '<the stage, e.g. an unreviewed draft exists>'` (`status` is `not-started`), record this session in its `parent_session` with `saki task set-session --parent-session <project id>` (see "Recording the Session"), generate `<project id>.md` from the templates (`templates/project.md`), and write only what the parent's row tells in the Goal, Why, and Background. Write the parent project in Background. The proposed Checklist may be empty. Create details.md, and record which project and row it came from, and what the human said about it. Then run `saki task update-project <parent project id>`. In the child project's session, start from step 1 of "The Flow of a Project", revising the draft
 
 ## Cleaning Up a Finished Task
 

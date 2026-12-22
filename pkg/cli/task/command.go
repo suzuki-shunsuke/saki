@@ -18,20 +18,7 @@ import (
 // Assignee returns the login to write to assignees of a new task.
 type Assignee func(ctx context.Context) (string, error)
 
-// New creates the task command. getenv reads CLAUDE_CODE_SESSION_ID and the environment
-// variables locating the configuration file. assignee replaces how create decides the
-// assignee, so that a test can run it without gh; nil runs the same as 'saki assignee'.
-func New(getenv func(string) string, assignee Assignee) *cobra.Command {
-	if assignee == nil {
-		assignee = func(ctx context.Context) (string, error) {
-			return defaultAssignee(ctx, getenv)
-		}
-	}
-	var tasksDir string
-	cmd := &cobra.Command{
-		Use:   "task",
-		Short: "Create, update, and search the tasks",
-		Long: `Create and update the task.yaml of a task, and search the tasks.
+const taskLong = `Create and update the task.yaml of a task, and search the tasks.
 
 Coding agents following dev-flow or pr-review write task.yaml with these commands instead
 of sed or an editor. The values are always written as valid YAML, so a description with
@@ -44,9 +31,13 @@ The commands fail when the tasks directory doesn't exist.
 
 search finds the tasks with a query and prints them as JSON. See 'saki task search --help'.
 
-When create, set, add, or remove changes task.yaml, the Checklist in the document of the
-project the task belongs to and the project's status are generated from the task.yaml of
-the project's children, and so are the projects above it. The Checklist is generated
+parent is the task id of the parent of a task. When the parent is a project, the task is a
+row of the project's Checklist; otherwise the task is a sub task of the parent. The parent
+has no list of its children: they're the tasks naming it in parent.
+
+When create, set, add, or remove changes task.yaml, the projects found by following parent
+up from the task (and the task itself if it's a project) get their Checklist and status
+generated from the task.yaml of their children. The Checklist is generated
 between these lines of the project's document:
 
   <!-- saki:checklist:start lang=en -->
@@ -61,7 +52,22 @@ SAKI_CACHE_DIR replaces the user's cache directory.
 When updating task.yaml, only the lines of the changed key are rewritten, and the other
 lines, including comments, are kept. Nothing is written when nothing changes. Values with
 a control character, such as a tab or a line break, are rejected. Except for search, put --
-before the arguments when a value starts with "-", or it is read as a flag.`,
+before the arguments when a value starts with "-", or it is read as a flag.`
+
+// New creates the task command. getenv reads CLAUDE_CODE_SESSION_ID and the environment
+// variables locating the configuration file. assignee replaces how create decides the
+// assignee, so that a test can run it without gh; nil runs the same as 'saki assignee'.
+func New(getenv func(string) string, assignee Assignee) *cobra.Command {
+	if assignee == nil {
+		assignee = func(ctx context.Context) (string, error) {
+			return defaultAssignee(ctx, getenv)
+		}
+	}
+	var tasksDir string
+	cmd := &cobra.Command{
+		Use:   "task",
+		Short: "Create, update, and search the tasks",
+		Long:  taskLong,
 	}
 	cmd.PersistentFlags().StringVar(&tasksDir, "tasks-dir", task.DefaultDir, "the directory holding the task directories")
 	newCtrl := func(c *cobra.Command) *ctrl.Controller {
@@ -99,10 +105,11 @@ func newCreate(newCtrl func(*cobra.Command) *ctrl.Controller, assignee Assignee)
 It fails when task.yaml exists.
 
 Every key is written: name (the task id), description, type, status, status_detail,
-due_date, tags, assignees, session, parent_session, project, parent_task, sub_tasks,
-derived_from, derived_tasks, repositories, issues, and pull_requests.
+due_date, tags, assignees, session, parent_session, parent, derived_from, derived_tasks,
+repositories, issues, and pull_requests.
 
 status defaults to draft, doing for pr-review, and not-started for project and item.
+parent can't be the task itself.
 due_date is a date as YYYY-MM-DD. assignees is
 the login 'saki assignee' prints unless --assignee is given; when it can't be decided,
 assignees is left empty with a warning. session and parent_session are empty: set them
@@ -123,11 +130,9 @@ created tasks/foo/task.yaml`,
 	fs.StringVar(&in.Status, "status", "", "the status (default: draft, doing for pr-review, not-started for project and item)")
 	fs.StringVar(&in.StatusDetail, "status-detail", "", "the current situation in a few words, shown in the Checklist of the project")
 	fs.StringVar(&in.DueDate, "due-date", "", "the due date as YYYY-MM-DD")
-	fs.StringVar(&in.Project, "project", "", "the task id of the project the task belongs to")
-	fs.StringVar(&in.ParentTask, "parent-task", "", "the task id of the parent task")
+	fs.StringVar(&in.Parent, "parent", "", "the task id of the parent: a project, to be a row of its Checklist, or a task, to be its sub task (unlike set-session --parent-session)")
 	fs.StringVar(&in.DerivedFrom, "derived-from", "", "the task id of the investigation task the task comes from")
 	fs.StringArrayVar(&in.Tags, "tag", nil, "a tag (repeatable)")
-	fs.StringArrayVar(&in.SubTasks, "sub-task", nil, "the task id of a sub task (repeatable)")
 	fs.StringArrayVar(&in.DerivedTasks, "derived-task", nil, "the task id of a derived task (repeatable)")
 	fs.StringArrayVar(&in.Repositories, "repository", nil, "the URL of a repository (repeatable)")
 	fs.StringArrayVar(&in.Issues, "issue", nil, "the URL of an issue (repeatable)")
@@ -143,13 +148,14 @@ func newSet(newCtrl func(*cobra.Command) *ctrl.Controller) *cobra.Command {
 		Use:   "set <task id> <key> <value>",
 		Short: "Set a key of task.yaml that holds a single value",
 		Long: `Set a key of task.yaml that holds a single value: name, description, type, status,
-status_detail, due_date, project, parent_task, or derived_from. An empty value is allowed
-except for description, e.g. to take the task out of a project.
+status_detail, due_date, parent, or derived_from. An empty value is allowed except for
+description, e.g. to take the task out of its parent's project or sub tasks.
 
 - status must be one of the values of the task's type
 - type fails when the current status isn't allowed for the new type. Give --status to
   change both at once
 - due_date must be a date as YYYY-MM-DD
+- parent can't be the task itself. Setting it replaces the current parent
 - name must be the task id. To rename a task, rename its directory, and then set name with
   the new id
 
@@ -168,7 +174,7 @@ $ saki task set foo type project --status in-progress`,
 	return cmd
 }
 
-const listKeys = "tags, sub_tasks, derived_tasks, repositories, issues, or pull_requests"
+const listKeys = "tags, derived_tasks, repositories, issues, or pull_requests"
 
 func newUpdateProject(newCtrl func(*cobra.Command) *ctrl.Controller) *cobra.Command {
 	return &cobra.Command{
@@ -177,7 +183,8 @@ func newUpdateProject(newCtrl func(*cobra.Command) *ctrl.Controller) *cobra.Comm
 		Long: `Generate the Checklist and the status of a project and the projects above it from the
 task.yaml of their children.
 
-The other commands writing task.yaml do this for the projects the task belongs to. Run it
+The other commands writing task.yaml do this for the projects found by following parent up
+from the task they change. This command follows parent up from the project. Run it
 when task.yaml was changed without saki task, such as when a task was deleted or a conflict
 was resolved with git, when the title of a child's document was changed, or when moving an
 existing project to the generated Checklist.
@@ -219,8 +226,8 @@ func newRemove(newCtrl func(*cobra.Command) *ctrl.Controller) *cobra.Command {
 		Long: `Remove values from a list of task.yaml: ` + listKeys + `.
 Values not in the list are ignored.
 
-$ saki task remove foo sub_tasks old-id
-removed old-id from sub_tasks of foo`,
+$ saki task remove foo tags old-tag
+removed old-tag from tags of foo`,
 		Args: cobra.MinimumNArgs(3), //nolint:mnd
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return newCtrl(cmd).Remove(args[0], args[1], args[2:])
@@ -233,7 +240,11 @@ func newSetSession(newCtrl func(*cobra.Command) *ctrl.Controller, getenv func(st
 	cmd := &cobra.Command{
 		Use:   "set-session <task id>",
 		Short: "Set session or parent_session of task.yaml",
-		Long: `Set session of task.yaml to a Claude Code session, or parent_session with --parent.
+		Long: `Set session of task.yaml to a Claude Code session, or parent_session with
+--parent-session.
+
+--parent-session sets parent_session, not the parent of the task: the parent is set with
+'saki task set <task id> parent <parent id>'.
 
 session is the session working on the task: saki serve's open button opens it, and the
 events of the task's pull requests are sent to it. parent_session is the session that only
@@ -246,7 +257,7 @@ saki serve starts a new session for the task.
 
 $ saki task set-session foo
 set session of foo to 0799e9a8-...
-$ saki task set-session --parent foo
+$ saki task set-session --parent-session foo
 $ saki task set-session --clear foo`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -264,7 +275,7 @@ $ saki task set-session --clear foo`,
 	}
 	fs := cmd.Flags()
 	fs.StringVar(&in.SessionID, "id", "", "the session id (default: $CLAUDE_CODE_SESSION_ID)")
-	fs.BoolVar(&in.Parent, "parent", false, "set parent_session instead of session")
+	fs.BoolVar(&in.ParentSession, "parent-session", false, "set parent_session instead of session")
 	fs.BoolVar(&in.Clear, "clear", false, "empty the key instead of setting a session")
 	return cmd
 }

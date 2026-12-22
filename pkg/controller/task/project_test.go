@@ -103,10 +103,10 @@ func TestController_Set_updatesProjects(t *testing.T) {
 	t.Parallel()
 	e := newProjectEnv(t)
 	e.add(t, &task.Task{Dir: "top", Type: task.TypeProject, Status: "in-progress"}, projectDoc("Top", "ja"))
-	e.add(t, &task.Task{Dir: "child", Type: task.TypeProject, Status: "not-started", Project: "top", DueDate: "2027-01-31", StatusDetail: "running"}, projectDoc("Child", ""))
-	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "draft", Project: "child"}, "# Task A\n")
-	e.add(t, &task.Task{Dir: "b", Type: task.TypeItem, Status: "waiting", Project: "child", Description: "DB | team"}, "")
-	e.add(t, &task.Task{Dir: "c", Type: task.TypeInvestigation, Status: "done", Project: "top", DueDate: "2026-12-31"}, "")
+	e.add(t, &task.Task{Dir: "child", Type: task.TypeProject, Status: "not-started", Parent: "top", DueDate: "2027-01-31", StatusDetail: "running"}, projectDoc("Child", ""))
+	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "draft", Parent: "child"}, "# Task A\n")
+	e.add(t, &task.Task{Dir: "b", Type: task.TypeItem, Status: "waiting", Parent: "child", Description: "DB | team"}, "")
+	e.add(t, &task.Task{Dir: "c", Type: task.TypeInvestigation, Status: "done", Parent: "top", DueDate: "2026-12-31"}, "")
 
 	if err := e.ctrl.Set(&ctrl.SetInput{ID: "a", Key: "status", Value: "agent-impl"}); err != nil {
 		t.Fatal(err)
@@ -146,7 +146,7 @@ func TestController_Set_unchangedProjectIsntWritten(t *testing.T) {
 	t.Parallel()
 	e := newProjectEnv(t)
 	e.add(t, &task.Task{Dir: "p", Type: task.TypeProject, Status: "not-started"}, projectDoc("P", ""))
-	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "draft", Project: "p"}, "")
+	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "draft", Parent: "p"}, "")
 	if err := e.ctrl.UpdateProject("p"); err != nil {
 		t.Fatal(err)
 	}
@@ -177,11 +177,11 @@ func TestController_Set_projectChanged(t *testing.T) {
 	e := newProjectEnv(t)
 	e.add(t, &task.Task{Dir: "p1", Type: task.TypeProject, Status: "in-progress"}, projectDoc("P1", ""))
 	e.add(t, &task.Task{Dir: "p2", Type: task.TypeProject, Status: "not-started"}, projectDoc("P2", ""))
-	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "agent-impl", Project: "p1"}, "")
+	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "agent-impl", Parent: "p1"}, "")
 	if err := e.ctrl.UpdateProject("p1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.ctrl.Set(&ctrl.SetInput{ID: "a", Key: "project", Value: "p2"}); err != nil {
+	if err := e.ctrl.Set(&ctrl.SetInput{ID: "a", Key: "parent", Value: "p2"}); err != nil {
 		t.Fatal(err)
 	}
 	if diff := cmp.Diff(strings.TrimSpace(header), e.table(t, "p1")); diff != "" {
@@ -217,7 +217,7 @@ func TestController_Set_projectStatus(t *testing.T) {
 			t.Parallel()
 			e := newProjectEnv(t)
 			e.add(t, &task.Task{Dir: "p", Type: task.TypeProject, Status: tt.project}, projectDoc("P", ""))
-			e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "draft", Project: "p"}, "")
+			e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "draft", Parent: "p"}, "")
 			if err := e.ctrl.Set(&ctrl.SetInput{ID: "a", Key: "status", Value: tt.childState}); err != nil {
 				t.Fatal(err)
 			}
@@ -232,13 +232,14 @@ func TestController_Set_subTasks(t *testing.T) {
 	t.Parallel()
 	e := newProjectEnv(t)
 	e.add(t, &task.Task{Dir: "p", Type: task.TypeProject, Status: "not-started"}, projectDoc("P", ""))
-	e.add(t, &task.Task{Dir: "parent", Type: task.TypeImplementation, Status: "agent-impl", Project: "p", SubTasks: []string{"s1", "s2", "gone"}, StatusDetail: "X"}, "")
-	e.add(t, &task.Task{Dir: "s1", Type: task.TypeImplementation, Status: "done", ParentTask: "parent"}, "")
-	e.add(t, &task.Task{Dir: "s2", Type: task.TypeImplementation, Status: "agent-impl", ParentTask: "parent", SubTasks: []string{"g"}}, "")
-	e.add(t, &task.Task{Dir: "g", Type: task.TypeImplementation, Status: "draft", ParentTask: "s2"}, "")
+	e.add(t, &task.Task{Dir: "parent", Type: task.TypeImplementation, Status: "agent-impl", Parent: "p", StatusDetail: "X"}, "")
+	e.add(t, &task.Task{Dir: "s1", Type: task.TypeImplementation, Status: "done", Parent: "parent"}, "")
+	e.add(t, &task.Task{Dir: "s2", Type: task.TypeImplementation, Status: "agent-impl", Parent: "parent"}, "")
+	e.add(t, &task.Task{Dir: "g", Type: task.TypeImplementation, Status: "draft", Parent: "s2"}, "")
 	e.add(t, &task.Task{Dir: "p2", Type: task.TypeProject, Status: "not-started"}, projectDoc("P2", ""))
-	e.add(t, &task.Task{Dir: "parent2", Type: task.TypeImplementation, Status: "agent-impl", Project: "p2", SubTasks: []string{"u"}}, "")
-	e.add(t, &task.Task{Dir: "u", Type: task.TypePRReview, Status: "doing", ParentTask: "parent2"}, "")
+	e.add(t, &task.Task{Dir: "parent2", Type: task.TypeImplementation, Status: "agent-impl", Parent: "p2"}, "")
+	e.add(t, &task.Task{Dir: "u", Type: task.TypePRReview, Status: "doing", Parent: "parent2"}, "")
+	e.add(t, &task.Task{Dir: "orphan", Type: task.TypeImplementation, Status: "draft", Parent: "gone"}, "")
 
 	// A change of a sub task of a sub task updates the project of the top task.
 	if err := e.ctrl.Set(&ctrl.SetInput{ID: "g", Key: "status", Value: "blocked"}); err != nil {
@@ -251,7 +252,14 @@ func TestController_Set_subTasks(t *testing.T) {
 	if got := e.status(t, "p"); got != "blocked" {
 		t.Errorf("status = %q", got)
 	}
-	if !strings.Contains(e.stderr.String(), "the sub task gone of parent isn't found") {
+	// A task naming a missing parent isn't warned about by a write of another task.
+	if strings.Contains(e.stderr.String(), "gone") {
+		t.Errorf("stderr = %s", e.stderr.String())
+	}
+	if err := e.ctrl.Set(&ctrl.SetInput{ID: "orphan", Key: "status", Value: "agent-impl"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(e.stderr.String(), "the parent gone of orphan isn't found") {
 		t.Errorf("stderr = %s", e.stderr.String())
 	}
 	// An unknown status of a sub task is combined as blocked with a warning.
@@ -270,7 +278,7 @@ func TestController_Set_noSubTaskLeft(t *testing.T) {
 	t.Parallel()
 	e := newProjectEnv(t)
 	e.add(t, &task.Task{Dir: "p", Type: task.TypeProject, Status: "not-started"}, projectDoc("P", ""))
-	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "draft", Project: "p", SubTasks: []string{"gone"}}, "")
+	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "draft", Parent: "p"}, "")
 	if err := e.ctrl.Set(&ctrl.SetInput{ID: "a", Key: "status", Value: "agent-impl"}); err != nil {
 		t.Fatal(err)
 	}
@@ -284,9 +292,9 @@ func TestController_Set_warnings(t *testing.T) {
 	e := newProjectEnv(t)
 	e.add(t, &task.Task{Dir: "p", Type: task.TypeProject, Status: "not-started"}, "# P\n\nno markers\n")
 	e.add(t, &task.Task{Dir: "impl", Type: task.TypeImplementation, Status: "draft"}, "")
-	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "draft", Project: "p"}, "")
-	e.add(t, &task.Task{Dir: "r", Type: task.TypePRReview, Status: "doing", Project: "p"}, "")
-	e.add(t, &task.Task{Dir: "b", Type: task.TypeImplementation, Status: "draft", Project: "impl"}, "")
+	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "draft", Parent: "p"}, "")
+	e.add(t, &task.Task{Dir: "r", Type: task.TypePRReview, Status: "doing", Parent: "p"}, "")
+	e.add(t, &task.Task{Dir: "b", Type: task.TypeImplementation, Status: "draft", Parent: "impl"}, "")
 	if err := e.ctrl.Set(&ctrl.SetInput{ID: "a", Key: "status", Value: "agent-impl"}); err != nil {
 		t.Fatal(err)
 	}
@@ -298,26 +306,29 @@ func TestController_Set_warnings(t *testing.T) {
 	if err := e.ctrl.Set(&ctrl.SetInput{ID: "b", Key: "status", Value: "agent-impl"}); err != nil {
 		t.Fatal(err)
 	}
+	// b is a sub task of impl, which isn't a project: nothing is generated for impl.
 	if got := e.status(t, "impl"); got != "draft" {
 		t.Errorf("the status of a task which isn't a project was changed to %q", got)
 	}
 	for _, want := range []string{
 		"the Checklist of p isn't updated",
 		`the status "doing" of r isn't known`,
-		`impl is given as a project but its type is "implementation"`,
 	} {
 		if !strings.Contains(e.stderr.String(), want) {
 			t.Errorf("stderr doesn't have %q:\n%s", want, e.stderr.String())
 		}
+	}
+	if strings.Contains(e.stderr.String(), "impl") {
+		t.Errorf("stderr has a warning about impl:\n%s", e.stderr.String())
 	}
 }
 
 func TestController_Set_cycle(t *testing.T) {
 	t.Parallel()
 	e := newProjectEnv(t)
-	e.add(t, &task.Task{Dir: "p1", Type: task.TypeProject, Status: "not-started", Project: "p2"}, projectDoc("P1", ""))
-	e.add(t, &task.Task{Dir: "p2", Type: task.TypeProject, Status: "not-started", Project: "p1"}, projectDoc("P2", ""))
-	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "draft", Project: "p1"}, "")
+	e.add(t, &task.Task{Dir: "p1", Type: task.TypeProject, Status: "not-started", Parent: "p2"}, projectDoc("P1", ""))
+	e.add(t, &task.Task{Dir: "p2", Type: task.TypeProject, Status: "not-started", Parent: "p1"}, projectDoc("P2", ""))
+	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "draft", Parent: "p1"}, "")
 	if err := e.ctrl.Set(&ctrl.SetInput{ID: "a", Key: "status", Value: "agent-impl"}); err != nil {
 		t.Fatal(err)
 	}
@@ -326,11 +337,72 @@ func TestController_Set_cycle(t *testing.T) {
 	}
 }
 
+func TestController_Set_projectUnderTask(t *testing.T) {
+	t.Parallel()
+	e := newProjectEnv(t)
+	// p0 has the row t, whose sub task is the project p1. p1 is generated first, so that the
+	// row t of p0 is made from the new status of p1.
+	e.add(t, &task.Task{Dir: "p0", Type: task.TypeProject, Status: "not-started"}, projectDoc("P0", ""))
+	e.add(t, &task.Task{Dir: "t", Type: task.TypeImplementation, Status: "agent-impl", Parent: "p0"}, "")
+	e.add(t, &task.Task{Dir: "p1", Type: task.TypeProject, Status: "not-started", Parent: "t"}, projectDoc("P1", ""))
+	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "draft", Parent: "p1"}, "")
+	if err := e.ctrl.Set(&ctrl.SetInput{ID: "a", Key: "status", Value: "human-pr"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.status(t, "p1"); got != "waiting" {
+		t.Errorf("status of p1 = %q", got)
+	}
+	if got := e.status(t, "p0"); got != "waiting" {
+		t.Errorf("status of p0 = %q, want waiting from the new status of p1", got)
+	}
+}
+
+func TestController_Set_parentMovedFromMissing(t *testing.T) {
+	t.Parallel()
+	e := newProjectEnv(t)
+	e.add(t, &task.Task{Dir: "p", Type: task.TypeProject, Status: "not-started"}, projectDoc("P", ""))
+	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "agent-impl", Parent: "old"}, "")
+	// Moving a task away from a missing parent, as after renaming the parent, isn't warned
+	// about.
+	if err := e.ctrl.Set(&ctrl.SetInput{ID: "a", Key: "parent", Value: "p"}); err != nil {
+		t.Fatal(err)
+	}
+	if e.stderr.String() != "" {
+		t.Errorf("stderr = %s", e.stderr.String())
+	}
+	if got := e.status(t, "p"); got != "in-progress" {
+		t.Errorf("status = %q", got)
+	}
+	// Taking the task out of the project generates the project from before.
+	if err := e.ctrl.Set(&ctrl.SetInput{ID: "a", Key: "parent", Value: ""}); err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(strings.TrimSpace(header), e.table(t, "p")); diff != "" {
+		t.Errorf("(-want +got):\n%s", diff)
+	}
+}
+
+func TestController_UpdateProject_aboveTask(t *testing.T) {
+	t.Parallel()
+	e := newProjectEnv(t)
+	e.add(t, &task.Task{Dir: "p0", Type: task.TypeProject, Status: "not-started"}, projectDoc("P0", ""))
+	e.add(t, &task.Task{Dir: "t", Type: task.TypeImplementation, Status: "agent-impl", Parent: "p0"}, "")
+	e.add(t, &task.Task{Dir: "p1", Type: task.TypeProject, Status: "not-started", Parent: "t"}, projectDoc("P1", ""))
+	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "blocked", Parent: "p1"}, "")
+	// update-project follows parent up through the task t to p0.
+	if err := e.ctrl.UpdateProject("p1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.status(t, "p0"); got != "blocked" {
+		t.Errorf("status of p0 = %q", got)
+	}
+}
+
 func TestController_Create_updatesProject(t *testing.T) {
 	t.Parallel()
 	e := newProjectEnv(t)
 	e.add(t, &task.Task{Dir: "p", Type: task.TypeProject, Status: "not-started"}, projectDoc("P", ""))
-	in := &ctrl.CreateInput{ID: "i", Description: "review by X", Type: task.TypeItem, Project: "p", DueDate: "2027-01-31", StatusDetail: "asked", Assignees: []string{"a"}}
+	in := &ctrl.CreateInput{ID: "i", Description: "review by X", Type: task.TypeItem, Parent: "p", DueDate: "2027-01-31", StatusDetail: "asked", Assignees: []string{"a"}}
 	if err := e.ctrl.Create(t.Context(), in, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -370,8 +442,8 @@ func TestController_UpdateProject(t *testing.T) {
 	t.Parallel()
 	e := newProjectEnv(t)
 	e.add(t, &task.Task{Dir: "top", Type: task.TypeProject, Status: "not-started"}, "# Top\n")
-	e.add(t, &task.Task{Dir: "p", Type: task.TypeProject, Status: "not-started", Project: "top"}, "")
-	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "human-pr", Project: "p"}, "")
+	e.add(t, &task.Task{Dir: "p", Type: task.TypeProject, Status: "not-started", Parent: "top"}, "")
+	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "human-pr", Parent: "p"}, "")
 
 	// The document of the project is missing: an error, after the status and the projects
 	// above are generated.
@@ -402,8 +474,8 @@ func TestController_SetIfUnchanged(t *testing.T) {
 	t.Parallel()
 	e := newProjectEnv(t)
 	e.add(t, &task.Task{Dir: "p", Type: task.TypeProject, Status: task.ProjectNotStarted}, projectDoc("P", ""))
-	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "draft", Project: "p", DueDate: "2027-01-31"}, "")
-	e.add(t, &task.Task{Dir: "b", Type: task.TypeImplementation, Status: "draft", Project: "p"}, "")
+	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "draft", Parent: "p", DueDate: "2027-01-31"}, "")
+	e.add(t, &task.Task{Dir: "b", Type: task.TypeImplementation, Status: "draft", Parent: "p"}, "")
 
 	// The due date was changed since it was shown: nothing is written.
 	err := e.ctrl.SetIfUnchanged(t.Context(), &ctrl.SetInput{ID: "a", Key: "due_date", Value: "2027-03-01"}, "2027-02-01")
@@ -423,8 +495,8 @@ func TestController_SetIfUnchanged_set(t *testing.T) {
 	t.Parallel()
 	e := newProjectEnv(t)
 	e.add(t, &task.Task{Dir: "p", Type: task.TypeProject, Status: task.ProjectNotStarted}, projectDoc("P", ""))
-	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "draft", Project: "p", DueDate: "2027-01-31"}, "")
-	e.add(t, &task.Task{Dir: "b", Type: task.TypeImplementation, Status: "draft", Project: "p"}, "")
+	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "draft", Parent: "p", DueDate: "2027-01-31"}, "")
+	e.add(t, &task.Task{Dir: "b", Type: task.TypeImplementation, Status: "draft", Parent: "p"}, "")
 
 	// The due date is the one shown: it's set, and the Checklist is generated again in the
 	// order of the new due dates.
