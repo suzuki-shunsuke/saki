@@ -189,9 +189,6 @@ func (c *Controller) reportProject(res *task.ProjectUpdate) {
 	if res == nil {
 		return
 	}
-	if res.UnknownLang != "" {
-		c.warn(fmt.Sprintf("lang %s of the Checklist of %s isn't supported, so en is used", strconv.Quote(res.UnknownLang), res.ID))
-	}
 	if res.ChecklistUpdated {
 		fmt.Fprintf(c.stdout, "updated the checklist of %s\n", res.ID)
 	}

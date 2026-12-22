@@ -4,7 +4,7 @@
 
 ## Status
 
-<!-- The Checklist: what to do to reach the Goal. saki generates the table between the two markers below from the task.yaml of the children. Don't write between them by hand. Write lang=<language> in the start marker when the document isn't in English. See "Projects". -->
+<!-- The Checklist: what to do to reach the Goal. saki generates the table between the two markers below from the task.yaml of the children. Don't write between them by hand. See "Projects". -->
 
 <!-- saki:checklist:start -->
 <!-- saki:checklist:end -->

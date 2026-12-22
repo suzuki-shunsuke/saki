@@ -28,7 +28,7 @@ func (p *Projects) ChecklistRows(id string, src []byte) ([]*ChecklistRow, bool, 
 		return nil, false, fmt.Errorf("%s: %w (type: %s)", id, ErrNotProject, t.Type)
 	}
 	rows := p.cl.rows(id)
-	out, _, err := replaceChecklist(src, func(lang string) string { return renderTable(rows, lang) })
+	out, err := replaceChecklist(src, renderTable(rows))
 	if err != nil {
 		return nil, false, err
 	}
@@ -40,7 +40,7 @@ func (p *Projects) ChecklistRows(id string, src []byte) ([]*ChecklistRow, bool, 
 }
 
 // IsChecklistStartMarker reports whether the line is the start marker of the Checklist, such
-// as "<!-- saki:checklist:start lang=ja -->", as findMarkers reads it.
+// as "<!-- saki:checklist:start -->", with or without attributes, as findMarkers reads it.
 func IsChecklistStartMarker(line string) bool {
 	m := &checklistMarkers{start: -1, end: -1}
 	_ = m.scanLine(0, strings.TrimSpace(line))

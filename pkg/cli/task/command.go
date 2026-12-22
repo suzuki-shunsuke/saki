@@ -40,10 +40,8 @@ up from the task (and the task itself if it's a project) get their Checklist and
 generated from the task.yaml of their children. The Checklist is generated
 between these lines of the project's document:
 
-  <!-- saki:checklist:start lang=en -->
+  <!-- saki:checklist:start -->
   <!-- saki:checklist:end -->
-
-lang is the language of the labels of the statuses: en (the default) or ja.
 
 The commands writing task.yaml run one at a time with a lock file in the user's cache
 directory (saki/locks), waiting for up to 30 seconds. The environment variable

@@ -52,8 +52,6 @@ type ProjectUpdate struct {
 	DocMissing bool
 	// DocErr is why the Checklist wasn't written to the document, such as missing markers.
 	DocErr error
-	// UnknownLang is the value of lang of the markers which isn't supported, or empty.
-	UnknownLang string
 }
 
 // ErrNotProject is returned when the task to generate isn't a project.
@@ -101,12 +99,11 @@ func (p *Projects) writeChecklist(t *Task, rows []*row, res *ProjectUpdate) erro
 		res.DocErr = fmt.Errorf("read %s: %w", docs[0], err)
 		return nil
 	}
-	out, m, err := replaceChecklist(src, func(lang string) string { return renderTable(rows, lang) })
+	out, err := replaceChecklist(src, renderTable(rows))
 	if err != nil {
 		res.DocErr = fmt.Errorf("%s: %w", docs[0], err)
 		return nil
 	}
-	res.UnknownLang = m.unknownLang
 	if string(out) == string(src) {
 		return nil
 	}

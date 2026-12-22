@@ -574,7 +574,6 @@ Unlike other tasks, a project's document has no Next Action: the Checklist tells
     - due date: the child's `due_date`
     - check: a link to the child's document, with the title of the document. An item's description, without a link
     - status detail: the child's `status_detail`. For a task with sub tasks and a child project, saki adds the numbers of their statuses (e.g. `implementing X (sub tasks: 🏃 1 ✅ 2)`, `waiting for the review of [the PR](...) (⏳ 1 ⚪ 3 ✅ 2)`)
-    - The labels are in English. When you write the document in another language, write it in the start marker as `lang=<language>`, e.g. `<!-- saki:checklist:start lang=ja -->`. `en` and `ja` are supported
     - You may write text outside the markers, such as a note before the table
 - Goal: the ideal state the project reaches
 - Due Date: why the project's target date is that date, with links (OKRs, announced deadlines, and so on) if any. Write "Undecided" if not decided. Don't write the date itself here: it is kept only in `due_date` of the project's task.yaml, so that it isn't written in two places which can differ. The human decides the date: set it with `saki task set <project id> due_date <YYYY-MM-DD>` (empty if undecided), or the human edits it in the parent project's Checklist in `saki serve`. The date is shown in the `due_date` column of `saki serve`'s list and in the parent project's Checklist, which is ordered by it. Leave the dates already written in the Due Date of existing projects as they are
@@ -602,14 +601,14 @@ An item (`type: item` in task.yaml) is a row of a Checklist without a task.
 
 A row's status and the project's overall status use these values. Projects and items have them in task.yaml's `status`. `blocked` is the same as the status of implementation and investigation tasks, so that `status:blocked` in `saki serve` lists everything stopped by a blocker; the other values don't overlap with the tasks' `status`.
 
-| task.yaml | Emoji | Label (en) | Label (ja) |
-|-----------|-------|------------|------------|
-| `not-started` | ⚪ | Not started | 未着手 |
-| `in-progress` | 🏃 | In progress | 進行中 |
-| `blocked` | 🚨 | Blocked | 問題あり |
-| `waiting` | ⏳ | Waiting | 待ち |
-| `completed` | ✅ | Completed | 完了 |
-| `cancelled` | 🚫 | Cancelled | 中止 |
+| task.yaml | Emoji | Label |
+|-----------|-------|-------|
+| `not-started` | ⚪ | Not started |
+| `in-progress` | 🏃 | In progress |
+| `blocked` | 🚨 | Blocked |
+| `waiting` | ⏳ | Waiting |
+| `completed` | ✅ | Completed |
+| `cancelled` | 🚫 | Cancelled |
 
 The stages of a project and its `status`. Write the stage in the project's `status_detail` while the project isn't running, so that the row of a child project in its parent tells it:
 
