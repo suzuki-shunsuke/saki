@@ -1,7 +1,9 @@
 package serve_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -99,7 +101,7 @@ func openHTML(t, top *testing.T, b *testBrowser, content string) *panelPage {
 	return p
 }
 
-func TestBrowserPanelHTML(t *testing.T) { //nolint:funlen // one scenario per subtest
+func TestBrowserPanelHTML(t *testing.T) { //nolint:funlen,cyclop // one scenario per subtest
 	t.Parallel()
 	b := startBrowser(t)
 
@@ -270,11 +272,20 @@ func TestBrowserPanelHTML(t *testing.T) { //nolint:funlen // one scenario per su
 			t.Fatal("Escape handled by the document closed the panel")
 		}
 		p.eval(`document.querySelector("#doc-body iframe").focus()`)
-		p.do(chromedp.KeyEvent("\x1b"))
+		// Closing the panel removes the iframe the key is sent to, and Chrome may then never
+		// answer that the key was handled. Whether it was is told by the panel.
+		ctx, cancel := context.WithTimeout(p.ctx, time.Second)
+		defer cancel()
+		if err := chromedp.Do(ctx, chromedp.KeyEvent("\x1b")); err != nil && !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal(err)
+		}
 		p.waitPanel("closed", func(s *panelState) bool { return !s.Open })
+	})
 
-		p.clickDocs("alpha")
-		p.waitPanel("opened again", shows("Alpha main"))
+	t.Run("Escape in the selectbox", func(t *testing.T) {
+		t.Parallel()
+		p := openPanel(t, t, b, "?task=alpha")
+		p.waitPanel("opened", shows("Alpha main"))
 		p.eval(`document.getElementById("doc-select").focus()`)
 		p.do(chromedp.KeyEvent("\x1b"))
 		p.waitPanel("closed from the selectbox", func(s *panelState) bool { return !s.Open })
