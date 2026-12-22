@@ -304,6 +304,9 @@ body.panel-resizing, body.panel-resizing * {
   align-items: center;
   gap: 8px;
 }
+.doc-session-button {
+  font-size: 0.8em;
+}
 #doc-name {
   font-weight: bold;
   overflow-wrap: anywhere;
@@ -471,7 +474,7 @@ body.panel-resizing, body.panel-resizing * {
 <aside id="doc-panel" aria-label="Documents" hidden>
 <div id="doc-resizer" title="Drag to resize the panel"></div>
 <div id="doc-head">
-<div id="doc-title"><button type="button" id="doc-bookmark" class="bookmark-button" aria-pressed="false" title="Bookmark this task, or remove its bookmark" hidden>☆</button><span id="doc-name"></span><button type="button" id="doc-close" title="Close the panel (Esc)" aria-label="Close the panel">×</button></div>
+<div id="doc-title"><button type="button" id="doc-bookmark" class="bookmark-button" aria-pressed="false" title="Bookmark this task, or remove its bookmark" hidden>☆</button><button type="button" id="doc-parent" class="doc-session-button" title="Open the Claude Code session that created this task (parent_session in task.yaml): focus its herdr pane, or resume it in a new herdr tab if it has no pane" hidden>parent</button><button type="button" id="doc-open" class="doc-session-button" title="Open the Claude Code session of this task (session in task.yaml): focus its herdr pane, resume it in a new herdr tab if it has no pane, or start a new session if the task has none" hidden>open</button><span id="doc-name"></span><button type="button" id="doc-close" title="Close the panel (Esc)" aria-label="Close the panel">×</button></div>
 <div id="doc-tabs" role="tablist"></div>
 <div id="doc-status" role="status" aria-live="polite" hidden></div>
 </div>
@@ -1218,6 +1221,26 @@ const postJSON = (path, body) => fetch(path, {
   body: JSON.stringify(body),
 });
 
+// sessionButtons are the kinds of the buttons opening a Claude Code session of a task, parent
+// and open, shared by the rows of the list and the panel: the selector of the rows' buttons,
+// the request, the label, the label while waiting for the result, and the results of success.
+const sessionButtons = [
+  {
+    selector: ".parent-button",
+    path: "/parent",
+    label: "parent",
+    pending: "Opening...",
+    success: ["focused", "resumed", "resumed_fallback", "focused_resumed"],
+  },
+  {
+    selector: ".open-button",
+    path: "/open",
+    label: "open",
+    pending: "Opening...",
+    success: ["focused", "resumed", "resumed_fallback", "focused_resumed", "started"],
+  },
+];
+
 (() => {
   // Clicking a docs button opens the panel on the right of the page, which shows the
   // task's documents rendered by saki serve: the main document, details.md, and
@@ -1233,6 +1256,8 @@ const postJSON = (path, body) => fetch(path, {
   const bodyEl = document.getElementById("doc-body");
   const closeButton = document.getElementById("doc-close");
   const bookmarkButton = document.getElementById("doc-bookmark");
+  const parentButton = document.getElementById("doc-parent");
+  const openButton = document.getElementById("doc-open");
   const tbody = document.getElementById("task-rows");
   const instance = document.body.dataset.instance;
   const interval = Number(document.body.dataset.reloadInterval);
@@ -1690,6 +1715,76 @@ const postJSON = (path, body) => fetch(path, {
     bookmarkButton.hidden = false;
   };
 
+  // The parent and open buttons of the panel open the Claude Code sessions of the task shown,
+  // as the buttons of its row do. sessionTask is the task they're for, with whether it has a
+  // parent_session, or null when they're hidden. A button waiting for its result keeps
+  // "Opening..." and stays disabled even if the panel shows another task meanwhile, so that it
+  // can't send another request before the result comes back; it's updated when the result comes.
+  const parentTitle = parentButton.title;
+  const noParentTitle = "This task has no parent_session";
+  let sessionTask = null;
+  const panelSessionButtons = [
+    { button: parentButton, kind: sessionButtons[0] },
+    { button: openButton, kind: sessionButtons[1] },
+  ];
+  const updateSessionButtons = () => {
+    for (const { button, kind } of panelSessionButtons) {
+      if (button.dataset.pending !== undefined) {
+        continue;
+      }
+      button.textContent = kind.label;
+      if (sessionTask === null) {
+        button.hidden = true;
+        button.disabled = false;
+        delete button.dataset.dir;
+        continue;
+      }
+      button.dataset.dir = sessionTask.task;
+      button.hidden = false;
+      if (button === parentButton) {
+        button.disabled = !sessionTask.hasParentSession;
+        button.title = sessionTask.hasParentSession ? parentTitle : noParentTitle;
+      } else {
+        button.disabled = false;
+      }
+    }
+  };
+
+  // showTitleButtons shows the buttons of the panel's title for the task found, body being the
+  // response of its documents, or hides them (body null).
+  const showTitleButtons = (task, body) => {
+    if (body === null) {
+      showBookmark(task, null);
+      sessionTask = null;
+    } else {
+      showBookmark(task, body.bookmarks === true ? body.bookmarked === true : null);
+      sessionTask = { task, hasParentSession: body.has_parent_session === true };
+    }
+    updateSessionButtons();
+  };
+
+  for (const { button, kind } of panelSessionButtons) {
+    button.addEventListener("click", async () => {
+      const dir = button.dataset.dir;
+      if (button.disabled || button.dataset.pending !== undefined || dir === undefined) {
+        return;
+      }
+      button.disabled = true;
+      button.dataset.pending = "";
+      button.textContent = kind.pending;
+      try {
+        const res = await postJSON(kind.path, { task: dir });
+        const result = await readResult(res, kind.success, "Failed to request: ");
+        showToast(result.text, result.succeeded);
+      } catch (err) {
+        showToast(`Failed to request: ${err}`, false);
+      } finally {
+        delete button.dataset.pending;
+        updateSessionButtons();
+      }
+    });
+  }
+
   // loadDocs gets the documents of the shown task, and then the shown document.
   const loadDocs = async (user) => {
     const task = state.task;
@@ -1739,7 +1834,7 @@ const postJSON = (path, body) => fetch(path, {
       state.fingerprint = null;
       if (user || state.html === null) {
         clearTabs();
-        showBookmark(task, null);
+        showTitleButtons(task, null);
         showMessage(`Failed to load ${task}: ${failure}`);
       } else {
         showStatus(cantUpdate);
@@ -1748,11 +1843,11 @@ const postJSON = (path, body) => fetch(path, {
     }
     showStatus("");
     if (res.status !== 404) {
-      showBookmark(task, body.bookmarks === true ? body.bookmarked === true : null);
+      showTitleButtons(task, body);
     }
     if (res.status === 404) {
       state.fingerprint = body.fingerprint;
-      showBookmark(task, null);
+      showTitleButtons(task, null);
       nameEl.textContent = task;
       clearTabs();
       showMessage(`${task} isn't found`);
@@ -1795,7 +1890,7 @@ const postJSON = (path, body) => fetch(path, {
   // restarted: the documents of the new saki serve aren't shown until a reload.
   const showRestartedOnly = () => {
     nameEl.textContent = state.task ?? "";
-    showBookmark(null, null);
+    showTitleButtons(null, null);
     clearTabs();
     clearBody();
     showStatus(restartedText);
@@ -2032,7 +2127,7 @@ const postJSON = (path, body) => fetch(path, {
     state.doc = doc;
     state.fingerprint = null;
     nameEl.textContent = task;
-    showBookmark(null, null);
+    showTitleButtons(null, null);
     clearTabs();
     clearBody();
     if (!state.restarted) {
@@ -2080,7 +2175,7 @@ const postJSON = (path, body) => fetch(path, {
     state.fingerprint = null;
     clearTimeout(state.timer);
     state.timer = null;
-    showBookmark(null, null);
+    showTitleButtons(null, null);
     clearTabs();
     clearBody();
     if (!state.restarted) {
@@ -2334,22 +2429,6 @@ const postJSON = (path, body) => fetch(path, {
   // be clicked again until the result comes back, so that a double click doesn't open two
   // tabs: data-pending marks it while it waits. A tab already reviewing the pull request
   // isn't a success, as with the form.
-  const sessionButtons = [
-    {
-      selector: ".parent-button",
-      path: "/parent",
-      label: "parent",
-      pending: "Opening...",
-      success: ["focused", "resumed", "resumed_fallback", "focused_resumed"],
-    },
-    {
-      selector: ".open-button",
-      path: "/open",
-      label: "open",
-      pending: "Opening...",
-      success: ["focused", "resumed", "resumed_fallback", "focused_resumed", "started"],
-    },
-  ];
   document.getElementById("task-rows").addEventListener("click", async (e) => {
     const kind = sessionButtons.find((b) => e.target.closest(b.selector));
     if (!kind) {

@@ -27,6 +27,9 @@ type docsResponse struct {
 	Bookmarks bool `json:"bookmarks"`
 	// Bookmarked tells whether the task is bookmarked.
 	Bookmarked bool `json:"bookmarked"`
+	// HasParentSession tells that the task has a parent_session, so that the panel enables its
+	// parent button, as the parent button of the task's row.
+	HasParentSession bool `json:"has_parent_session"`
 	// Message tells why the documents can't be shown, set unless the response is 200.
 	Message string `json:"message,omitempty"`
 }
@@ -96,6 +99,7 @@ func serveDocs(w http.ResponseWriter, r *http.Request, logger *slog.Logger, b *b
 		return
 	}
 	res.Bookmarked = bookmarks.has(t.Dir)
+	res.HasParentSession = t.ParentSession != ""
 	res.Name = t.Name
 	if res.Name == "" {
 		res.Name = t.Dir

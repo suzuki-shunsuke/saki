@@ -27,7 +27,7 @@ func writeDoc(t *testing.T, tasksDir, dir, name, content string) {
 func docsTasksDir(t *testing.T) string {
 	t.Helper()
 	dir := emptyTasksDir(t)
-	writeTask(t, dir, "full", "name: Full task\n")
+	writeTask(t, dir, "full", "name: Full task\nparent_session: abc\n")
 	writeDoc(t, dir, "full", "full.md", "# Full\n\nSee [details](details.md).\n")
 	writeDoc(t, dir, "full", "README.md", "# old\n")
 	writeDoc(t, dir, "full", "details.md", "# Details\n")
@@ -46,11 +46,12 @@ func docsTasksDir(t *testing.T) string {
 }
 
 type docsBody struct {
-	Instance    string   `json:"instance"`
-	Fingerprint string   `json:"fingerprint"`
-	Name        string   `json:"name"`
-	Docs        []string `json:"docs"`
-	Message     string   `json:"message"`
+	Instance         string   `json:"instance"`
+	Fingerprint      string   `json:"fingerprint"`
+	Name             string   `json:"name"`
+	Docs             []string `json:"docs"`
+	HasParentSession bool     `json:"has_parent_session"`
+	Message          string   `json:"message"`
 }
 
 func getPath(h http.Handler, path string) *httptest.ResponseRecorder {
@@ -73,7 +74,7 @@ func TestServeDocs(t *testing.T) {
 		status int
 		want   *docsBody
 	}{
-		{name: "the main document first", dir: "full", status: http.StatusOK, want: &docsBody{Name: "Full task", Docs: []string{"full.md", "details.md", "pr-explanation.md"}}},
+		{name: "the main document first", dir: "full", status: http.StatusOK, want: &docsBody{Name: "Full task", Docs: []string{"full.md", "details.md", "pr-explanation.md"}, HasParentSession: true}},
 		{name: "README.md of an old task, and the directory as the name", dir: "old", status: http.StatusOK, want: &docsBody{Name: "old", Docs: []string{"README.md", "pr-explanation.md"}}},
 		{name: "review.md of a review", dir: "review", status: http.StatusOK, want: &docsBody{Name: "review", Docs: []string{"review.md"}}},
 		{name: "no document", dir: "empty", status: http.StatusOK, want: &docsBody{Name: "Empty", Docs: []string{}}},
