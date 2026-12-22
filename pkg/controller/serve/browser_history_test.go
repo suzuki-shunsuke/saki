@@ -72,9 +72,12 @@ func (p *panelPage) rowTop(dir string) float64 {
 	return p.number(fmt.Sprintf(`document.querySelector('tr[data-dir=%s]').getBoundingClientRect().top`, jsString(dir)))
 }
 
-func (p *panelPage) scrollToRow(dir string) {
+// scrollToTop scrolls the window so that the row is the first one starting on the screen, and
+// returns the top of the row.
+func (p *panelPage) scrollToTop(dir string) float64 {
 	p.t.Helper()
-	p.eval(fmt.Sprintf(`document.querySelector('tr[data-dir=%s]').scrollIntoView({ block: "center" })`, jsString(dir)))
+	p.eval(fmt.Sprintf(`window.scrollBy(0, document.querySelector('tr[data-dir=%s]').getBoundingClientRect().top - 5)`, jsString(dir)))
+	return p.rowTop(dir)
 }
 
 func TestBrowserHistory(t *testing.T) { //nolint:funlen,maintidx,cyclop // one scenario per subtest
@@ -223,29 +226,38 @@ func TestBrowserHistory(t *testing.T) { //nolint:funlen,maintidx,cyclop // one s
 		// The rows wrap differently with the panel open only in a wide window.
 		p.do(chromedp.EmulateViewport(1920, 800))
 		p.setPageSize("all")
-		const row = "filler20"
-		check := func(label string, want float64) {
+		check := func(label, row string, want float64) {
 			t.Helper()
 			if got := p.rowTop(row); math.Abs(got-want) > 1 {
-				t.Errorf("%s: the row moved from %v to %v", label, want, got)
+				t.Errorf("%s: %s moved from %v to %v", label, row, want, got)
 			}
 		}
-		// The row is the first one starting on the screen, and the task opened is off the screen.
-		p.scrollToRow(row)
-		p.eval(`window.scrollBy(0, document.querySelector('tr[data-dir="filler20"]').getBoundingClientRect().top)`)
-		top := p.rowTop(row)
+		// The browser would restore the position of an entry after popstate.
+		settle := func() { time.Sleep(300 * time.Millisecond) }
+
+		top := p.scrollToTop("filler20")
 		p.openTask("alpha")
-		p.waitPanel("a bookmark off the screen", shows("Alpha main"))
-		check("a bookmark off the screen", top)
+		p.waitPanel("a bookmark above the screen", shows("Alpha main"))
+		check("a bookmark above the screen", "filler20", top)
 		p.goHistory(-1)
 		p.waitPanel("back", closed)
-		// The browser would restore the position of the entry after popstate.
-		time.Sleep(300 * time.Millisecond)
-		check("back", top)
+		settle()
+		check("back", "filler20", top)
+
+		// The list is scrolled after going back, so that going forward has to keep a position
+		// other than the one the list had when the panel was open.
+		top = p.scrollToTop("filler10")
 		p.goHistory(1)
 		p.waitPanel("forward", shows("Alpha main"))
-		time.Sleep(300 * time.Millisecond)
-		check("forward", top)
+		settle()
+		check("forward", "filler10", top)
+
+		p.click("doc-close")
+		p.waitPanel("closed", closed)
+		top = p.scrollToTop("filler05")
+		p.openTask("filler25")
+		p.waitPanel("a bookmark below the screen", shows("filler25 has no document"))
+		check("a bookmark below the screen", "filler05", top)
 	})
 
 	t.Run("reload", func(t *testing.T) {
@@ -292,8 +304,8 @@ func TestBrowserHistory(t *testing.T) { //nolint:funlen,maintidx,cyclop // one s
 
 	t.Run("after saki serve was restarted", func(t *testing.T) {
 		t.Parallel()
-		p := openPanel(t, t, b, "?task=alpha")
-		p.waitPanel("alpha", shows("Alpha main"))
+		p := openPanel(t, t, b, "?task=alpha&doc=details.md")
+		p.waitPanel("alpha", shows("Alpha details"))
 		p.clickDocs("beta")
 		p.waitPanel("beta", shows("Beta main"))
 		p.clickDocs("alpha")
@@ -304,11 +316,14 @@ func TestBrowserHistory(t *testing.T) { //nolint:funlen,maintidx,cyclop // one s
 		for _, e := range []struct {
 			delta int
 			task  string
-		}{{-1, "beta"}, {-1, "alpha"}, {2, "alpha"}} {
+			doc   string
+		}{{-1, "beta", ""}, {-1, "alpha", "details.md"}, {2, "alpha", ""}} {
 			p.goHistory(e.delta)
-			s := p.waitPanel("moved to "+e.task, func(s *panelState) bool { return s.Name == e.task && *s.URLTask == e.task })
-			if !restarted(s) || s.Body != "" || s.URLDoc != nil {
-				t.Errorf("unexpected panel at %s: %+v", e.task, s)
+			s := p.waitPanel(fmt.Sprintf("moved to %+v", e), func(s *panelState) bool {
+				return s.Name == e.task && showsTask(e.task, e.doc, "")(s)
+			})
+			if !restarted(s) || s.Body != "" {
+				t.Errorf("unexpected panel at %+v: %+v", e, s)
 			}
 		}
 	})
