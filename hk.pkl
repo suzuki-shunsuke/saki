@@ -5,6 +5,10 @@ local linters = new Mapping<String, Step> {
   ["golangci-lint"] = Builtins.golangci_lint
   ["gomod-tidy"] = Builtins.gomod_tidy
   ["typos"] = (Builtins.typos) {
+    // Only check, because typos has false positives. hk applies the diff check_diff outputs
+    // even if fix doesn't fix anything.
+    check_diff = null
+    check = "typos --force-exclude {{files}}"
     fix = check
   }
   // ["lychee"] = Builtins.lychee
