@@ -193,6 +193,12 @@ type requestPage struct {
 // opens it in a new tab which counts the calls of fetch.
 func (e *requestEnv) open(t *testing.T) *requestPage {
 	t.Helper()
+	return e.openAt(t, "")
+}
+
+// openAt is open with the query of the page's URL, such as "?task=dir-a" to open the panel.
+func (e *requestEnv) openAt(t *testing.T, query string) *requestPage {
+	t.Helper()
 	f := &fakeEndpoints{replies: map[string][]*fakeReply{}}
 	// The automatic update of the list is off: its requests would be counted by countFetch.
 	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", e.tasksDir, nil, nil, nil, serve.WithReloadInterval(0))
@@ -220,7 +226,7 @@ func (e *requestEnv) open(t *testing.T) *requestPage {
 	})
 	p := e.b.openTab(t)
 	p.addScript(countFetch)
-	p.navigate(srv.URL + "/")
+	p.navigate(srv.URL + "/" + query)
 	return &requestPage{browserPage: p, fake: f}
 }
 
