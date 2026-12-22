@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -101,7 +103,7 @@ func openHTML(t, top *testing.T, b *testBrowser, content string) *panelPage {
 	return p
 }
 
-func TestBrowserPanelHTML(t *testing.T) { //nolint:funlen,cyclop // one scenario per subtest
+func TestBrowserPanelHTML(t *testing.T) { //nolint:funlen,cyclop,maintidx // one scenario per subtest
 	t.Parallel()
 	b := startBrowser(t)
 
@@ -175,6 +177,26 @@ func TestBrowserPanelHTML(t *testing.T) { //nolint:funlen,cyclop // one scenario
 		writePanelDoc(t, p.tasksDir, "alpha", "page.html", doc("Page 2"))
 		p.waitFrame("updated", frameHeading, "Page 2")
 		p.waitFrame("position", `document.querySelector("main").scrollTop`, "1000")
+	})
+
+	t.Run("a document slow to load keeps the scroll position", func(t *testing.T) {
+		t.Parallel()
+		// The image is served after the page would replace an iframe which doesn't answer.
+		slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			time.Sleep(4 * time.Second)
+			w.WriteHeader(http.StatusNotFound)
+		}))
+		t.Cleanup(slow.Close)
+		p := openHTML(t, t, b, htmlDoc("<h1>Page</h1>"))
+		p.waitFrame("opened", frameHeading, "Page")
+		p.waitFrame("scrolled", `(scrollTo(0, 1234), scrollY)`, "1234")
+		p.markBody()
+		writePanelDoc(t, p.tasksDir, "alpha", "page.html", htmlDoc("<h1>Page 2</h1><img src=\""+slow.URL+"/x.png\">"))
+		p.waitFrame("updated", frameHeading, "Page 2")
+		p.waitFrame("position", `scrollY`, "1234")
+		if s := p.panel(); !s.SameBody {
+			t.Error("the iframe was replaced")
+		}
 	})
 
 	t.Run("a document which left the iframe is updated", func(t *testing.T) {

@@ -9,6 +9,9 @@
     }
   };
 
+  // The document may take long to load, such as for an image of a slow site.
+  send("started");
+
   // scrolled returns the scroll positions of the window and of the elements scrolled in the
   // document. An element is told by the indexes of its ancestors and itself among their
   // siblings, which a change of the document may shift: the positions are then a best effort.

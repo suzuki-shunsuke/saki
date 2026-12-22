@@ -1335,7 +1335,8 @@ const sessionButtons = [
 
   // An HTML document is shown in an iframe sandboxed without allow-same-origin, so that its
   // scripts can't use saki serve. The page can't look into it either, so the script saki serve
-  // adds to the document (doc_frame.js) tells the page with messages that it's loaded (ready),
+  // adds to the document (doc_frame.js) tells the page with messages that it runs (started),
+  // that the document is loaded (ready),
   // whether text is selected (selected), and that Esc was pressed (escape). The script doesn't
   // run in a document written halfway, such as one ending in an open comment, so the page
   // counts on it only after ready.
@@ -1343,12 +1344,13 @@ const sessionButtons = [
 
   const docPath = (task, doc) => `/tasks/${encodeURIComponent(task)}/docs/${doc.split("/").map(encodeURIComponent).join("/")}`;
 
-  // reloadTimeout is how long the script may take to reload the document, in milliseconds.
+  // reloadTimeout is how long the script may take to run again in the document reloaded, in
+  // milliseconds.
   const reloadTimeout = 3000;
 
   // showFrame shows the HTML document, or shows it again after it changed: the script reloads
   // the document at the same scroll position. The iframe is replaced if the script doesn't
-  // run, or doesn't get ready again, such as when the document's own script moved the iframe to
+  // run, or doesn't run again after the reload, such as when the document's own script moved the iframe to
   // another page.
   const showFrame = (task, doc) => {
     const shown = state.frame;
@@ -1356,8 +1358,9 @@ const sessionButtons = [
       shown.ready = false;
       shown.selected = false;
       shown.element.contentWindow.postMessage("saki:reload", "*");
-      setTimeout(() => {
-        if (state.frame === shown && !shown.ready) {
+      clearTimeout(shown.timer);
+      shown.timer = setTimeout(() => {
+        if (state.frame === shown) {
           newFrame(task, doc);
         }
       }, reloadTimeout);
@@ -1371,7 +1374,7 @@ const sessionButtons = [
     element.setAttribute("sandbox", "allow-scripts allow-popups allow-popups-to-escape-sandbox");
     element.title = doc;
     element.src = docPath(task, doc);
-    state.frame = { element, ready: false, selected: false };
+    state.frame = { element, ready: false, selected: false, timer: null };
     bodyEl.classList.add("doc-html");
     bodyEl.replaceChildren(element);
   };
@@ -1387,6 +1390,9 @@ const sessionButtons = [
       return;
     }
     switch (e.data?.saki) {
+      case "started":
+        clearTimeout(frame.timer);
+        break;
       case "ready":
         frame.ready = true;
         // A document just loaded has no selection; the one before it may have left its own.
