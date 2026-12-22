@@ -396,6 +396,7 @@ func TestOpenRejected(t *testing.T) {
 		want        int
 	}{
 		{name: "another origin", body: `{"task":"one"}`, contentType: "application/json", origin: "http://evil.example.com", want: http.StatusForbidden},
+		{name: "a sandboxed document", body: `{"task":"one"}`, contentType: "application/json", origin: "null", want: http.StatusForbidden},
 		{name: "form", body: "task=one", contentType: "application/x-www-form-urlencoded", want: http.StatusForbidden},
 		{name: "text plain", body: `{"task":"one"}`, contentType: "text/plain", want: http.StatusForbidden},
 		{name: "no content type", body: `{"task":"one"}`, want: http.StatusForbidden},

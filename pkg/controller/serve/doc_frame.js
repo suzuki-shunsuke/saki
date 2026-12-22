@@ -9,22 +9,48 @@
     }
   };
 
-  // The document changed: reload it. The scroll position is kept in window.name, which stays
+  // scrolled returns the scroll positions of the window and of the elements scrolled in the
+  // document. An element is told by the indexes of its ancestors and itself among their
+  // siblings, which a change of the document may shift: the positions are then a best effort.
+  const scrolled = () => {
+    const elements = [];
+    for (const el of document.querySelectorAll("*")) {
+      if (el.scrollLeft === 0 && el.scrollTop === 0) {
+        continue;
+      }
+      const path = [];
+      for (let e = el; e.parentElement !== null; e = e.parentElement) {
+        path.unshift([...e.parentElement.children].indexOf(e));
+      }
+      elements.push({ path, left: el.scrollLeft, top: el.scrollTop });
+    }
+    return { left: window.scrollX, top: window.scrollY, elements };
+  };
+
+  const restore = (positions) => {
+    for (const { path, left, top } of positions.elements) {
+      const el = path.reduce((e, i) => e?.children[i], document.documentElement);
+      el?.scrollTo({ left, top, behavior: "instant" });
+    }
+    window.scrollTo({ left: positions.left, top: positions.top, behavior: "instant" });
+  };
+
+  // The document changed: reload it. The scroll positions are kept in window.name, which stays
   // over the reload; the sandbox has no storage, and the browser goes back to the fragment of
   // the URL instead of the scroll position.
   window.addEventListener("message", (e) => {
     if (e.source !== window.parent || e.data !== "saki:reload") {
       return;
     }
-    window.name = `${scrollPrefix}${window.scrollX},${window.scrollY}`;
+    window.name = scrollPrefix + JSON.stringify(scrolled());
     location.reload();
   });
 
   window.addEventListener("load", () => {
     if (window.name.startsWith(scrollPrefix)) {
-      const [x, y] = window.name.slice(scrollPrefix.length).split(",").map(Number);
+      const positions = JSON.parse(window.name.slice(scrollPrefix.length));
       window.name = "";
-      window.scrollTo({ left: x, top: y, behavior: "instant" });
+      restore(positions);
     }
     send("ready");
   });
@@ -52,23 +78,47 @@
     send("escape");
   });
 
+  // linkOf returns the link clicked and its destination, or null. A link in SVG may have its
+  // destination in xlink:href.
+  const linkOf = (e) => {
+    const link = e.target instanceof Element ? e.target.closest("a, area") : null;
+    const href = link?.getAttribute("href") ?? link?.getAttributeNS("http://www.w3.org/1999/xlink", "href") ?? null;
+    return href === null ? null : { link, href: href.trim() };
+  };
+
+  const isWeb = (href) => /^(https?:|mailto:)/i.test(href);
+
   // A web link opens in a new tab, as many sites can't be shown in an iframe. A link in the
   // document moves without adding a history entry, so that going back leaves for the task shown
   // before. Other links, such as relative ones, do nothing.
   window.addEventListener("click", (e) => {
-    const a = e.target instanceof Element ? e.target.closest("a[href], area[href]") : null;
-    if (a === null || e.defaultPrevented) {
+    const clicked = linkOf(e);
+    if (clicked === null || e.defaultPrevented) {
       return;
     }
-    const href = a.getAttribute("href").trim();
-    if (/^(https?:|mailto:)/i.test(href)) {
-      a.setAttribute("target", "_blank");
-      a.setAttribute("rel", "noopener noreferrer");
+    const { link, href } = clicked;
+    if (isWeb(href)) {
+      if (link instanceof SVGElement) {
+        e.preventDefault();
+        window.open(href, "_blank", "noopener,noreferrer");
+        return;
+      }
+      link.setAttribute("target", "_blank");
+      link.setAttribute("rel", "noopener noreferrer");
       return;
     }
     e.preventDefault();
     if (href.startsWith("#")) {
-      location.replace(href);
+      // The URL is given whole, because <base> would change what the fragment is relative to.
+      location.replace(location.href.split("#")[0] + href);
+    }
+  });
+
+  // The middle button opens a link in a new tab, which only web links are for.
+  window.addEventListener("auxclick", (e) => {
+    const clicked = linkOf(e);
+    if (e.button === 1 && clicked !== null && !isWeb(clicked.href)) {
+      e.preventDefault();
     }
   });
 })();

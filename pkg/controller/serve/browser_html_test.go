@@ -74,10 +74,11 @@ func (p *panelPage) frame(expression string, v any) bool {
 // waitFrame waits until the expression is want in the HTML document shown.
 func (p *panelPage) waitFrame(label, expression, want string) {
 	p.t.Helper()
-	deadline := time.Now().Add(waitTimeout)
+	// The page waits before it replaces an iframe which doesn't answer.
+	deadline := time.Now().Add(3 * waitTimeout)
 	for {
 		var got string
-		if p.frame("String("+expression+")", &got) && got == want {
+		if p.frame("(async () => String("+expression+"))()", &got) && got == want {
 			return
 		}
 		if time.Now().After(deadline) {
@@ -98,7 +99,7 @@ func openHTML(t, top *testing.T, b *testBrowser, content string) *panelPage {
 	return p
 }
 
-func TestBrowserPanelHTML(t *testing.T) { //nolint:funlen,cyclop // one scenario per subtest
+func TestBrowserPanelHTML(t *testing.T) { //nolint:funlen // one scenario per subtest
 	t.Parallel()
 	b := startBrowser(t)
 
@@ -137,15 +138,8 @@ func TestBrowserPanelHTML(t *testing.T) { //nolint:funlen,cyclop // one scenario
 		p := openHTML(t, t, b, htmlDoc("<h1>Page</h1>"))
 		p.waitFrame("opened", frameHeading, "Page")
 		p.waitFrame("the page", `(() => { try { return parent.document.title; } catch (err) { return err.name; } })()`, "SecurityError")
-		var got string
-		p.frame(`fetch("/tasks/alpha/docs").then((r) => r.text()).then(() => "read", (err) => err.name)`, &got)
-		if got != "TypeError" {
-			t.Errorf("reading saki serve: %q", got)
-		}
-		p.frame(`fetch("/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then(() => "sent", (err) => err.name)`, &got)
-		if got != "TypeError" {
-			t.Errorf("sending to saki serve: %q", got)
-		}
+		p.waitFrame("reading saki serve", `await fetch("/tasks/alpha/docs").then((r) => r.text()).then(() => "read", (err) => err.name)`, "TypeError")
+		p.waitFrame("sending to saki serve", `await fetch("/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then(() => "sent", (err) => err.name)`, "TypeError")
 	})
 
 	t.Run("a change keeps the scroll position", func(t *testing.T) {
@@ -166,6 +160,29 @@ func TestBrowserPanelHTML(t *testing.T) { //nolint:funlen,cyclop // one scenario
 		writePanelDoc(t, p.tasksDir, "alpha", "page.html", htmlDoc("<h1>Page 3</h1>"))
 		p.waitFrame("updated again", frameHeading, "Page 3")
 		p.waitFrame("position again", `scrollY`, "1234")
+	})
+
+	t.Run("a change keeps the scroll position of an element", func(t *testing.T) {
+		t.Parallel()
+		doc := func(title string) string {
+			return htmlDoc("<main style=\"height: 300px; overflow: auto\"><h1>" + title + "</h1><div style=\"height: 3000px\"></div></main>")
+		}
+		p := openHTML(t, t, b, doc("Page"))
+		p.waitFrame("opened", frameHeading, "Page")
+		p.waitFrame("scrolled", `(document.querySelector("main").scrollTop = 1000, document.querySelector("main").scrollTop)`, "1000")
+		writePanelDoc(t, p.tasksDir, "alpha", "page.html", doc("Page 2"))
+		p.waitFrame("updated", frameHeading, "Page 2")
+		p.waitFrame("position", `document.querySelector("main").scrollTop`, "1000")
+	})
+
+	t.Run("a document which left the iframe is updated", func(t *testing.T) {
+		t.Parallel()
+		p := openHTML(t, t, b, htmlDoc("<h1>Page</h1>"))
+		p.waitFrame("opened", frameHeading, "Page")
+		p.waitFrame("left", `(setTimeout(() => location.replace("details.md")), "leaving")`, "leaving")
+		time.Sleep(500 * time.Millisecond)
+		writePanelDoc(t, p.tasksDir, "alpha", "page.html", htmlDoc("<h1>Page 2</h1>"))
+		p.waitFrame("updated", frameHeading, "Page 2")
 	})
 
 	t.Run("a document written halfway is updated", func(t *testing.T) {
@@ -215,6 +232,28 @@ func TestBrowserPanelHTML(t *testing.T) { //nolint:funlen,cyclop // one scenario
 		// Moving in the document isn't in the history: going back shows the task before.
 		p.eval(`history.back()`)
 		p.waitPanel("back", shows("Beta main"))
+	})
+
+	t.Run("links of SVG, the middle button, and base", func(t *testing.T) {
+		t.Parallel()
+		p := openHTML(t, t, b, htmlDoc(`<base href="https://example.invalid/"><h1>Page</h1><a id="hash" href="#end">end</a> <a id="rel" href="details.md">rel</a>
+<svg xmlns:xlink="http://www.w3.org/1999/xlink"><a id="svg-rel" xlink:href="details.md"><text>rel</text></a><a id="svg-web" xlink:href="https://example.com/"><text>web</text></a></svg>`))
+		p.waitFrame("opened", frameHeading, "Page")
+		// click returns whether the default of the click was prevented.
+		click := func(id, event string, button int) string {
+			return fmt.Sprintf(`!document.getElementById(%s).dispatchEvent(new MouseEvent(%s, { bubbles: true, cancelable: true, button: %d }))`,
+				jsString(id), jsString(event), button)
+		}
+		p.waitFrame("SVG relative", click("svg-rel", "click", 0), "true")
+		p.waitFrame("SVG web", `(() => {
+  const opened = [];
+  window.open = (...args) => { opened.push(...args); };
+  const prevented = `+click("svg-web", "click", 0)+`;
+  return [prevented, ...opened].join(" ");
+})()`, "true https://example.com/ _blank noopener,noreferrer")
+		p.waitFrame("middle", click("rel", "auxclick", 1), "true")
+		p.waitFrame("hash", `(document.getElementById("hash").click(), location.hash)`, "#end")
+		p.waitFrame("still shown", frameHeading, "Page")
 	})
 
 	t.Run("Escape", func(t *testing.T) {

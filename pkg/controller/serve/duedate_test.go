@@ -211,6 +211,7 @@ func TestServeDueDateFailures(t *testing.T) {
 		{name: "not found", body: `{"task":"zzz","due_date":"2027-05-01","current":""}`, code: http.StatusNotFound},
 		{name: "path", body: `{"task":"../a","due_date":"2027-05-01","current":"2027-02-01"}`, code: http.StatusNotFound},
 		{name: "another site", body: `{"task":"a","due_date":"2027-05-01","current":"2027-02-01"}`, origin: "https://example.com", code: http.StatusForbidden},
+		{name: "a sandboxed document", body: `{"task":"a","due_date":"2027-05-01","current":"2027-02-01"}`, origin: "null", code: http.StatusForbidden},
 	}
 	for _, tt := range tests {
 		code, res := postDueDate(t, h, tt.body, tt.origin)

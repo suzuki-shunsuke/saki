@@ -1343,15 +1343,30 @@ const sessionButtons = [
 
   const docPath = (task, doc) => `/tasks/${encodeURIComponent(task)}/docs/${doc.split("/").map(encodeURIComponent).join("/")}`;
 
+  // reloadTimeout is how long the script may take to reload the document, in milliseconds.
+  const reloadTimeout = 3000;
+
   // showFrame shows the HTML document, or shows it again after it changed: the script reloads
-  // the document at the same scroll position, or the iframe is replaced if it doesn't run.
+  // the document at the same scroll position. The iframe is replaced if the script doesn't
+  // run, or doesn't get ready again, such as when the document's own script moved the iframe to
+  // another page.
   const showFrame = (task, doc) => {
-    if (state.frame?.ready) {
-      state.frame.ready = false;
-      state.frame.selected = false;
-      state.frame.element.contentWindow.postMessage("saki:reload", "*");
+    const shown = state.frame;
+    if (shown?.ready) {
+      shown.ready = false;
+      shown.selected = false;
+      shown.element.contentWindow.postMessage("saki:reload", "*");
+      setTimeout(() => {
+        if (state.frame === shown && !shown.ready) {
+          newFrame(task, doc);
+        }
+      }, reloadTimeout);
       return;
     }
+    newFrame(task, doc);
+  };
+
+  const newFrame = (task, doc) => {
     const element = document.createElement("iframe");
     element.setAttribute("sandbox", "allow-scripts allow-popups allow-popups-to-escape-sandbox");
     element.title = doc;
