@@ -861,6 +861,10 @@ const listSearch = (() => {
     history.replaceState(null, "", url);
   };
 
+  // Going back or forward changes the task in the panel, not the list: the URL of the entry
+  // gets the query and the page of the list shown now.
+  window.addEventListener("popstate", () => updateURL());
+
   // A new page size starts from the first page.
   const restart = () => {
     page = 1;
@@ -1521,9 +1525,10 @@ const postJSON = (path, body) => fetch(path, {
     return { decorate, open, cancel, save, current, editing };
   })();
 
-  // updateURL keeps the task and the document in the URL without adding a history entry. doc
-  // is left out for the first document.
-  const updateURL = () => {
+  // updateURL keeps the task and the document in the URL. push adds a history entry, for a
+  // change of the task shown; otherwise the current entry is rewritten. doc is left out for
+  // the first document.
+  const updateURL = (push = false) => {
     const url = new URL(location.href);
     if (state.task === null) {
       url.searchParams.delete("task");
@@ -1536,6 +1541,10 @@ const postJSON = (path, body) => fetch(path, {
       } else {
         url.searchParams.set("doc", state.doc);
       }
+    }
+    if (push) {
+      history.pushState(null, "", url);
+      return;
     }
     history.replaceState(null, "", url);
   };
@@ -1898,22 +1907,40 @@ const postJSON = (path, body) => fetch(path, {
     scroll(after - before);
   };
 
+  // visibleRow reports whether the row is on the screen. While the panel is closed, the window
+  // scrolls and main is as high as the whole list, so the row is checked against the window too.
   const visibleRow = (tr) => {
     if (tr === null || tr.offsetParent === null) {
       return false;
     }
     const r = tr.getBoundingClientRect();
     const m = main.getBoundingClientRect();
-    return r.bottom > m.top && r.top < m.bottom;
+    return r.bottom > Math.max(m.top, 0) && r.top < Math.min(m.bottom, window.innerHeight);
   };
 
+  // firstVisibleRow returns the first row starting on the screen, or the row covering the
+  // screen when none does. A row starting above the screen would push the rows below it away
+  // when it wraps differently.
   const firstVisibleRow = () => {
+    const top = Math.max(main.getBoundingClientRect().top, 0);
+    let covering = null;
     for (const tr of tbody.querySelectorAll("tr")) {
-      if (visibleRow(tr)) {
+      if (!visibleRow(tr)) {
+        continue;
+      }
+      if (tr.getBoundingClientRect().top >= top) {
         return tr;
       }
+      covering ??= tr;
     }
-    return null;
+    return covering;
+  };
+
+  // anchorRowOf returns the row to keep at its height when the task is opened without clicking
+  // its row: the task's row if it's on the screen, or the first row on the screen.
+  const anchorRowOf = (task) => {
+    const tr = tbody.querySelector(`tr[data-dir="${CSS.escape(task)}"]`);
+    return visibleRow(tr) ? tr : firstVisibleRow();
   };
 
   // Dragging the handle on the panel's left edge resizes the panel: the edge follows the
@@ -1991,8 +2018,9 @@ const postJSON = (path, body) => fetch(path, {
   });
 
   // open shows the task's document in the panel. row is the row whose button was clicked,
-  // kept at its height when the panel opens.
-  const open = (task, doc, row = null) => {
+  // kept at its height when the panel opens. push adds a history entry, so that going back
+  // shows the task shown before.
+  const open = (task, doc, row = null, push = true) => {
     const wasOpen = state.task !== null;
     if (wasOpen && task === state.task) {
       if (doc !== null && doc !== shownDoc()) {
@@ -2017,7 +2045,7 @@ const postJSON = (path, body) => fetch(path, {
         main.scrollTop += d;
       });
     }
-    updateURL();
+    updateURL(push);
     if (state.restarted) {
       showRestartedOnly();
       return;
@@ -2040,7 +2068,8 @@ const postJSON = (path, body) => fetch(path, {
     loadDoc(true, state.fingerprint);
   };
 
-  const close = () => {
+  // close closes the panel. push adds a history entry, so that going back opens the task again.
+  const close = (push = true) => {
     if (state.task === null) {
       return;
     }
@@ -2065,7 +2094,7 @@ const postJSON = (path, body) => fetch(path, {
     }, (d) => {
       window.scrollBy(0, d);
     });
-    updateURL();
+    updateURL(push);
   };
 
   tbody.addEventListener("click", (e) => {
@@ -2102,7 +2131,7 @@ const postJSON = (path, body) => fetch(path, {
     open(a.dataset.task, a.dataset.doc);
   });
 
-  closeButton.addEventListener("click", close);
+  closeButton.addEventListener("click", () => close());
 
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || state.task === null || e.isComposing) {
@@ -2134,8 +2163,7 @@ const postJSON = (path, body) => fetch(path, {
     if (task === "") {
       return;
     }
-    const tr = tbody.querySelector(`tr[data-dir="${CSS.escape(task)}"]`);
-    open(task, null, visibleRow(tr) ? tr : null);
+    open(task, null, anchorRowOf(task));
   });
 
   bodyEl.addEventListener("click", (e) => {
@@ -2180,10 +2208,56 @@ const postJSON = (path, body) => fetch(path, {
     }
   });
 
-  const params = new URLSearchParams(location.search);
-  const initial = params.get("task");
-  if (initial !== null && initial !== "") {
-    open(initial, params.get("doc"));
+  // urlTarget returns the task and the document in the URL, or null for those not in it.
+  const urlTarget = () => {
+    const params = new URLSearchParams(location.search);
+    return { task: params.get("task") || null, doc: params.get("doc") };
+  };
+
+  // showEntry shows the task and the document of the history entry gone back or forward to.
+  const showEntry = () => {
+    const { task, doc } = urlTarget();
+    if (task === null) {
+      close(false);
+      return;
+    }
+    if (task !== state.task) {
+      open(task, doc, anchorRowOf(task), false);
+      return;
+    }
+    // Another entry of the same task, such as one chosen in the browser's history menu.
+    if (state.docs.length === 0 && !state.restarted) {
+      // The documents aren't known, as they're being got, failed to be got, or don't exist:
+      // selectDoc would drop the document.
+      state.doc = doc;
+      state.fingerprint = null;
+      loadDocs(true).finally(schedule);
+      return;
+    }
+    if ((doc ?? state.docs[0]) !== shownDoc()) {
+      selectDoc(doc);
+    }
+  };
+
+  // The browser would restore the scroll position an entry had, which moves the list when the
+  // panel opens or closes, so the page keeps the list's position itself. The setting belongs to
+  // each entry. A reload still restores the position, as it's set back on leaving the page.
+  const keepScroll = () => {
+    history.scrollRestoration = "manual";
+  };
+  keepScroll();
+  window.addEventListener("pageshow", keepScroll);
+  window.addEventListener("pagehide", () => {
+    history.scrollRestoration = "auto";
+  });
+  window.addEventListener("popstate", () => {
+    keepScroll();
+    showEntry();
+  });
+
+  const initial = urlTarget();
+  if (initial.task !== null) {
+    open(initial.task, initial.doc, null, false);
   }
 })();
 
