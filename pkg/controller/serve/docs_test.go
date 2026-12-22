@@ -33,6 +33,12 @@ func docsTasksDir(t *testing.T) string {
 	writeDoc(t, dir, "full", "details.md", "# Details\n")
 	writeDoc(t, dir, "full", "pr-explanation.md", "# PR\n")
 	writeDoc(t, dir, "full", "notes.md", "# Notes\n")
+	writeDoc(t, dir, "full", "page.html", "<!DOCTYPE html>\n<h1>Page</h1>\n")
+	writeDoc(t, dir, "full", "data.json", "{}\n")
+	if err := os.Mkdir(filepath.Join(dir, "full", "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeDoc(t, dir, "full", "sub/a b.md", "[notes](../notes.md) [old](../../old/README.md)\n")
 	writeTask(t, dir, "old", "")
 	writeDoc(t, dir, "old", "README.md", "# Old\n")
 	writeDoc(t, dir, "old", "pr-explanation.md", "# PR\n")
@@ -74,7 +80,7 @@ func TestServeDocs(t *testing.T) {
 		status int
 		want   *docsBody
 	}{
-		{name: "the main document first", dir: "full", status: http.StatusOK, want: &docsBody{Name: "Full task", Docs: []string{"full.md", "details.md", "pr-explanation.md"}, HasParentSession: true}},
+		{name: "the main document first", dir: "full", status: http.StatusOK, want: &docsBody{Name: "Full task", Docs: []string{"full.md", "details.md", "pr-explanation.md", "README.md", "notes.md", "page.html", "sub/a b.md"}, HasParentSession: true}},
 		{name: "README.md of an old task, and the directory as the name", dir: "old", status: http.StatusOK, want: &docsBody{Name: "old", Docs: []string{"README.md", "pr-explanation.md"}}},
 		{name: "review.md of a review", dir: "review", status: http.StatusOK, want: &docsBody{Name: "review", Docs: []string{"review.md"}}},
 		{name: "no document", dir: "empty", status: http.StatusOK, want: &docsBody{Name: "Empty", Docs: []string{}}},
@@ -125,7 +131,7 @@ func TestServeDocsBrokenTask(t *testing.T) {
 	}
 }
 
-func TestServeDoc(t *testing.T) {
+func TestServeDoc(t *testing.T) { //nolint:funlen // one case per row
 	t.Parallel()
 	dir := docsTasksDir(t)
 	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, nil, nil)
@@ -142,8 +148,20 @@ func TestServeDoc(t *testing.T) {
 			body:   "<h1>Full</h1>\n<p>See <a href=\"/?doc=details.md&amp;task=full\" data-task=\"full\" data-doc=\"details.md\">details</a>.</p>\n",
 		},
 		{name: "another document", path: "/tasks/full/docs/details.md", status: http.StatusOK, body: "<h1>Details</h1>\n"},
-		{name: "README.md isn't a document when the main document exists", path: "/tasks/full/docs/README.md", status: http.StatusNotFound},
-		{name: "not a document", path: "/tasks/full/docs/notes.md", status: http.StatusNotFound},
+		{name: "README.md when the main document exists", path: "/tasks/full/docs/README.md", status: http.StatusOK, body: "<h1>old</h1>\n"},
+		{name: "a document of another name", path: "/tasks/full/docs/notes.md", status: http.StatusOK, body: "<h1>Notes</h1>\n"},
+		{
+			name:   "a document in a sub directory",
+			path:   "/tasks/full/docs/sub/a%20b.md",
+			status: http.StatusOK,
+			body: "<p><a href=\"/?doc=notes.md&amp;task=full\" data-task=\"full\" data-doc=\"notes.md\">notes</a> " +
+				"<a href=\"/?doc=README.md&amp;task=old\" data-task=\"old\" data-doc=\"README.md\">old</a></p>\n",
+		},
+		{name: "a missing document", path: "/tasks/full/docs/missing.md", status: http.StatusNotFound},
+		{name: "a directory isn't a document", path: "/tasks/full/docs/sub", status: http.StatusNotFound},
+		{name: "no document name", path: "/tasks/full/docs/", status: http.StatusNotFound},
+		{name: "another file isn't a document", path: "/tasks/full/docs/data.json", status: http.StatusNotFound},
+		{name: "a document of another task isn't one of this", path: "/tasks/full/docs/..%2Fold%2FREADME.md", status: http.StatusNotFound},
 		{name: "task.yaml isn't a document", path: "/tasks/full/docs/task.yaml", status: http.StatusNotFound},
 		{name: "a backup isn't a document", path: "/tasks/review/docs/review.md~", status: http.StatusNotFound},
 		{name: "a path isn't a document", path: "/tasks/full/docs/..%2Ffull%2Ffull.md", status: http.StatusNotFound},
@@ -180,4 +198,32 @@ func TestServeDoc(t *testing.T) {
 			t.Errorf("status = %d, want 403", rec.Code)
 		}
 	})
+}
+
+func TestServeDocHTML(t *testing.T) {
+	t.Parallel()
+	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", docsTasksDir(t), nil, nil, nil)
+	rec := getPath(h, "/tasks/full/docs/page.html")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body)
+	}
+	want := map[string]string{
+		"Content-Type":  "text/html; charset=utf-8",
+		"Cache-Control": "no-store",
+		// Without allow-same-origin, the scripts of the document can't use saki serve.
+		"Content-Security-Policy": "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox",
+	}
+	for k, v := range want {
+		if diff := cmp.Diff(v, rec.Header().Get(k)); diff != "" {
+			t.Errorf("%s (-want +got):\n%s", k, diff)
+		}
+	}
+	rest, ok := strings.CutPrefix(rec.Body.String(), "<!DOCTYPE html>\n<h1>Page</h1>\n\n<script>\n")
+	if !ok {
+		t.Fatalf("the document isn't returned as it is: %s", rec.Body)
+	}
+	// The only end tag is the one closing the script, so that the script isn't cut.
+	if i := strings.Index(rest, "</script>"); i != len(rest)-len("</script>\n") {
+		t.Errorf("the script is cut: %s", rest)
+	}
 }

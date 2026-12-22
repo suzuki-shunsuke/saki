@@ -27,8 +27,8 @@ const (
 type panelState struct {
 	Open        bool     `json:"open"`
 	Name        string   `json:"name"`
-	Tabs        []string `json:"tabs"`
-	Active      string   `json:"active"`
+	Docs        []string `json:"docs"`
+	Shown       string   `json:"shown"`
 	Body        string   `json:"body"`
 	Status      *string  `json:"status"`
 	URLTask     *string  `json:"urlTask"`
@@ -49,8 +49,8 @@ const panelStateJS = `(() => {
   return {
     open: !el("doc-panel").hidden,
     name: el("doc-name").textContent,
-    tabs: [...document.querySelectorAll("#doc-tabs .doc-tab")].map((b) => b.textContent),
-    active: document.querySelector("#doc-tabs .doc-tab.active")?.textContent ?? "",
+    docs: el("doc-select").hidden ? [] : [...el("doc-select").options].map((o) => o.textContent),
+    shown: el("doc-select").value,
     body: body.innerText.trim(),
     status: status.hidden ? null : status.textContent,
     urlTask: url.searchParams.get("task"),
@@ -191,9 +191,14 @@ func (p *panelPage) clickDocs(dir string) {
 	p.eval(fmt.Sprintf(`document.querySelector('tr[data-dir=%s] .docs-button').click()`, jsString(dir)))
 }
 
-func (p *panelPage) clickTab(name string) {
+// chooseDoc chooses the document in the selectbox.
+func (p *panelPage) chooseDoc(name string) {
 	p.t.Helper()
-	p.eval(fmt.Sprintf(`[...document.querySelectorAll("#doc-tabs .doc-tab")].find((b) => b.textContent === %s).click()`, jsString(name)))
+	p.eval(fmt.Sprintf(`(() => {
+  const select = document.getElementById("doc-select");
+  select.value = %s;
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+})()`, jsString(name)))
 }
 
 func (p *panelPage) clickLink(text string) {
@@ -234,8 +239,8 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 		p := openPanel(t, t, b, "?q=a")
 		p.clickDocs("alpha")
 		s := p.waitPanel("opened", shows("Alpha main"))
-		if !s.Open || s.Name != "Alpha" || s.Active != "alpha.md" || s.WindowScrolls ||
-			strings.Join(s.Tabs, ",") != "alpha.md,details.md,pr-explanation.md" ||
+		if !s.Open || s.Name != "Alpha" || s.Shown != "alpha.md" || s.WindowScrolls ||
+			strings.Join(s.Docs, ",") != "alpha.md,details.md,pr-explanation.md" ||
 			strings.Join(s.Highlighted, ",") != "alpha" ||
 			s.URLTask == nil || *s.URLTask != "alpha" || s.URLDoc != nil ||
 			s.URLQuery == nil || *s.URLQuery != "a" {
@@ -245,10 +250,10 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 			t.Errorf("raw HTML isn't shown as text: %q", s.Body)
 		}
 
-		p.clickTab("details.md")
-		s = p.waitPanel("tab", shows("Alpha details"))
-		if s.Active != "details.md" || s.URLDoc == nil || *s.URLDoc != "details.md" {
-			t.Errorf("unexpected panel after the tab: %+v", s)
+		p.chooseDoc("details.md")
+		s = p.waitPanel("chosen", shows("Alpha details"))
+		if s.Shown != "details.md" || s.URLDoc == nil || *s.URLDoc != "details.md" {
+			t.Errorf("unexpected panel after choosing a document: %+v", s)
 		}
 
 		p.clickDocs("beta")
@@ -270,10 +275,10 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 		p.waitPanel("opened", shows("Alpha main"))
 		p.clickLink("details")
 		s := p.waitPanel("same task", shows("Alpha details"))
-		if s.Active != "details.md" || *s.URLTask != "alpha" {
+		if s.Shown != "details.md" || *s.URLTask != "alpha" {
 			t.Errorf("unexpected panel: %+v", s)
 		}
-		p.clickTab("alpha.md")
+		p.chooseDoc("alpha.md")
 		p.waitPanel("back", shows("Alpha main"))
 		p.clickLink("beta")
 		s = p.waitPanel("another task", shows("Beta main"))
@@ -286,7 +291,7 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 		t.Parallel()
 		p := openPanel(t, t, b, "?task=alpha&doc=details.md")
 		s := p.waitPanel("restored", shows("Alpha details"))
-		if s.Active != "details.md" || strings.Join(s.Highlighted, ",") != "alpha" {
+		if s.Shown != "details.md" || strings.Join(s.Highlighted, ",") != "alpha" {
 			t.Errorf("unexpected panel: %+v", s)
 		}
 		p.navigate(p.base + "/?task=alpha&doc=missing.md")
@@ -296,8 +301,8 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 		}
 		p.navigate(p.base + "/?task=unknown")
 		s = p.waitPanel("unknown task", shows("unknown isn't found"))
-		if len(s.Tabs) != 0 {
-			t.Errorf("tabs are shown: %+v", s)
+		if len(s.Docs) != 0 {
+			t.Errorf("documents are shown: %+v", s)
 		}
 	})
 
@@ -331,14 +336,14 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 		writePanelDoc(t, p.tasksDir, "alpha", "alpha.md", "# Alpha updated\n")
 		p.waitPanel("updated", shows("Alpha updated"))
 
-		// A removed document shows the first tab.
-		p.clickTab("pr-explanation.md")
-		p.waitPanel("tab", shows("Alpha PR"))
+		// A removed document shows the first one.
+		p.chooseDoc("pr-explanation.md")
+		p.waitPanel("chosen", shows("Alpha PR"))
 		if err := os.Remove(filepath.Join(p.tasksDir, "alpha", "pr-explanation.md")); err != nil {
 			t.Fatal(err)
 		}
 		s := p.waitPanel("removed", shows("Alpha updated"))
-		if s.URLDoc != nil || strings.Join(s.Tabs, ",") != "alpha.md,details.md" {
+		if s.URLDoc != nil || strings.Join(s.Docs, ",") != "alpha.md,details.md" {
 			t.Errorf("unexpected panel: %+v", s)
 		}
 
@@ -347,8 +352,8 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 			t.Fatal(err)
 		}
 		s = p.waitPanel("renamed", shows("alpha isn't found"))
-		if len(s.Tabs) != 0 {
-			t.Errorf("tabs are left: %+v", s)
+		if len(s.Docs) != 0 {
+			t.Errorf("documents are left: %+v", s)
 		}
 	})
 
@@ -360,15 +365,15 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 		p.waitPanel("details", shows("Epsilon details"))
 		p.markBody()
 		writePanelDoc(t, p.tasksDir, "epsilon", "epsilon.md", "# Epsilon main\n")
-		p.waitPanel("tabs", func(s *panelState) bool { return len(s.Tabs) == 2 })
+		p.waitPanel("added", func(s *panelState) bool { return len(s.Docs) == 2 })
 		time.Sleep(5 * panelInterval)
 		s := p.panel()
-		if !s.SameBody || s.Active != "details.md" || s.URLDoc == nil || *s.URLDoc != "details.md" {
+		if !s.SameBody || s.Shown != "details.md" || s.URLDoc == nil || *s.URLDoc != "details.md" {
 			t.Errorf("the panel left details.md: %+v", s)
 		}
 	})
 
-	t.Run("documents created after all were removed show the first tab", func(t *testing.T) {
+	t.Run("documents created after all were removed show the first one", func(t *testing.T) {
 		t.Parallel()
 		p := openPanel(t, t, b, "?task=zeta")
 		writeBrowserTask(t, p.tasksDir, "zeta", "name: Zeta\n")
@@ -387,7 +392,7 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 		writePanelDoc(t, p.tasksDir, "zeta", "details.md", "# Zeta details 3\n")
 		release()
 		s := p.waitPanel("created", shows("Zeta main"))
-		if s.URLDoc != nil || s.Active != "zeta.md" {
+		if s.URLDoc != nil || s.Shown != "zeta.md" {
 			t.Errorf("unexpected panel: %+v", s)
 		}
 	})
@@ -427,10 +432,10 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 		if !strings.Contains(s.Body, "Alpha main") {
 			t.Errorf("the document isn't kept: %+v", s)
 		}
-		p.clickTab("details.md")
+		p.chooseDoc("details.md")
 		s = p.panel()
-		if s.Body != "" || len(s.Tabs) != 0 || *s.Status != restartedText || s.URLDoc == nil || *s.URLDoc != "details.md" {
-			t.Errorf("unexpected panel after a tab is clicked after the restart: %+v", s)
+		if s.Body != "" || len(s.Docs) != 0 || *s.Status != restartedText || s.URLDoc == nil || *s.URLDoc != "details.md" {
+			t.Errorf("unexpected panel after a document is chosen after the restart: %+v", s)
 		}
 		p.clickDocs("beta")
 		s = p.panel()
@@ -459,7 +464,7 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 		p.waitPanel("beta", shows("Beta main"))
 		release()
 		time.Sleep(5 * panelInterval)
-		if s := p.panel(); s.Name != "Beta" || !strings.Contains(s.Body, "Beta main") || strings.Join(s.Tabs, ",") != "beta.md" {
+		if s := p.panel(); s.Name != "Beta" || !strings.Contains(s.Body, "Beta main") || strings.Join(s.Docs, ",") != "beta.md" {
 			t.Errorf("the stale response was shown: %+v", s)
 		}
 	})

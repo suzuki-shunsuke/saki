@@ -160,7 +160,7 @@ func updatedAt(t *task.Task) []item {
 // no pane is found, and l starts a new session when the task has none. When a task's parent
 // button is clicked, the session in its parent_session is opened likewise (see openParent).
 // l starts Claude Code in a new tab to create a task. The page shows a task's documents in
-// its panel, rendered from Markdown by GET /tasks/{dir}/docs/{file}.
+// its panel, got from GET /tasks/{dir}/docs/{file...}.
 func NewHandler(logger *slog.Logger, version, tasksDir string, initialFailures []*task.Failure, h Herdr, l *Launcher, opts ...HandlerOption) http.Handler {
 	cfg := &handlerConfig{reloadInterval: DefaultReloadInterval}
 	for _, opt := range opts {
@@ -191,7 +191,7 @@ func NewHandler(logger *slog.Logger, version, tasksDir string, initialFailures [
 	mux.HandleFunc("GET /tasks/{dir}/docs", func(w http.ResponseWriter, r *http.Request) {
 		serveDocs(w, r, logger, bm, cfg.instance, tasksDir)
 	})
-	mux.HandleFunc("GET /tasks/{dir}/docs/{file}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /tasks/{dir}/docs/{file...}", func(w http.ResponseWriter, r *http.Request) {
 		serveDoc(w, r, logger, tasksDir)
 	})
 	mux.HandleFunc("POST /launch", func(w http.ResponseWriter, r *http.Request) {

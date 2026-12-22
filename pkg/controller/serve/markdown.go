@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"net/url"
+	"path"
 	"strings"
 
 	"github.com/suzuki-shunsuke/saki/pkg/task"
@@ -20,16 +21,24 @@ import (
 // its functions replace the HTML renderer's for the kinds it registers.
 const docRendererPriority = 100
 
-// renderMarkdown renders a document of the task in the directory dir as an HTML fragment.
+// documentPath is where a document of a task is.
+type documentPath struct {
+	// dir is the directory name of the task.
+	dir string
+	// file is the path of the document in the task's directory, separated by slashes.
+	file string
+}
+
+// renderMarkdown renders the document at current as an HTML fragment.
 // It supports CommonMark and GFM. Raw HTML is shown as the text written, rather than
 // interpreted or dropped, except HTML comments, which aren't shown. Links and images are
-// rewritten as docRenderer says. cl, if not nil, marks the table of the Checklist of a
+// rewritten as docRenderer says, exists telling whether a document exists. cl, if not nil, marks the table of the Checklist of a
 // project's document (see markChecklist).
-func renderMarkdown(dir string, source []byte, cl *checklistView) ([]byte, error) {
+func renderMarkdown(current *documentPath, source []byte, exists func(*documentPath) bool, cl *checklistView) ([]byte, error) {
 	md := goldmark.New(
 		goldmark.WithExtensions(extension.GFM),
 		goldmark.WithRendererOptions(
-			renderer.WithNodeRenderers(util.Prioritized(&docRenderer{dir: dir}, docRendererPriority)),
+			renderer.WithNodeRenderers(util.Prioritized(&docRenderer{current: current, exists: exists}, docRendererPriority)),
 		),
 	)
 	doc := md.Parser().Parse(text.NewReader(source))
@@ -116,8 +125,10 @@ func findChecklistTable(doc ast.Node, source []byte) *east.Table {
 //   - Other links are shown as text, with the destination as the title.
 //   - Only http and https images are shown. Other images are replaced with their alt text.
 type docRenderer struct {
-	// dir is the directory name of the task whose document is rendered.
-	dir string
+	// current is the document rendered.
+	current *documentPath
+	// exists tells whether a document exists.
+	exists func(*documentPath) bool
 }
 
 func (r *docRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
@@ -295,35 +306,39 @@ func (r *docRenderer) classify(dest string) linkKind {
 	if isWebURL(dest) || hasScheme(dest, "mailto:") {
 		return linkKind{href: dest}
 	}
-	if dir, doc, ok := r.documentLink(dest); ok {
+	if p := r.documentLink(dest); p != nil {
 		q := url.Values{}
-		q.Set("task", dir)
-		q.Set("doc", doc)
-		return linkKind{href: "/?" + q.Encode(), task: dir, doc: doc}
+		q.Set("task", p.dir)
+		q.Set("doc", p.file)
+		return linkKind{href: "/?" + q.Encode(), task: p.dir, doc: p.file}
 	}
 	return linkKind{text: true}
 }
 
-// documentLink returns the task and the document a relative link points to, judged by the
-// shape of its path alone: "<file>" or "./<file>" for a document of this task, and
-// "../<dir>/<file>" for a document of another task. The fragment and the query are ignored.
-// Whether the task and the document exist is checked when the link is clicked.
-func (r *docRenderer) documentLink(dest string) (string, string, bool) {
+// documentLink returns the document a relative link points to from the document rendered, or
+// nil if it isn't a document under the directory of a task. The fragment and the query are
+// ignored. A link to one of the names isDocumentName tells is taken without checking that the
+// file exists, which is checked when the link is clicked. Other files must exist, because
+// documents quote links of other repositories, such as docs/install.md.
+func (r *docRenderer) documentLink(dest string) *documentPath {
 	p, ok := relativePath(dest)
-	if !ok {
-		return "", "", false
+	if !ok || strings.HasPrefix(p, "/") {
+		return nil
 	}
-	if rest, ok := strings.CutPrefix(p, "../"); ok {
-		dir, file, ok := strings.Cut(rest, "/")
-		if !ok || dir == "" || dir == "." || dir == ".." || !isDocumentName(dir, file) {
-			return "", "", false
-		}
-		return dir, file, true
+	p, err := url.PathUnescape(p)
+	if err != nil {
+		return nil
 	}
-	if !isDocumentName(r.dir, p) {
-		return "", "", false
+	// The path in the tasks directory. It starts with ".." when it's out of the directory.
+	dir, file, ok := strings.Cut(path.Join(r.current.dir, path.Dir(r.current.file), p), "/")
+	if !ok || strings.HasPrefix(dir, ".") {
+		return nil
 	}
-	return r.dir, p, true
+	doc := &documentPath{dir: dir, file: file}
+	if isDocumentName(dir, file) || r.exists(doc) {
+		return doc
+	}
+	return nil
 }
 
 // relativePath returns the path of a relative link without its fragment, its query, and a
@@ -341,8 +356,8 @@ func relativePath(dest string) (string, bool) {
 	return strings.TrimPrefix(p, "./"), true
 }
 
-// isDocumentName reports whether file is the name of a document of the task in the
-// directory dir.
+// isDocumentName reports whether file is one of the names task.Documents returns for the task
+// in the directory dir.
 func isDocumentName(dir, file string) bool {
 	switch file {
 	case dir + ".md", "README.md", "review.md", "details.md", "pr-explanation.md":
