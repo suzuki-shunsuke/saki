@@ -234,6 +234,7 @@ func TestHandlerBookmarkRequests(t *testing.T) {
 		want        int
 	}{
 		{name: "another site", body: `{"task":"alpha","bookmarked":true}`, contentType: "application/json", origin: "https://example.com", want: http.StatusForbidden},
+		{name: "a sandboxed document", body: `{"task":"alpha","bookmarked":true}`, contentType: "application/json", origin: "null", want: http.StatusForbidden},
 		{name: "not JSON", body: `{"task":"alpha","bookmarked":true}`, contentType: "text/plain", want: http.StatusForbidden},
 		{name: "no state", body: `{"task":"alpha"}`, contentType: "application/json", want: http.StatusBadRequest},
 		{name: "no task", body: `{"bookmarked":true}`, contentType: "application/json", want: http.StatusBadRequest},

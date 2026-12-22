@@ -1,6 +1,7 @@
 package serve
 
 import (
+	_ "embed"
 	"log/slog"
 	"net/http"
 	"os"
@@ -9,6 +10,18 @@ import (
 
 	"github.com/suzuki-shunsuke/saki/pkg/task"
 )
+
+// docFrameJS is the script added to an HTML document. It handles the links and the Esc key in
+// the document, and talks with the panel, which can't look into the document.
+//
+//go:embed doc_frame.js
+var docFrameJS string
+
+// docSandbox is the sandbox an HTML document is shown in, the same as the panel's iframe. The
+// scripts of the document run, but in an origin of their own as allow-same-origin isn't
+// given, so that they can neither read what saki serve returns nor send it a request it accepts
+// (see isLocalJSONRequest).
+const docSandbox = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox"
 
 // docsResponse is the response of GET /tasks/{dir}/docs.
 type docsResponse struct {
@@ -20,7 +33,7 @@ type docsResponse struct {
 	Fingerprint string `json:"fingerprint"`
 	// Name is the task's name, or its directory name when the name is empty.
 	Name string `json:"name,omitempty"`
-	// Docs are the file names of the task's documents, in the order they're shown.
+	// Docs are the paths of the task's documents in its directory, in the order they're shown.
 	Docs []string `json:"docs"`
 	// Bookmarks tells that the bookmarks are turned on, so that the panel shows its bookmark
 	// button for a task which is found.
@@ -104,12 +117,13 @@ func serveDocs(w http.ResponseWriter, r *http.Request, logger *slog.Logger, b *b
 	if res.Name == "" {
 		res.Name = t.Dir
 	}
-	res.Docs = task.Documents(filepath.Join(tasksDir, t.Dir), t)
+	res.Docs = task.AllDocuments(filepath.Join(tasksDir, t.Dir), t)
 	writeJSON(w, logger, http.StatusOK, res)
 }
 
-// serveDoc handles GET /tasks/{dir}/docs/{file}: the document rendered as an HTML fragment.
-// file must be one of the task's documents, so that no other file is read.
+// serveDoc handles GET /tasks/{dir}/docs/{file...}: a Markdown document rendered as an HTML
+// fragment, or an HTML document as it is, with docFrameJS added. file must be one of the
+// task's documents, so that no other file is read.
 func serveDoc(w http.ResponseWriter, r *http.Request, logger *slog.Logger, tasksDir string) {
 	dir := r.PathValue("dir")
 	file := r.PathValue("file")
@@ -129,26 +143,57 @@ func serveDoc(w http.ResponseWriter, r *http.Request, logger *slog.Logger, tasks
 		return
 	}
 	taskDir := filepath.Join(tasksDir, t.Dir)
-	if !slices.Contains(task.Documents(taskDir, t), file) {
+	docs := task.AllDocuments(taskDir, t)
+	if !slices.Contains(docs, file) {
 		http.Error(w, file+" isn't found", http.StatusNotFound)
 		return
 	}
-	// file is one of the names task.Documents returns, so it's a file directly in taskDir.
-	source, err := os.ReadFile(filepath.Join(taskDir, file)) //nolint:gosec // file is checked above
+	// file is one of the paths task.AllDocuments returns, so it's a file under taskDir.
+	source, err := os.ReadFile(filepath.Join(taskDir, filepath.FromSlash(file))) //nolint:gosec // file is checked above
 	if err != nil {
 		logger.Error("read the document", "task", dir, "file", file, "error", err)
 		http.Error(w, "failed to read "+file, http.StatusInternalServerError)
 		return
 	}
-	body, err := renderMarkdown(t.Dir, source, checklistOf(logger, tasksDir, t, file, source))
+	if task.IsHTML(file) {
+		w.Header().Set("Content-Security-Policy", docSandbox)
+		writeDoc(w, append(source, "\n<script>\n"+docFrameJS+"</script>\n"...))
+		return
+	}
+	current := &documentPath{dir: t.Dir, file: file}
+	body, err := renderMarkdown(current, source, documentFinder(tasksDir, t.Dir, docs), checklistOf(logger, tasksDir, t, file, source))
 	if err != nil {
 		logger.Error("render the document", "task", dir, "file", file, "error", err)
 		http.Error(w, "failed to render "+file, http.StatusInternalServerError)
 		return
 	}
+	writeDoc(w, body)
+}
+
+// writeDoc writes a document: Markdown rendered with its HTML escaped, or HTML the browser
+// sandboxes (see docSandbox).
+func writeDoc(w http.ResponseWriter, body []byte) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(body)
+	_, _ = w.Write(body) //nolint:gosec // see above
+}
+
+// documentFinder returns the function telling whether a document exists, for the links of a
+// document of the task in the directory dir, whose documents are docs. The documents of each
+// other task are looked for once.
+func documentFinder(tasksDir, dir string, docs []string) func(*documentPath) bool {
+	found := map[string][]string{dir: docs}
+	return func(p *documentPath) bool {
+		files, ok := found[p.dir]
+		if !ok {
+			taskDir := filepath.Join(tasksDir, p.dir)
+			if t, err := task.ReadTask(taskDir); err == nil {
+				files = task.AllDocuments(taskDir, t)
+			}
+			found[p.dir] = files
+		}
+		return slices.Contains(files, p.file)
+	}
 }
 
 // checklistOf returns the Checklist of the document file of the task t to mark, or nil when

@@ -1,8 +1,12 @@
 package task
 
 import (
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
+	"strings"
 )
 
 // Documents returns the file names of the task's documents which exist, in the order
@@ -29,6 +33,61 @@ func Documents(taskDir string, t *Task) []string {
 		}
 	}
 	return files
+}
+
+// AllDocuments returns every Markdown and HTML file under the task's directory taskDir, as
+// paths relative to it separated by slashes: the documents Documents returns first, and then
+// the others in the order of their paths. The others are among the files Fingerprint counts,
+// so that adding or removing one changes the fingerprint.
+func AllDocuments(taskDir string, t *Task) []string {
+	files := Documents(taskDir, t)
+	known := make([]fs.FileInfo, 0, len(files))
+	for _, name := range files {
+		// A symbolic link isn't followed, so that the file it points to is listed too.
+		if info, err := os.Lstat(filepath.Join(taskDir, name)); err == nil {
+			known = append(known, info)
+		}
+	}
+	others := []string{}
+	_ = filepath.WalkDir(taskDir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return walkDirAction(p, taskDir, d, err)
+		}
+		if !IsMarkdown(p) && !IsHTML(p) {
+			return nil
+		}
+		info, ok := countedFile(d)
+		if !ok {
+			return nil
+		}
+		// The files are compared rather than their names, because Documents returns README.md
+		// for Readme.md on a case-insensitive file system.
+		if slices.ContainsFunc(known, func(k fs.FileInfo) bool { return os.SameFile(k, info) }) {
+			return nil
+		}
+		rel, err := filepath.Rel(taskDir, p)
+		if err != nil {
+			return nil //nolint:nilerr // a file whose path can't be made relative is skipped
+		}
+		others = append(others, filepath.ToSlash(rel))
+		return nil
+	})
+	slices.Sort(others)
+	return append(files, others...)
+}
+
+// IsMarkdown reports whether name is the name of a Markdown file.
+func IsMarkdown(name string) bool {
+	return hasExt(name, ".md", ".markdown")
+}
+
+// IsHTML reports whether name is the name of an HTML file.
+func IsHTML(name string) bool {
+	return hasExt(name, ".html", ".htm")
+}
+
+func hasExt(name string, exts ...string) bool {
+	return slices.Contains(exts, strings.ToLower(path.Ext(filepath.ToSlash(name))))
 }
 
 // IsMainDocument reports whether name, one of the names Documents returns, is the task's

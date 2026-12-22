@@ -133,10 +133,10 @@ func TestBrowserHistory(t *testing.T) { //nolint:funlen,maintidx,cyclop // one s
 		p := openPanel(t, t, b, "?task=alpha")
 		p.checkAdded("documents", 0, func() {
 			p.waitPanel("opened", shows("Alpha main"))
-			p.clickTab("pr-explanation.md")
-			p.waitPanel("tab", shows("Alpha PR"))
-			p.clickTab("alpha.md")
-			p.waitPanel("first tab", shows("Alpha main"))
+			p.chooseDoc("pr-explanation.md")
+			p.waitPanel("chosen", shows("Alpha PR"))
+			p.chooseDoc("alpha.md")
+			p.waitPanel("first document", shows("Alpha main"))
 			p.clickLink("details")
 			p.waitPanel("link", shows("Alpha details"))
 			p.clickDocs("alpha")
@@ -145,8 +145,8 @@ func TestBrowserHistory(t *testing.T) { //nolint:funlen,maintidx,cyclop // one s
 		p.waitPanel("beta", shows("Beta main"))
 		p.goHistory(-1)
 		s := p.waitPanel("back", showsTask("alpha", "details.md", "Alpha details"))
-		if s.Active != "details.md" {
-			t.Errorf("the active tab is %q", s.Active)
+		if s.Shown != "details.md" {
+			t.Errorf("the document shown is %q", s.Shown)
 		}
 	})
 
@@ -169,7 +169,7 @@ func TestBrowserHistory(t *testing.T) { //nolint:funlen,maintidx,cyclop // one s
 		release := sync.OnceFunc(p.srv.holdPath("/tasks/alpha/docs"))
 		defer release()
 		p.goHistory(1)
-		p.waitPanel("loading", func(s *panelState) bool { return s.Name == "alpha" && len(s.Tabs) == 0 })
+		p.waitPanel("loading", func(s *panelState) bool { return s.Name == "alpha" && len(s.Docs) == 0 })
 		p.goHistory(-2)
 		p.waitPanel("loading details", func(s *panelState) bool { return s.URLDoc != nil && *s.URLDoc == "details.md" })
 		release()

@@ -161,7 +161,7 @@ func TestRenderMarkdown(t *testing.T) { //nolint:funlen // one case per row
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := renderMarkdown("my-task", []byte(tt.src), nil)
+			got, err := renderMarkdown(&documentPath{dir: "my-task", file: "my-task.md"}, []byte(tt.src), noDocument, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -189,6 +189,57 @@ func TestStripHTMLComments(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			if diff := cmp.Diff(tt.want, string(stripHTMLComments([]byte(tt.src)))); diff != "" {
+				t.Errorf("(-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func noDocument(*documentPath) bool { return false }
+
+func TestDocumentLink(t *testing.T) {
+	t.Parallel()
+	docs := map[documentPath]bool{
+		{dir: "my-task", file: "notes.md"}:              true,
+		{dir: "my-task", file: "page.html"}:             true,
+		{dir: "my-task", file: "sub/a.md"}:              true,
+		{dir: "my-task", file: "été 1.md"}:              true,
+		{dir: "other", file: "sub/pr-explanation.html"}: true,
+		{dir: "..", file: "x.md"}:                       true,
+		{dir: ".hidden", file: "x.md"}:                  true,
+	}
+	tests := []struct {
+		name string
+		file string
+		dest string
+		want *documentPath
+	}{
+		{name: "another name", file: "my-task.md", dest: "notes.md#x", want: &documentPath{dir: "my-task", file: "notes.md"}},
+		{name: "HTML", file: "my-task.md", dest: "./page.html", want: &documentPath{dir: "my-task", file: "page.html"}},
+		{name: "in a sub directory", file: "my-task.md", dest: "sub/a.md", want: &documentPath{dir: "my-task", file: "sub/a.md"}},
+		{name: "escaped", file: "my-task.md", dest: "%C3%A9t%C3%A9%201.md", want: &documentPath{dir: "my-task", file: "été 1.md"}},
+		{name: "not escaped", file: "my-task.md", dest: "été 1.md", want: &documentPath{dir: "my-task", file: "été 1.md"}},
+		{name: "in a sub directory of another task", file: "my-task.md", dest: "../other/sub/pr-explanation.html", want: &documentPath{dir: "other", file: "sub/pr-explanation.html"}},
+		{name: "from a sub directory to its parent", file: "sub/a.md", dest: "../notes.md", want: &documentPath{dir: "my-task", file: "notes.md"}},
+		{name: "from a sub directory to another task", file: "sub/a.md", dest: "../../other/details.md", want: &documentPath{dir: "other", file: "details.md"}},
+		{name: "a known name which doesn't exist", file: "my-task.md", dest: "details.md", want: &documentPath{dir: "my-task", file: "details.md"}},
+		{name: "a known name in a sub directory which doesn't exist", file: "sub/a.md", dest: "details.md"},
+		{name: "another name which doesn't exist", file: "my-task.md", dest: "docs/install.md"},
+		{name: "out of the tasks directory", file: "my-task.md", dest: "../../x.md"},
+		{name: "out of the tasks directory, escaped", file: "my-task.md", dest: "%2E%2E/%2E%2E/x.md"},
+		{name: "a hidden directory", file: "my-task.md", dest: "../.hidden/x.md"},
+		{name: "a task", file: "my-task.md", dest: "../other"},
+		{name: "an absolute path", file: "my-task.md", dest: "/notes.md"},
+		{name: "a broken escape", file: "my-task.md", dest: "%zz.md"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := &docRenderer{
+				current: &documentPath{dir: "my-task", file: tt.file},
+				exists:  func(p *documentPath) bool { return docs[*p] },
+			}
+			if diff := cmp.Diff(tt.want, r.documentLink(tt.dest), cmp.AllowUnexported(documentPath{})); diff != "" {
 				t.Errorf("(-want +got):\n%s", diff)
 			}
 		})

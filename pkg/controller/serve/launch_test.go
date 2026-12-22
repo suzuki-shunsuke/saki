@@ -488,6 +488,7 @@ func TestLaunchRejected(t *testing.T) {
 		want        int
 	}{
 		{name: "another origin", body: `{"text":"x"}`, contentType: "application/json", origin: "http://evil.example.com", want: http.StatusForbidden},
+		{name: "a sandboxed document", body: `{"text":"x"}`, contentType: "application/json", origin: "null", want: http.StatusForbidden},
 		{name: "form", body: "text=x", contentType: "application/x-www-form-urlencoded", want: http.StatusForbidden},
 		{name: "invalid JSON", body: `{`, contentType: "application/json", want: http.StatusBadRequest},
 		{name: "unknown kind", body: `{"text":"x","kind":"deploy"}`, contentType: "application/json", want: http.StatusBadRequest},
@@ -666,6 +667,7 @@ func TestParentRejected(t *testing.T) {
 		want        int
 	}{
 		{name: "another origin", body: `{"task":"one"}`, contentType: "application/json", origin: "http://evil.example.com", want: http.StatusForbidden},
+		{name: "a sandboxed document", body: `{"task":"one"}`, contentType: "application/json", origin: "null", want: http.StatusForbidden},
 		{name: "form", body: "task=one", contentType: "application/x-www-form-urlencoded", want: http.StatusForbidden},
 		{name: "invalid JSON", body: `{`, contentType: "application/json", want: http.StatusBadRequest},
 		{name: "no task", body: `{}`, contentType: "application/json", want: http.StatusBadRequest},
