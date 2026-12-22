@@ -26,8 +26,8 @@ const FileName = "task.yaml"
 // is managed with the pr-review flow rather than dev-flow.
 const TypePRReview = "pr-review"
 
-// TypeProject is the type of a project, which groups tasks for a goal. A task belongs to a
-// project by naming it in its project.
+// TypeProject is the type of a project, which groups tasks for a goal. A task is a row of the
+// Checklist of a project by naming the project in its parent.
 const TypeProject = "project"
 
 // TypeItem is the type of an item, a row of a project's Checklist without a task, such as
@@ -45,9 +45,7 @@ type Task struct {
 	// column of the Checklist of the project the task belongs to.
 	StatusDetail string `yaml:"status_detail"`
 	// DueDate is the due date as YYYY-MM-DD, or empty if not decided.
-	DueDate string `yaml:"due_date"`
-	// Project is the task id of the project the task belongs to, or empty if none.
-	Project string   `yaml:"project"`
+	DueDate string   `yaml:"due_date"`
 	Tags    []string `yaml:"tags"`
 	// Assignees are the GitHub logins of the people in charge of the task.
 	Assignees []string `yaml:"assignees"`
@@ -58,14 +56,16 @@ type Task struct {
 	// ParentSession is the ID of the Claude Code session that created the task for another
 	// task, such as from its Follow-ups, or empty if none. saki serve's parent button opens it,
 	// but its open button doesn't, and no events are sent to it.
-	ParentSession string   `yaml:"parent_session"`
-	ParentTask    string   `yaml:"parent_task"`
-	SubTasks      []string `yaml:"sub_tasks"`
-	DerivedFrom   string   `yaml:"derived_from"`
-	DerivedTasks  []string `yaml:"derived_tasks"`
-	Repositories  []string `yaml:"repositories"`
-	Issues        []string `yaml:"issues"`
-	PullRequests  []string `yaml:"pull_requests"`
+	ParentSession string `yaml:"parent_session"`
+	// Parent is the task id of the parent of the task, or empty if none. When the parent is a
+	// project, the task is a row of the project's Checklist; otherwise the task is a sub task
+	// of the parent. The parent has no list of its children: they're found by their parent.
+	Parent       string   `yaml:"parent"`
+	DerivedFrom  string   `yaml:"derived_from"`
+	DerivedTasks []string `yaml:"derived_tasks"`
+	Repositories []string `yaml:"repositories"`
+	Issues       []string `yaml:"issues"`
+	PullRequests []string `yaml:"pull_requests"`
 
 	// Dir is the task's directory name. It isn't read from task.yaml.
 	Dir string `yaml:"-"`

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gofrs/flock"
@@ -83,79 +84,63 @@ func (c *Controller) warn(msg string) {
 }
 
 // projectsToUpdate returns the projects to generate after the task changed from before to
-// after: the projects of the task and of the tasks it's a sub task of, before and after, the
-// task itself if it's a project, and the projects above them. before is nil for a new task.
+// after: the projects found by following parent up from the task's parent before and after,
+// and from the task itself if it's a project, the deepest first. before is nil for a new task.
+// A parent which isn't found is a warning only on the way up from after: a write that moves
+// a task away from a missing parent isn't warned about.
 func projectsToUpdate(p *task.Projects, id string, before, after *task.Task, warn func(string)) []string {
-	var starts []string
-	var parents []string
-	for _, t := range []*task.Task{before, after} {
-		if t == nil {
-			continue
-		}
-		starts = append(starts, t.Project)
-		parents = append(parents, t.ParentTask)
-	}
-	parents = append(parents, p.SubTaskOf(id)...)
-	starts = append(starts, projectsOfParents(p, parents)...)
-	if after.Type == task.TypeProject {
-		starts = append(starts, id)
-	}
-	return withAncestors(p, starts, warn)
-}
-
-// projectsOfParents follows parent_task and sub_tasks up from the tasks ids, and returns the
-// projects of the first tasks with project.
-func projectsOfParents(p *task.Projects, ids []string) []string {
-	var projects []string
-	visited := map[string]bool{}
-	queue := slices.Clone(ids)
-	for len(queue) > 0 {
-		id := queue[0]
-		queue = queue[1:]
-		if id == "" || visited[id] {
-			continue
-		}
-		visited[id] = true
-		t := p.Task(id)
-		if t == nil {
-			continue
-		}
-		if t.Project != "" {
-			projects = append(projects, t.Project)
-			continue
-		}
-		queue = append(queue, t.ParentTask)
-		queue = append(queue, p.SubTaskOf(id)...)
-	}
-	return projects
-}
-
-// withAncestors returns the projects ids and the projects above them, the deepest first.
-// An id which isn't found or isn't a project is left out with a warning, and isn't followed
-// up.
-func withAncestors(p *task.Projects, ids []string, warn func(string)) []string {
 	set := map[string]bool{}
-	for _, id := range ids {
-		chain := map[string]bool{}
-		for cur := id; cur != "" && !set[cur]; {
-			t := p.Task(cur)
-			if t == nil {
-				warn(fmt.Sprintf("the project %s isn't found", cur))
-				break
-			}
-			if t.Type != task.TypeProject {
-				warn(fmt.Sprintf("%s is given as a project but its type is %s", cur, strconv.Quote(t.Type)))
-				break
-			}
-			set[cur] = true
-			chain[cur] = true
-			if chain[t.Project] {
-				warn("the projects are in a cycle at " + t.Project)
-				break
-			}
-			cur = t.Project
-		}
+	if before != nil {
+		addProjectsAbove(p, id, before.Parent, set, nil)
 	}
+	addProjectsAbove(p, id, after.Parent, set, warn)
+	if after.Type == task.TypeProject {
+		set[id] = true
+	}
+	return sortByDepth(p, set)
+}
+
+// projectsFrom returns the project id and the projects above it, the deepest first.
+func projectsFrom(p *task.Projects, id string, warn func(string)) []string {
+	set := map[string]bool{id: true}
+	t := p.Task(id)
+	if t != nil {
+		addProjectsAbove(p, id, t.Parent, set, warn)
+	}
+	return sortByDepth(p, set)
+}
+
+// addProjectsAbove follows parent up from parent, the parent of the task child, and adds the
+// projects on the way to set. A parent which isn't found and a cycle stop the walk, with a
+// warning when warn isn't nil.
+func addProjectsAbove(p *task.Projects, child, parent string, set map[string]bool, warn func(string)) {
+	visited := map[string]bool{child: true}
+	for cur := parent; cur != ""; {
+		if visited[cur] {
+			if warn != nil {
+				warn("the tasks are in a cycle of parents at " + cur)
+			}
+			return
+		}
+		visited[cur] = true
+		t := p.Task(cur)
+		if t == nil {
+			if warn != nil {
+				warn(fmt.Sprintf("the parent %s of %s isn't found", cur, child))
+			}
+			return
+		}
+		if t.Type == task.TypeProject {
+			set[cur] = true
+		}
+		child, cur = cur, t.Parent
+	}
+}
+
+// sortByDepth returns the ids in set, the deepest first: the ones with more tasks above them
+// by parent, counting the tasks which aren't projects, come first, so that a project is
+// generated after the projects below it. Ties are ordered by the ids.
+func sortByDepth(p *task.Projects, set map[string]bool) []string {
 	projects := make([]string, 0, len(set))
 	depths := make(map[string]int, len(set))
 	for id := range set {
@@ -166,20 +151,17 @@ func withAncestors(p *task.Projects, ids []string, warn func(string)) []string {
 		if depths[a] != depths[b] {
 			return depths[b] - depths[a]
 		}
-		if a < b {
-			return -1
-		}
-		return 1
+		return strings.Compare(a, b)
 	})
 	return projects
 }
 
-// depth returns the number of the projects above the project id.
+// depth returns the number of the tasks above the task id by parent.
 func depth(p *task.Projects, id string) int {
 	visited := map[string]bool{id: true}
 	n := 0
-	for t := p.Task(id); t != nil && t.Project != "" && !visited[t.Project]; t = p.Task(t.Project) {
-		visited[t.Project] = true
+	for t := p.Task(id); t != nil && t.Parent != "" && !visited[t.Parent]; t = p.Task(t.Parent) {
+		visited[t.Parent] = true
 		n++
 	}
 	return n
@@ -238,7 +220,7 @@ func (c *Controller) UpdateProject(id string) error {
 			return fmt.Errorf("%s isn't a project: its type is %s", id, strconv.Quote(t.Type))
 		}
 		var errs []error
-		for _, pid := range withAncestors(p, []string{id}, c.warn) {
+		for _, pid := range projectsFrom(p, id, c.warn) {
 			if err := c.updateProject(p, pid, pid == id); err != nil {
 				errs = append(errs, err)
 			}

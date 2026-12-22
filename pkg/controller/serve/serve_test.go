@@ -266,7 +266,7 @@ description: '<b>"quoted" & more</b>'
 type: project
 status: in-review
 assignees: [octocat, hubot]
-project: parent
+parent: parent
 tags: [saki, web]
 repositories: [https://github.com/suzuki-shunsuke/saki]
 issues: [https://github.com/suzuki-shunsuke/saki/issues/1#issuecomment-2]
@@ -275,7 +275,7 @@ pull_requests: [https://github.com/suzuki-shunsuke/saki/pull/105, https://github
 	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, nil, nil)
 	body := getIndex(h).Body.String()
 	for _, want := range []string{
-		`<input type="search" id="search" placeholder="Search the name, description, and documents, or filter by type:, status:, assignee:, project:, tag:, repo:, issue:, pr:, bookmark:" aria-label="Search the name, description, and documents, or filter by type:, status:, assignee:, project:, tag:, repo:, issue:, pr:, bookmark:" autocomplete="off">`,
+		`<input type="search" id="search" placeholder="Search the name, description, and documents, or filter by type:, status:, assignee:, parent:, tag:, repo:, issue:, pr:, bookmark:" aria-label="Search the name, description, and documents, or filter by type:, status:, assignee:, parent:, tag:, repo:, issue:, pr:, bookmark:" autocomplete="off">`,
 		`<span id="search-count" aria-live="polite"></span>`,
 		// The button to save the query and the dropdown of the saved queries, hidden until a
 		// query is saved.
@@ -320,8 +320,8 @@ func TestHandlerColumnOrder(t *testing.T) {
 		got = append(got, m[1])
 	}
 	want := []string{
-		"name", "description", "type", "status", "due_date", "assignees", "project", "updated_at", "tags", "parent_task",
-		"sub_tasks", "derived_from", "derived_tasks", "repositories", "issues", "pull_requests", "session", "parent_session",
+		"name", "description", "type", "status", "due_date", "assignees", "parent", "updated_at", "tags",
+		"derived_from", "derived_tasks", "repositories", "issues", "pull_requests", "session", "parent_session",
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("columns (-want +got):\n%s", diff)

@@ -40,11 +40,6 @@ func (p *Projects) Task(id string) *Task {
 	return p.byID[id]
 }
 
-// SubTaskOf returns the ids of the tasks having id in their sub_tasks.
-func (p *Projects) SubTaskOf(id string) []string {
-	return p.cl.subTaskOf[id]
-}
-
 // ProjectUpdate is the result of generating a project.
 type ProjectUpdate struct {
 	ID string

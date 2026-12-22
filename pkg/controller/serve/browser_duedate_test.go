@@ -186,7 +186,7 @@ func TestBrowserDueDate(t *testing.T) { //nolint:funlen,gocognit,cyclop // one s
 		p := openDueDate(t, t, b)
 		p.clickEdit("a")
 		// Another command changes the due date while it's edited.
-		writeTask(t, p.dir, "a", "name: a\ndescription: task a\ntype: implementation\nstatus: draft\nproject: proj\ndue_date: \"2027-03-03\"\n")
+		writeTask(t, p.dir, "a", "name: a\ndescription: task a\ntype: implementation\nstatus: draft\nparent: proj\ndue_date: \"2027-03-03\"\n")
 		updateProject(t, p.dir)
 		p.setInput("2027-04-04")
 		p.clickEditor("due-date-save")
@@ -203,7 +203,7 @@ func TestBrowserDueDate(t *testing.T) { //nolint:funlen,gocognit,cyclop // one s
 		t.Parallel()
 		p := openDueDate(t, t, b)
 		p.clickEdit("a")
-		writeTask(t, p.dir, "b", "name: b\ndescription: item b\ntype: item\nstatus: not-started\nproject: proj\ndue_date: \"2027-01-01\"\n")
+		writeTask(t, p.dir, "b", "name: b\ndescription: item b\ntype: item\nstatus: not-started\nparent: proj\ndue_date: \"2027-01-01\"\n")
 		updateProject(t, p.dir)
 		time.Sleep(10 * panelInterval)
 		if s := p.checklist(); s.Editing != "a" || strings.Join(s.Rows, ",") != "a=<editing>,c=TBD,b=" {
@@ -219,7 +219,7 @@ func TestBrowserDueDate(t *testing.T) { //nolint:funlen,gocognit,cyclop // one s
 		t.Parallel()
 		p := openDueDate(t, t, b)
 		release := p.srv.holdPath("/tasks/proj/docs/proj.md")
-		writeTask(t, p.dir, "b", "name: b\ndescription: item b\ntype: item\nstatus: not-started\nproject: proj\ndue_date: \"2027-01-01\"\n")
+		writeTask(t, p.dir, "b", "name: b\ndescription: item b\ntype: item\nstatus: not-started\nparent: proj\ndue_date: \"2027-01-01\"\n")
 		updateProject(t, p.dir)
 		// Let the automatic update reach the held request of the document.
 		time.Sleep(5 * panelInterval)
@@ -277,7 +277,7 @@ func TestBrowserDueDate(t *testing.T) { //nolint:funlen,gocognit,cyclop // one s
 		t.Parallel()
 		p := openDueDate(t, t, b)
 		// task.yaml changed without generating the Checklist again.
-		writeTask(t, p.dir, "a", "name: a\ndescription: task a\ntype: implementation\nstatus: draft\nproject: proj\ndue_date: \"2027-03-01\"\n")
+		writeTask(t, p.dir, "a", "name: a\ndescription: task a\ntype: implementation\nstatus: draft\nparent: proj\ndue_date: \"2027-03-01\"\n")
 		s := p.waitChecklist("stale", func(s *checklistState) bool { return s.Stale != "" })
 		if s.Buttons != 0 || !strings.Contains(s.Stale, "saki task update-project proj") {
 			t.Errorf("a Checklist out of sync: %+v", s)

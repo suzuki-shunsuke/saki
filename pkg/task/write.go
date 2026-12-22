@@ -32,9 +32,7 @@ const (
 	KeyAssignees     = "assignees"
 	KeySession       = "session"
 	KeyParentSession = "parent_session"
-	KeyProject       = "project"
-	KeyParentTask    = "parent_task"
-	KeySubTasks      = "sub_tasks"
+	KeyParent        = "parent"
 	KeyDerivedFrom   = "derived_from"
 	KeyDerivedTasks  = "derived_tasks"
 	KeyRepositories  = "repositories"
@@ -45,7 +43,7 @@ const (
 // Keys are the keys of task.yaml, in the order a new task.yaml has them.
 var Keys = []string{ //nolint:gochecknoglobals
 	KeyName, KeyDescription, KeyType, KeyStatus, KeyStatusDetail, KeyDueDate, KeyTags, KeyAssignees, KeySession, KeyParentSession,
-	KeyProject, KeyParentTask, KeySubTasks, KeyDerivedFrom, KeyDerivedTasks,
+	KeyParent, KeyDerivedFrom, KeyDerivedTasks,
 	KeyRepositories, KeyIssues, KeyPullRequests,
 }
 
@@ -256,7 +254,7 @@ func normalize(t *Task) *Task {
 	c.Dir = ""
 	c.UpdatedAt = time.Time{}
 	for _, p := range []*[]string{
-		&c.Tags, &c.Assignees, &c.SubTasks, &c.DerivedTasks, &c.Repositories, &c.Issues, &c.PullRequests,
+		&c.Tags, &c.Assignees, &c.DerivedTasks, &c.Repositories, &c.Issues, &c.PullRequests,
 	} {
 		if len(*p) == 0 {
 			*p = nil
@@ -270,7 +268,6 @@ func clone(t *Task) *Task {
 	c := *t
 	c.Tags = slices.Clone(t.Tags)
 	c.Assignees = slices.Clone(t.Assignees)
-	c.SubTasks = slices.Clone(t.SubTasks)
 	c.DerivedTasks = slices.Clone(t.DerivedTasks)
 	c.Repositories = slices.Clone(t.Repositories)
 	c.Issues = slices.Clone(t.Issues)
@@ -312,8 +309,7 @@ var scalarFields = map[string]func(t *Task) *string{ //nolint:gochecknoglobals
 	KeyStatus:        func(t *Task) *string { return &t.Status },
 	KeyStatusDetail:  func(t *Task) *string { return &t.StatusDetail },
 	KeyDueDate:       func(t *Task) *string { return &t.DueDate },
-	KeyProject:       func(t *Task) *string { return &t.Project },
-	KeyParentTask:    func(t *Task) *string { return &t.ParentTask },
+	KeyParent:        func(t *Task) *string { return &t.Parent },
 	KeyDerivedFrom:   func(t *Task) *string { return &t.DerivedFrom },
 	KeySession:       func(t *Task) *string { return &t.Session },
 	KeyParentSession: func(t *Task) *string { return &t.ParentSession },
@@ -331,8 +327,6 @@ func listField(t *Task, key string) (*[]string, bool) {
 		return &t.Tags, true
 	case KeyAssignees:
 		return &t.Assignees, true
-	case KeySubTasks:
-		return &t.SubTasks, true
 	case KeyDerivedTasks:
 		return &t.DerivedTasks, true
 	case KeyRepositories:

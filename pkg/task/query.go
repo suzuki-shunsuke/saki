@@ -42,7 +42,7 @@ type Condition struct {
 }
 
 // FieldKeys are the keys of the field conditions "<key>:<values>".
-var FieldKeys = []string{"type", "status", "assignee", "project", "tag", "repo", "issue", "pr", KeyBookmark} //nolint:gochecknoglobals
+var FieldKeys = []string{"type", "status", "assignee", KeyParent, "tag", "repo", "issue", "pr", KeyBookmark} //nolint:gochecknoglobals
 
 // KeyBookmark is the key of the field condition on whether the task is bookmarked. Its value
 // is "true" or "false". It isn't in task.yaml: the bookmarks are kept in a file of the person
@@ -107,6 +107,12 @@ func (q *Query) IsEmpty() bool {
 // Fields are the lowercase values each field key of a query matches for a task.
 type Fields map[string]map[string]struct{}
 
+// exactOnlySuffix is added to a field key to hold the values the key matches only when a
+// condition value is equal to them, not by prefix. parent has the task's own id there, so
+// that parent:foo finds foo with its children while parent:* finds only the tasks with a
+// parent.
+const exactOnlySuffix = "\x00exact"
+
 // Has reports whether the field key has the lowercase value v.
 func (f Fields) Has(key, v string) bool {
 	_, ok := f[key][v]
@@ -126,14 +132,15 @@ func SearchFields(t *Task) Fields {
 		return m
 	}
 	return Fields{
-		"type":     set(t.Type),
-		"status":   set(t.Status),
-		"assignee": set(t.Assignees...),
-		"project":  set(ProjectValues(t)...),
-		"tag":      set(t.Tags...),
-		"repo":     set(SearchURLs(t.Repositories)...),
-		"issue":    set(SearchURLs(t.Issues)...),
-		"pr":       set(SearchURLs(t.PullRequests)...),
+		"type":                      set(t.Type),
+		"status":                    set(t.Status),
+		"assignee":                  set(t.Assignees...),
+		KeyParent:                   set(t.Parent),
+		KeyParent + exactOnlySuffix: set(t.Dir),
+		"tag":                       set(t.Tags...),
+		"repo":                      set(SearchURLs(t.Repositories)...),
+		"issue":                     set(SearchURLs(t.Issues)...),
+		"pr":                        set(SearchURLs(t.PullRequests)...),
 	}
 }
 
@@ -149,11 +156,12 @@ func (f Fields) SetBookmark(bookmarked bool) {
 
 // Match reports whether the field key has a value matching the lowercase condition value v.
 // A v ending with "*" matches the values starting with v without that one "*", so "*" alone
-// matches any value. Any other v matches the value equal to it.
+// matches any value. Any other v matches the value equal to it, including the values the key
+// matches only exactly (parent matches the task's own id this way).
 func (f Fields) Match(key, v string) bool {
 	prefix, ok := strings.CutSuffix(v, "*")
 	if !ok {
-		return f.Has(key, v)
+		return f.Has(key, v) || f.Has(key+exactOnlySuffix, v)
 	}
 	for value := range f[key] {
 		if strings.HasPrefix(value, prefix) {

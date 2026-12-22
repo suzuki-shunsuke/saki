@@ -68,12 +68,13 @@ func TestQuery_MatchConditions(t *testing.T) {
 	t.Parallel()
 	tk := &task.Task{
 		Name: "foo", Type: "implementation", Status: "Done", Assignees: []string{"octocat"},
-		Project: "p1", Tags: []string{"saki"},
+		Parent: "p1", Tags: []string{"saki"},
 		Repositories: []string{"https://github.com/o/r"},
 		Issues:       []string{"https://github.com/o/r/issues/2"},
 		PullRequests: []string{"https://github.com/o/r/pull/1"},
 	}
-	project := &task.Task{Name: "proj", Type: task.TypeProject}
+	project := &task.Task{Name: "proj", Dir: "proj", Type: task.TypeProject}
+	renamed := &task.Task{Name: "old", Dir: "new"}
 	tests := []struct {
 		name  string
 		task  *task.Task
@@ -85,11 +86,15 @@ func TestQuery_MatchConditions(t *testing.T) {
 		{name: "no value", task: tk, query: "status:agent-impl", want: false},
 		{name: "excluded", task: tk, query: "-tag:saki", want: false},
 		{name: "not excluded", task: tk, query: "-tag:web", want: true},
-		{name: "every condition", task: tk, query: "assignee:octocat project:p2", want: false},
+		{name: "every condition", task: tk, query: "assignee:octocat parent:p2", want: false},
 		{name: "repo by the short form", task: tk, query: "repo:o/r", want: true},
 		{name: "pr by the URL", task: tk, query: "pr:https://github.com/o/r/pull/1", want: true},
 		{name: "issue by the short form", task: tk, query: "issue:o/r#2", want: true},
-		{name: "a project's own name", task: project, query: "project:proj", want: true},
+		{name: "the parent", task: tk, query: "parent:p1", want: true},
+		{name: "the task's own id", task: project, query: "parent:proj", want: true},
+		{name: "the task's own id is the directory, not name", task: renamed, query: "parent:new", want: true},
+		{name: "name isn't the task's own id", task: renamed, query: "parent:old", want: false},
+		{name: "the task's own id excluded", task: project, query: "-parent:proj", want: false},
 		{name: "empty type has no value", task: &task.Task{}, query: "-type:implementation", want: true},
 		{name: "prefix", task: tk, query: "status:do*", want: true},
 		{name: "prefix not matched", task: tk, query: "status:agent-*", want: false},
@@ -97,14 +102,17 @@ func TestQuery_MatchConditions(t *testing.T) {
 		{name: "prefix or exact value", task: tk, query: "status:agent-*,done", want: true},
 		{name: "prefix excluded", task: tk, query: "-tag:sa*", want: false},
 		{name: "prefix not excluded", task: tk, query: "-tag:web-*", want: true},
-		{name: "star alone matches any value", task: tk, query: "project:*", want: true},
+		{name: "star alone matches any value", task: tk, query: "parent:*", want: true},
+		{name: "star alone doesn't match the task's own id", task: project, query: "parent:*", want: false},
+		{name: "star alone excludes no parent", task: project, query: "-parent:*", want: true},
 		{name: "star alone without a value", task: &task.Task{}, query: "tag:*", want: false},
 		{name: "star alone excludes no value", task: &task.Task{}, query: "-tag:*", want: true},
 		{name: "star in the middle is a character", task: tk, query: "status:d*e", want: false},
 		{name: "only the last star is removed", task: tk, query: "status:do**", want: false},
 		{name: "repo by the prefix of the short form", task: tk, query: "repo:o/*", want: true},
 		{name: "pr by the prefix of the URL", task: tk, query: "pr:https://github.com/o/r/*", want: true},
-		{name: "a project's own name by the prefix", task: project, query: "project:pr*", want: true},
+		{name: "the task's own id isn't matched by the prefix", task: project, query: "parent:pr*", want: false},
+		{name: "the parent by the prefix", task: tk, query: "parent:p*", want: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

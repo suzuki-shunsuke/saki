@@ -27,9 +27,9 @@ func dueDateTasks(t *testing.T) string {
 	writeTask(t, dir, "proj", "name: proj\ntype: project\nstatus: not-started\n")
 	writeDoc(t, dir, "proj", "proj.md", projectDocSource)
 	writeDoc(t, dir, "proj", "details.md", projectDocSource)
-	writeTask(t, dir, "a", "name: a\ndescription: task a\ntype: implementation\nstatus: draft\nproject: proj\ndue_date: \"2027-02-01\"\n")
-	writeTask(t, dir, "b", "name: b\ndescription: item b\ntype: item\nstatus: not-started\nproject: proj\n")
-	writeTask(t, dir, "c", "name: c\ndescription: task c\ntype: implementation\nstatus: draft\nproject: proj\ndue_date: TBD\n")
+	writeTask(t, dir, "a", "name: a\ndescription: task a\ntype: implementation\nstatus: draft\nparent: proj\ndue_date: \"2027-02-01\"\n")
+	writeTask(t, dir, "b", "name: b\ndescription: item b\ntype: item\nstatus: not-started\nparent: proj\n")
+	writeTask(t, dir, "c", "name: c\ndescription: task c\ntype: implementation\nstatus: draft\nparent: proj\ndue_date: TBD\n")
 	writeTask(t, dir, "other", "name: other\ntype: implementation\nstatus: draft\n")
 	writeDoc(t, dir, "other", "other.md", projectDocSource)
 	updateProject(t, dir)
@@ -114,7 +114,7 @@ func TestServeDocChecklistNotEditable(t *testing.T) {
 	h := newDueDateHandler(t, dir)
 
 	// task.yaml changed without generating the Checklist again: it's out of sync.
-	writeTask(t, dir, "a", "name: a\ndescription: task a\ntype: implementation\nstatus: draft\nproject: proj\ndue_date: \"2027-03-01\"\n")
+	writeTask(t, dir, "a", "name: a\ndescription: task a\ntype: implementation\nstatus: draft\nparent: proj\ndue_date: \"2027-03-01\"\n")
 	if table, rows := checklistAttrs(t, h, "/tasks/proj/docs/proj.md"); table != "data-checklist-stale=proj" || rows != nil {
 		t.Errorf("out of sync: table = %q, rows = %v", table, rows)
 	}

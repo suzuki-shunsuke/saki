@@ -25,8 +25,10 @@ The query has the syntax of the search box of saki serve. It is split by spaces 
 compared ignoring case:
 
 - <key>:<a>,<b> keeps the tasks whose field has a or b, and -<key>:<a>,<b> the tasks whose
-  field has neither. The keys are type, status, assignee, project, tag, repo, issue, pr,
-  and bookmark. project: also matches a project's own name. repo:, issue:, and pr: match
+  field has neither. The keys are type, status, assignee, parent, tag, repo, issue, pr,
+  and bookmark. parent:<id> keeps the children of the task <id> (the tasks with <id> in
+  parent) and the task <id> itself; a value ending with "*" doesn't match the task's own id,
+  so parent:* keeps the tasks with a parent. repo:, issue:, and pr: match
   the URL or its short form, <owner>/<repo> or <owner>/<repo>#<number>. bookmark:true keeps
   the tasks bookmarked in saki serve, and bookmark:false the others. A condition without
   values, such as tag:, is ignored

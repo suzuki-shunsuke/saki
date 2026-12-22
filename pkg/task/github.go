@@ -34,17 +34,3 @@ func SearchURLs(urls []string) []string {
 	}
 	return values
 }
-
-// ProjectValues returns the values project: of a search query matches for t: the project
-// it belongs to, and its own name if it is a project, so that a project is found with its
-// tasks.
-func ProjectValues(t *Task) []string {
-	values := make([]string, 0, 2) //nolint:mnd
-	if t.Project != "" {
-		values = append(values, t.Project)
-	}
-	if t.Type == TypeProject && t.Name != "" {
-		values = append(values, t.Name)
-	}
-	return values
-}

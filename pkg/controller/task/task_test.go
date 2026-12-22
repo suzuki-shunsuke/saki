@@ -24,11 +24,9 @@ assignees:
   - octocat
 session: s1
 parent_session: ""
-project: ""
-parent_task: ""
-sub_tasks: [a]
+parent: ""
 derived_from: ""
-derived_tasks: []
+derived_tasks: [a]
 repositories: []
 issues: []
 pull_requests: []
@@ -126,7 +124,7 @@ func TestController_Create(t *testing.T) {
 	want := &task.Task{
 		Name: "foo", Description: "Fix X: when Y # Z", Type: "pr-review", Status: "doing",
 		Tags: []string{"a", "b"}, Assignees: []string{"octocat"}, Dir: "foo",
-		SubTasks: []string{}, DerivedTasks: []string{},
+		DerivedTasks: []string{},
 		Repositories: []string{}, Issues: []string{}, PullRequests: []string{},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
@@ -202,6 +200,7 @@ func TestController_Create_errors(t *testing.T) {
 		{name: "a path as the id", in: &ctrl.CreateInput{ID: "tasks/foo", Description: "d", Type: "implementation"}},
 		{name: "a line break in the id", in: &ctrl.CreateInput{ID: "foo\n", Description: "d", Type: "implementation"}},
 		{name: "an empty tag", in: &ctrl.CreateInput{ID: "foo", Description: "d", Type: "implementation", Tags: []string{""}}},
+		{name: "parent is the task itself", in: &ctrl.CreateInput{ID: "foo", Description: "d", Type: "implementation", Parent: "foo"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -298,6 +297,9 @@ func TestController_Set_errors(t *testing.T) {
 		{name: "a line break", in: &ctrl.SetInput{Key: "description", Value: "a\nb"}},
 		{name: "a list", in: &ctrl.SetInput{Key: "tags", Value: "a"}},
 		{name: "assignees", in: &ctrl.SetInput{Key: "assignees", Value: "a"}},
+		{name: "parent is the task itself", in: &ctrl.SetInput{Key: "parent", Value: "foo"}},
+		{name: "the removed key project", in: &ctrl.SetInput{Key: "project", Value: "p"}},
+		{name: "the removed key parent_task", in: &ctrl.SetInput{Key: "parent_task", Value: "p"}},
 		{name: "claude_sessions", in: &ctrl.SetInput{Key: "claude_sessions", Value: "a"}},
 		{name: "session", in: &ctrl.SetInput{Key: "session", Value: "a"}},
 		{name: "parent_session", in: &ctrl.SetInput{Key: "parent_session", Value: "a"}},
@@ -346,26 +348,26 @@ func TestController_Set_unknownType(t *testing.T) {
 func TestController_AddRemove(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, baseYAML)
-	if err := f.ctrl.Add("foo", "sub_tasks", []string{"a", "b", "c", "b"}); err != nil {
+	if err := f.ctrl.Add("foo", "derived_tasks", []string{"a", "b", "c", "b"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.ctrl.Remove("foo", "sub_tasks", []string{"a", "x"}); err != nil {
+	if err := f.ctrl.Remove("foo", "derived_tasks", []string{"a", "x"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := readTask(t, f.path).SubTasks; !cmp.Equal(got, []string{"b", "c"}) {
-		t.Errorf("sub_tasks = %v", got)
+	if got := readTask(t, f.path).DerivedTasks; !cmp.Equal(got, []string{"b", "c"}) {
+		t.Errorf("derived_tasks = %v", got)
 	}
-	if err := f.ctrl.Remove("foo", "sub_tasks", []string{"b", "c"}); err != nil {
+	if err := f.ctrl.Remove("foo", "derived_tasks", []string{"b", "c"}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(f.read(t), "\nsub_tasks: []\n") {
+	if !strings.Contains(f.read(t), "\nderived_tasks: []\n") {
 		t.Errorf("an empty list isn't []:\n%s", f.read(t))
 	}
-	wantOut := `added b, c to sub_tasks of foo
-sub_tasks of foo already has a
-removed a from sub_tasks of foo
-sub_tasks of foo doesn't have x
-removed b, c from sub_tasks of foo
+	wantOut := `added b, c to derived_tasks of foo
+derived_tasks of foo already has a
+removed a from derived_tasks of foo
+derived_tasks of foo doesn't have x
+removed b, c from derived_tasks of foo
 `
 	if diff := cmp.Diff(wantOut, f.stdout.String()); diff != "" {
 		t.Errorf("stdout (-want +got):\n%s", diff)
@@ -375,7 +377,7 @@ removed b, c from sub_tasks of foo
 func TestController_AddRemove_unchanged(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, baseYAML)
-	if err := f.ctrl.Add("foo", "sub_tasks", []string{"a"}); err != nil {
+	if err := f.ctrl.Add("foo", "derived_tasks", []string{"a"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.ctrl.Remove("foo", "tags", []string{"a"}); err != nil {
@@ -393,6 +395,7 @@ func TestController_AddRemove_errors(t *testing.T) {
 	}{
 		{name: "assignees", key: "assignees", values: []string{"a"}},
 		{name: "a scalar", key: "status", values: []string{"doing"}},
+		{name: "the removed key sub_tasks", key: "sub_tasks", values: []string{"a"}},
 		{name: "claude_sessions", key: "claude_sessions", values: []string{"a"}},
 		{name: "session", key: "session", values: []string{"a"}},
 		{name: "parent_session", key: "parent_session", values: []string{"a"}},
@@ -419,10 +422,10 @@ func TestController_SetSession(t *testing.T) {
 	f := newFixture(t, baseYAML)
 	steps := []*ctrl.SetSessionInput{
 		{ID: "foo", SessionID: "s2"},
-		{ID: "foo", SessionID: "p1", Parent: true},
+		{ID: "foo", SessionID: "p1", ParentSession: true},
 		{ID: "foo", SessionID: "s2"},
-		{ID: "foo", Parent: true, Clear: true, SessionID: "ignored"},
-		{ID: "foo", Parent: true, Clear: true},
+		{ID: "foo", ParentSession: true, Clear: true, SessionID: "ignored"},
+		{ID: "foo", ParentSession: true, Clear: true},
 		{ID: "foo", SessionID: "s3"},
 	}
 	for _, in := range steps {
@@ -455,7 +458,7 @@ func TestController_SetSession_unchanged(t *testing.T) {
 	}{
 		{name: "the same session", in: &ctrl.SetSessionInput{SessionID: "s1"}},
 		{name: "an empty session id", in: &ctrl.SetSessionInput{}, wantErr: true},
-		{name: "an empty parent session id", in: &ctrl.SetSessionInput{Parent: true}, wantErr: true},
+		{name: "an empty parent session id", in: &ctrl.SetSessionInput{ParentSession: true}, wantErr: true},
 		{name: "a tab", in: &ctrl.SetSessionInput{SessionID: "a\tb"}, wantErr: true},
 		{name: "unknown task", in: &ctrl.SetSessionInput{ID: "bar", SessionID: "s2"}, wantErr: true},
 	}

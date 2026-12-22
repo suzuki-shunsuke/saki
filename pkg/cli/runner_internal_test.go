@@ -307,7 +307,7 @@ func TestNewCommand_task(t *testing.T) {
 		{"task", "add", "--tasks-dir", tasksDir, "foo", "pull_requests", "https://github.com/o/r/pull/1"},
 		{"task", "remove", "--tasks-dir", tasksDir, "foo", "tags", "saki"},
 		{"task", "set-session", "--tasks-dir", tasksDir, "foo"},
-		{"task", "set-session", "--tasks-dir", tasksDir, "foo", "--parent", "--id", "p1"},
+		{"task", "set-session", "--tasks-dir", tasksDir, "foo", "--parent-session", "--id", "p1"},
 	}
 	for _, args := range steps {
 		if _, out, err := execute(t, args, env); err != nil {
@@ -322,7 +322,7 @@ func TestNewCommand_task(t *testing.T) {
 		Name: "foo", Description: "Fix X: when Y", Type: "project", Status: "in-progress",
 		Tags: []string{}, Assignees: []string{"octocat"},
 		Session: "s1", ParentSession: "p1",
-		SubTasks: []string{}, DerivedTasks: []string{}, Repositories: []string{}, Issues: []string{},
+		DerivedTasks: []string{}, Repositories: []string{}, Issues: []string{},
 		PullRequests: []string{"https://github.com/o/r/pull/1"}, Dir: "foo",
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
@@ -363,6 +363,33 @@ func TestNewCommand_taskSetSession(t *testing.T) {
 	}
 }
 
+// TestNewCommand_taskSetSessionParent checks that --parent of set-session, renamed to
+// --parent-session so that it isn't taken for the parent of create, is an unknown flag.
+func TestNewCommand_taskSetSessionParent(t *testing.T) {
+	t.Parallel()
+	tasksDir := filepath.Join(t.TempDir(), "tasks")
+	if err := os.Mkdir(tasksDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"CLAUDE_CODE_SESSION_ID": "s1", "SAKI_CACHE_DIR": t.TempDir()}
+	if _, out, err := execute(t, []string{"task", "create", "foo", "--tasks-dir", tasksDir, "--description", "foo"}, env); err != nil {
+		t.Fatalf("create: %v\n%s", err, out)
+	}
+	if _, out, err := execute(t, []string{"task", "set-session", "--tasks-dir", tasksDir, "--parent", "foo"}, env); err == nil || !strings.Contains(err.Error(), "unknown flag: --parent") {
+		t.Fatalf("set-session --parent: err = %v\n%s", err, out)
+	}
+	if _, out, err := execute(t, []string{"task", "set-session", "--tasks-dir", tasksDir, "--parent-session", "foo"}, env); err != nil {
+		t.Fatalf("set-session --parent-session: %v\n%s", err, out)
+	}
+	got, err := task.ReadTask(filepath.Join(tasksDir, "foo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ParentSession != "s1" || got.Session != "" {
+		t.Errorf("session %q, parent_session %q", got.Session, got.ParentSession)
+	}
+}
+
 // TestNewCommand_taskAddSession runs the removed add-session as before: its error tells
 // which command to use, and nothing is written.
 func TestNewCommand_taskAddSession(t *testing.T) {
@@ -379,7 +406,7 @@ func TestNewCommand_taskAddSession(t *testing.T) {
 	if err == nil {
 		t.Fatal("add-session: no error")
 	}
-	for _, want := range []string{"set-session <task id>", "set-session --parent <task id>"} {
+	for _, want := range []string{"set-session <task id>", "set-session --parent-session <task id>"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("add-session's error doesn't mention %q: %v\n%s", want, err, out)
 		}

@@ -73,9 +73,7 @@ type Result struct {
 	Status       string    `json:"status"`
 	Tags         []string  `json:"tags"`
 	Assignees    []string  `json:"assignees"`
-	Project      string    `json:"project"`
-	ParentTask   string    `json:"parent_task"`
-	SubTasks     []string  `json:"sub_tasks"`
+	Parent       string    `json:"parent"`
 	DerivedFrom  string    `json:"derived_from"`
 	DerivedTasks []string  `json:"derived_tasks"`
 	Repositories []string  `json:"repositories"`
@@ -269,9 +267,7 @@ func result(q *task.Query, tasksDir string, h *Hit) *Result {
 		Status:       t.Status,
 		Tags:         list(t.Tags),
 		Assignees:    list(t.Assignees),
-		Project:      t.Project,
-		ParentTask:   t.ParentTask,
-		SubTasks:     list(t.SubTasks),
+		Parent:       t.Parent,
 		DerivedFrom:  t.DerivedFrom,
 		DerivedTasks: list(t.DerivedTasks),
 		Repositories: list(t.Repositories),

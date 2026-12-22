@@ -42,9 +42,7 @@ status: todo # backlog, todo, doing
 tags: []
 assignees: [] # GitHub logins
 session: "" # <session id>
-project: ""
-parent_task: ""
-sub_tasks: []
+parent: ""
 derived_from: ""
 derived_tasks: []
 repositories: [a, b] # repos
@@ -80,9 +78,7 @@ status: todo # backlog, todo, doing
 tags: []
 assignees: [] # GitHub logins
 session: "" # <session id>
-project: ""
-parent_task: ""
-sub_tasks: []
+parent: ""
 derived_from: ""
 derived_tasks: []
 repositories: [a, b] # repos
@@ -99,8 +95,8 @@ pull_requests: []
 			src:  templateYAML,
 			update: func(tk *task.Task) []string {
 				tk.Description = `? x: "y" # z \ .inf`
-				tk.Project = ".inf"
-				return []string{task.KeyDescription, task.KeyProject}
+				tk.Parent = ".inf"
+				return []string{task.KeyDescription, task.KeyParent}
 			},
 			want: `name: foo
 description: "? x: \"y\" # z \\ .inf"
@@ -111,9 +107,7 @@ status: todo # backlog, todo, doing
 tags: []
 assignees: [] # GitHub logins
 session: "" # <session id>
-project: ".inf"
-parent_task: ""
-sub_tasks: []
+parent: ".inf"
 derived_from: ""
 derived_tasks: []
 repositories: [a, b] # repos
@@ -145,9 +139,7 @@ tags: []
 assignees: # GitHub logins
   - "octocat"
 session: "" # <session id>
-project: ""
-parent_task: ""
-sub_tasks: []
+parent: ""
 derived_from: ""
 derived_tasks: []
 repositories: # repos
@@ -221,11 +213,20 @@ status: doing
 			name: "a missing key is added to the end",
 			src:  "name: foo\nstatus: doing",
 			update: func(tk *task.Task) []string {
-				tk.Project = "bar"
+				tk.Parent = "bar"
 				tk.Status = "done"
-				return []string{task.KeyProject, task.KeyStatus}
+				return []string{task.KeyParent, task.KeyStatus}
 			},
-			want: "name: foo\nstatus: \"done\"\nproject: \"bar\"\n",
+			want: "name: foo\nstatus: \"done\"\nparent: \"bar\"\n",
+		},
+		{
+			name: "keys saki doesn't know, such as the removed project, parent_task, and sub_tasks, are kept",
+			src:  "name: foo\nproject: p\nparent_task: t\nsub_tasks:\n  - s\nparent: \"\"\n",
+			update: func(tk *task.Task) []string {
+				tk.Parent = "t"
+				return []string{task.KeyParent}
+			},
+			want: "name: foo\nproject: p\nparent_task: t\nsub_tasks:\n  - s\nparent: \"t\"\n",
 		},
 		{
 			name: "a key without a value",
@@ -346,9 +347,7 @@ assignees:
   - "octocat"
 session: ""
 parent_session: "p"
-project: ""
-parent_task: ""
-sub_tasks: []
+parent: ""
 derived_from: ""
 derived_tasks: []
 repositories:
