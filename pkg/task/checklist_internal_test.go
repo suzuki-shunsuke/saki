@@ -117,27 +117,20 @@ func TestDetail(t *testing.T) {
 func TestFindMarkers(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name        string
-		lines       []string
-		wantErr     error
-		wantLang    string
-		unknownLang string
-		start, end  int
+		name       string
+		lines      []string
+		wantErr    error
+		start, end int
 	}{
 		{
-			name:     "default lang",
-			lines:    []string{"a\n", "<!-- saki:checklist:start -->\n", "x\n", "<!-- saki:checklist:end -->\n"},
-			wantLang: LangEnglish, start: 1, end: 3,
+			name:  "no attributes",
+			lines: []string{"a\n", "<!-- saki:checklist:start -->\n", "x\n", "<!-- saki:checklist:end -->\n"},
+			start: 1, end: 3,
 		},
 		{
-			name:     "ja",
-			lines:    []string{"<!-- saki:checklist:start lang=ja -->\n", "<!-- saki:checklist:end -->\n"},
-			wantLang: LangJapanese, start: 0, end: 1,
-		},
-		{
-			name:     "unknown lang",
-			lines:    []string{"<!-- saki:checklist:start lang=fr -->\n", "<!-- saki:checklist:end -->\n"},
-			wantLang: LangEnglish, unknownLang: "fr", start: 0, end: 1,
+			name:  "attributes are ignored",
+			lines: []string{"<!-- saki:checklist:start lang=ja -->\n", "<!-- saki:checklist:end -->\n"},
+			start: 0, end: 1,
 		},
 		{
 			name: "markers in a code block are ignored",
@@ -145,7 +138,7 @@ func TestFindMarkers(t *testing.T) {
 				"```markdown\n", "<!-- saki:checklist:start -->\n", "<!-- saki:checklist:end -->\n", "```\n",
 				"<!-- saki:checklist:start -->\n", "<!-- saki:checklist:end -->\n",
 			},
-			wantLang: LangEnglish, start: 4, end: 5,
+			start: 4, end: 5,
 		},
 		{name: "no markers", lines: []string{"a\n"}, wantErr: ErrNoChecklistMarker},
 		{name: "no end", lines: []string{"<!-- saki:checklist:start -->\n"}, wantErr: errBrokenChecklistMarker},
@@ -169,8 +162,8 @@ func TestFindMarkers(t *testing.T) {
 			t.Errorf("%s: %v", tt.name, err)
 			continue
 		}
-		got := []any{m.start, m.end, m.lang, m.unknownLang}
-		want := []any{tt.start, tt.end, tt.wantLang, tt.unknownLang}
+		got := []int{m.start, m.end}
+		want := []int{tt.start, tt.end}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("%s: (-want +got):\n%s", tt.name, diff)
 		}
@@ -180,11 +173,11 @@ func TestFindMarkers(t *testing.T) {
 func TestReplaceChecklist(t *testing.T) {
 	t.Parallel()
 	src := "# P\n\n## Status\n\nnote\n\n<!-- saki:checklist:start lang=ja -->\nold\n<!-- saki:checklist:end -->\n\n## Goal\n"
-	got, _, err := replaceChecklist([]byte(src), func(lang string) string { return "table " + lang + "\n" })
+	got, err := replaceChecklist([]byte(src), "table\n")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "# P\n\n## Status\n\nnote\n\n<!-- saki:checklist:start lang=ja -->\n\ntable ja\n\n<!-- saki:checklist:end -->\n\n## Goal\n"
+	want := "# P\n\n## Status\n\nnote\n\n<!-- saki:checklist:start lang=ja -->\n\ntable\n\n<!-- saki:checklist:end -->\n\n## Goal\n"
 	if diff := cmp.Diff(want, string(got)); diff != "" {
 		t.Errorf("(-want +got):\n%s", diff)
 	}
@@ -212,9 +205,9 @@ func TestRenderTable(t *testing.T) {
 		{status: rowStatus{value: statusUnknown, raw: "doing"}, check: "B"},
 	}
 	want := "status | due date | check | status detail\n--- | --- | --- | ---\n" +
-		"⏳ 待ち | 2027-01-31 | [A](../a/a.md) | x\n" + //nolint:gosmopolitan
+		"⏳ Waiting | 2027-01-31 | [A](../a/a.md) | x\n" +
 		"❓ doing |  | B |\n"
-	if diff := cmp.Diff(want, renderTable(rows, LangJapanese)); diff != "" {
+	if diff := cmp.Diff(want, renderTable(rows)); diff != "" {
 		t.Errorf("(-want +got):\n%s", diff)
 	}
 }

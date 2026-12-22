@@ -13,17 +13,11 @@ import (
 )
 
 // The markers of the Checklist in a project's document. saki generates the lines between
-// them. The start marker may have attributes, such as lang=ja.
+// them. Attributes in the start marker are ignored.
 const (
 	checklistStartPrefix = "<!-- saki:checklist:start"
 	checklistEnd         = "<!-- saki:checklist:end -->"
 	commentEnd           = "-->"
-)
-
-// The languages of the labels of the Checklist.
-const (
-	LangEnglish  = "en"
-	LangJapanese = "ja"
 )
 
 // statusUnknown is the row status of a task whose status isn't one of the known values.
@@ -49,24 +43,14 @@ var statusEmojis = map[string]string{ //nolint:gochecknoglobals
 	statusUnknown:     "❓",
 }
 
-// statusLabels are the labels of the row statuses by language.
-var statusLabels = map[string]map[string]string{ //nolint:gochecknoglobals
-	LangEnglish: {
-		ProjectNotStarted: "Not started",
-		ProjectInProgress: "In progress",
-		ProjectBlocked:    "Blocked",
-		ProjectWaiting:    "Waiting",
-		ProjectCompleted:  "Completed",
-		ProjectCancelled:  "Cancelled",
-	},
-	LangJapanese: {
-		ProjectNotStarted: "未着手",  //nolint:gosmopolitan
-		ProjectInProgress: "進行中",  //nolint:gosmopolitan
-		ProjectBlocked:    "問題あり", //nolint:gosmopolitan
-		ProjectWaiting:    "待ち",   //nolint:gosmopolitan
-		ProjectCompleted:  "完了",   //nolint:gosmopolitan
-		ProjectCancelled:  "中止",   //nolint:gosmopolitan
-	},
+// statusLabels are the labels of the row statuses.
+var statusLabels = map[string]string{ //nolint:gochecknoglobals
+	ProjectNotStarted: "Not started",
+	ProjectInProgress: "In progress",
+	ProjectBlocked:    "Blocked",
+	ProjectWaiting:    "Waiting",
+	ProjectCompleted:  "Completed",
+	ProjectCancelled:  "Cancelled",
 }
 
 // countOrder is the order of the statuses in the counts of the rows, the ones that need
@@ -313,22 +297,22 @@ func escapeCell(s string) string {
 }
 
 // statusCell returns the status cell of a row.
-func statusCell(s rowStatus, lang string) string {
+func statusCell(s rowStatus) string {
 	if s.value == statusUnknown {
 		if s.raw == "" {
 			return statusEmojis[statusUnknown]
 		}
 		return statusEmojis[statusUnknown] + " " + escapeCell(s.raw)
 	}
-	return statusEmojis[s.value] + " " + statusLabels[lang][s.value]
+	return statusEmojis[s.value] + " " + statusLabels[s.value]
 }
 
 // renderTable returns the Markdown table of the rows.
-func renderTable(rows []*row, lang string) string {
+func renderTable(rows []*row) string {
 	var b strings.Builder
 	b.WriteString("status | due date | check | status detail\n--- | --- | --- | ---\n")
 	for _, r := range rows {
-		line := statusCell(r.status, lang) + " | " + escapeCell(r.dueDate) + " | " + r.check + " | " + r.detail
+		line := statusCell(r.status) + " | " + escapeCell(r.dueDate) + " | " + r.check + " | " + r.detail
 		b.WriteString(strings.TrimRight(line, " ") + "\n")
 	}
 	return b.String()
@@ -391,15 +375,12 @@ var (
 type checklistMarkers struct {
 	// start and end are the indexes of the lines of the markers.
 	start, end int
-	lang       string
-	// unknownLang is the value of lang which isn't supported, or empty.
-	unknownLang string
 }
 
 // findMarkers returns the place of the Checklist in the lines of a document. Markers in
 // code blocks are ignored.
 func findMarkers(lines []string) (*checklistMarkers, error) {
-	m := &checklistMarkers{start: -1, end: -1, lang: LangEnglish}
+	m := &checklistMarkers{start: -1, end: -1}
 	for _, i := range outsideCodeBlocks(lines) {
 		if err := m.scanLine(i, strings.TrimSpace(lines[i])); err != nil {
 			return nil, err
@@ -449,7 +430,6 @@ func (m *checklistMarkers) scanLine(i int, trimmed string) error {
 		return fmt.Errorf("%w: the start marker appears twice", errBrokenChecklistMarker)
 	}
 	m.start = i
-	m.parseAttrs(attrs)
 	return nil
 }
 
@@ -467,32 +447,17 @@ func (m *checklistMarkers) validate() error {
 	return nil
 }
 
-func (m *checklistMarkers) parseAttrs(attrs string) {
-	for attr := range strings.FieldsSeq(attrs) {
-		v, ok := strings.CutPrefix(attr, "lang=")
-		if !ok {
-			continue
-		}
-		if _, ok := statusLabels[v]; ok {
-			m.lang = v
-			continue
-		}
-		m.unknownLang = v
-	}
-}
-
-// replaceChecklist returns src with the lines between the markers replaced with the table
-// built by render for the language of the markers.
-func replaceChecklist(src []byte, render func(lang string) string) ([]byte, *checklistMarkers, error) {
+// replaceChecklist returns src with the lines between the markers replaced with table.
+func replaceChecklist(src []byte, table string) ([]byte, error) {
 	lines := strings.SplitAfter(string(src), "\n")
 	m, err := findMarkers(lines)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	body := "\n" + render(m.lang) + "\n"
+	body := "\n" + table + "\n"
 	out := slices.Concat(lines[:m.start+1], []string{body}, lines[m.end:])
 	if !strings.HasSuffix(lines[m.start], "\n") {
 		out[m.start] += "\n"
 	}
-	return []byte(strings.Join(out, "")), m, nil
+	return []byte(strings.Join(out, "")), nil
 }

@@ -102,6 +102,7 @@ const header = "status | due date | check | status detail\n--- | --- | --- | ---
 func TestController_Set_updatesProjects(t *testing.T) {
 	t.Parallel()
 	e := newProjectEnv(t)
+	// lang was once the language of the labels. It's ignored.
 	e.add(t, &task.Task{Dir: "top", Type: task.TypeProject, Status: "in-progress"}, projectDoc("Top", "ja"))
 	e.add(t, &task.Task{Dir: "child", Type: task.TypeProject, Status: "not-started", Parent: "top", DueDate: "2027-01-31", StatusDetail: "running"}, projectDoc("Child", ""))
 	e.add(t, &task.Task{Dir: "a", Type: task.TypeImplementation, Status: "draft", Parent: "child"}, "# Task A\n")
@@ -122,8 +123,8 @@ func TestController_Set_updatesProjects(t *testing.T) {
 	}
 	// The child project is generated before the top one, so the top one shows its new status.
 	wantTop := header +
-		"✅ 完了 | 2026-12-31 | [desc of c](../c/c.md) |\n" + //nolint:gosmopolitan
-		"🏃 進行中 | 2027-01-31 | [Child](../child/child.md) | running (⏳ 1 🏃 1)" //nolint:gosmopolitan
+		"✅ Completed | 2026-12-31 | [desc of c](../c/c.md) |\n" +
+		"🏃 In progress | 2027-01-31 | [Child](../child/child.md) | running (⏳ 1 🏃 1)"
 	if diff := cmp.Diff(wantTop, e.table(t, "top")); diff != "" {
 		t.Errorf("top (-want +got):\n%s", diff)
 	}
