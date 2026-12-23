@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/chromedp/cdproto/browser"
+	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
@@ -45,6 +46,11 @@ func openSlide(t *testing.T, b *testBrowser) *panelPage {
 		t.Fatal(err)
 	}
 	p.do(chromedp.EmulateViewport(1200, 800))
+	// Headless Chrome doesn't promise the focus to a tab, while the subtests open tabs in
+	// parallel.
+	if _, err := chromedp.Call(p.ctx, emulation.SetFocusEmulationEnabled, emulation.SetFocusEmulationEnabledParams{Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
 	p.waitFrame("opened", slideState, "1#1")
 	return p
 }
@@ -143,11 +149,15 @@ func TestBrowserSlide(t *testing.T) { //nolint:funlen // one scenario per subtes
 	t.Run("clicks", func(t *testing.T) {
 		t.Parallel()
 		p := openSlide(t, b)
-		// The first click moves the focus from the page into the slide, and doesn't turn it.
+		// A click while the slide doesn't have the focus, such as the first click into the
+		// panel, doesn't turn the page. Whether the click moves the focus into the iframe isn't
+		// checked: headless Chrome doesn't promise it, so the focus is moved by the test.
 		p.eval(`document.getElementById("doc-select").focus()`)
+		p.waitFrame("not focused", `document.hasFocus()`, "false")
 		p.clickSlide(0.8)
-		p.waitFrame("focused", `document.hasFocus()`, "true")
 		p.waitFrame("first click", slideState, "1#1")
+		p.eval(`document.querySelector("#doc-body iframe").focus()`)
+		p.waitFrame("focused", `document.hasFocus()`, "true")
 		p.clickSlide(0.8)
 		p.waitFrame("right", slideState, "2#2")
 		p.clickSlide(0.8)
