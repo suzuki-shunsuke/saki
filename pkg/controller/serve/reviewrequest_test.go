@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -340,5 +341,71 @@ func TestReviewRequester_noTasksDir(t *testing.T) {
 	e.checkLog(t, "level=ERROR", 1)
 	if _, err := os.Stat(e.dir); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the tasks directory was created: %v", err)
+	}
+}
+
+// countGitHub counts the queries, and returns out for each.
+type countGitHub struct {
+	out     string
+	queries atomic.Int32
+}
+
+func (g *countGitHub) Login(context.Context) (string, error) {
+	return "me", nil
+}
+
+func (g *countGitHub) GraphQL(context.Context, string) ([]byte, error) {
+	g.queries.Add(1)
+	return []byte(g.out), nil
+}
+
+// serveRequests runs saki serve outside herdr, with the events of pull requests turned off,
+// until done returns true or the time is up.
+func serveRequests(t *testing.T, gh serve.GitHub, tasksDir string, interval, limit time.Duration, done func() bool) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- serve.Serve(ctx, slog.New(slog.DiscardHandler), &serve.Param{
+			TasksDir:                  tasksDir,
+			GitHub:                    gh,
+			Assignee:                  func(context.Context) (string, error) { return "octocat", nil },
+			CacheDir:                  t.TempDir(),
+			ReviewRequestPollInterval: interval,
+		})
+	}()
+	for deadline := time.Now().Add(limit); !done() && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	if err := <-errCh; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// saki serve looks for the requests right after it starts, without herdr and with the events
+// of pull requests turned off.
+func TestServe_reviewRequest(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	at := time.Now().Add(-time.Hour).Format(time.RFC3339)
+	gh := &countGitHub{out: searchResponse(t, 1, prNode(requestedURL, "title", request{at, "me"}))}
+	created := func() bool {
+		_, err := task.ReadTask(filepath.Join(dir, requestedID))
+		return err == nil
+	}
+	serveRequests(t, gh, dir, time.Hour, 10*time.Second, created)
+	if !created() {
+		t.Error("the task of the review wasn't created")
+	}
+}
+
+func TestServe_reviewRequestOff(t *testing.T) {
+	t.Parallel()
+	gh := &countGitHub{out: searchResponse(t, 0)}
+	serveRequests(t, gh, t.TempDir(), 0, 300*time.Millisecond, func() bool { return false })
+	if n := gh.queries.Load(); n != 0 {
+		t.Errorf("GitHub was asked %d times, wanted none", n)
 	}
 }
