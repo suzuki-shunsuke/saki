@@ -45,7 +45,7 @@ tasks/
 A review is a kind of task: it sits in tasks/ beside the tasks of dev-flow, with `type: pr-review` in its task.yaml, so that `saki serve` lists it with the other tasks.
 
 - `task.yaml`: the review's metadata, created with `saki task create` (see "task.yaml")
-- `README.md`: the main document, generated from `saki skill show pr-review templates/review.md`. It summarizes the overview, specification, and review results, and is what the human reads first
+- `README.md`: the main document, generated from `saki skill show pr-review templates/review.md`. It summarizes the overview, specification, and review results, and is what the human reads first. In this document, `README.md` means this file in the review's directory, not the README of a repository
 - `details.md`: the record of primary information and decisions. Write the collected information (commands and the gist of their output, URLs of referenced issues, related pull requests, Slack threads, etc.), the evidence behind guesses, and for each finding of the agent's review whether it was adopted or rejected and why. Keep it separate from README.md because it tends to grow large
 - `pr-explanation.md`: the PR Explanation (see "PR Explanation")
 
