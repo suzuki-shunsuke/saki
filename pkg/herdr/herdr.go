@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// timeout limits each call of the herdr CLI, except StartAgent.
+// timeout limits each call of the herdr CLI New gives, except StartAgent.
 const timeout = 5 * time.Second
 
 // startMargin is how much longer than herdr's own timeout the process of "agent start" may
@@ -87,16 +87,18 @@ func (e *Error) Error() string {
 // Client calls the herdr CLI.
 type Client struct {
 	command string
+	// timeout limits each call of the herdr CLI. StartAgent may run longer (see StartAgent).
+	timeout time.Duration
 }
 
 // New creates a Client running the herdr command in PATH.
 func New() *Client {
-	return &Client{command: "herdr"}
+	return &Client{command: "herdr", timeout: timeout}
 }
 
 // ListAgents returns the agents herdr recognizes.
 func (c *Client) ListAgents(ctx context.Context) ([]Agent, error) {
-	out, err := c.run(ctx, timeout, "agent", "list")
+	out, err := c.run(ctx, c.timeout, "agent", "list")
 	if err != nil {
 		return nil, err
 	}
@@ -105,13 +107,13 @@ func (c *Client) ListAgents(ctx context.Context) ([]Agent, error) {
 
 // Focus brings the pane to the front in herdr.
 func (c *Client) Focus(ctx context.Context, paneID string) error {
-	_, err := c.run(ctx, timeout, "agent", "focus", paneID)
+	_, err := c.run(ctx, c.timeout, "agent", "focus", paneID)
 	return err
 }
 
 // ListTabs returns the tabs of all workspaces, in herdr's order.
 func (c *Client) ListTabs(ctx context.Context) ([]Tab, error) {
-	out, err := c.run(ctx, timeout, "tab", "list")
+	out, err := c.run(ctx, c.timeout, "tab", "list")
 	if err != nil {
 		return nil, err
 	}
@@ -120,13 +122,13 @@ func (c *Client) ListTabs(ctx context.Context) ([]Tab, error) {
 
 // FocusTab brings the tab to the front in herdr, switching to its workspace.
 func (c *Client) FocusTab(ctx context.Context, tabID string) error {
-	_, err := c.run(ctx, timeout, "tab", "focus", tabID)
+	_, err := c.run(ctx, c.timeout, "tab", "focus", tabID)
 	return err
 }
 
 // PaneWorkspace returns the workspace the pane belongs to.
 func (c *Client) PaneWorkspace(ctx context.Context, paneID string) (string, error) {
-	out, err := c.run(ctx, timeout, "pane", "get", paneID)
+	out, err := c.run(ctx, c.timeout, "pane", "get", paneID)
 	if err != nil {
 		return "", err
 	}
@@ -148,7 +150,7 @@ func (c *Client) PaneWorkspace(ctx context.Context, paneID string) (string, erro
 
 // ListWorkspaces returns the workspaces, in herdr's order.
 func (c *Client) ListWorkspaces(ctx context.Context) ([]Workspace, error) {
-	out, err := c.run(ctx, timeout, "workspace", "list")
+	out, err := c.run(ctx, c.timeout, "workspace", "list")
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +191,7 @@ func lowerASCII(b byte) byte {
 // CreateWorkspace creates a workspace labeled label, whose first tab has a shell in cwd, brings
 // it to the front, and returns the first tab and its pane.
 func (c *Client) CreateWorkspace(ctx context.Context, cwd, label string) (string, string, error) {
-	out, err := c.run(ctx, timeout, "workspace", "create", "--cwd", cwd, "--label", label, "--focus")
+	out, err := c.run(ctx, c.timeout, "workspace", "create", "--cwd", cwd, "--label", label, "--focus")
 	if err != nil {
 		return "", "", err
 	}
@@ -214,13 +216,13 @@ func (c *Client) CreateWorkspace(ctx context.Context, cwd, label string) (string
 
 // RenameTab sets the label of the tab.
 func (c *Client) RenameTab(ctx context.Context, tabID, label string) error {
-	_, err := c.run(ctx, timeout, "tab", "rename", tabID, label)
+	_, err := c.run(ctx, c.timeout, "tab", "rename", tabID, label)
 	return err
 }
 
 // TabLabel returns the label of the tab.
 func (c *Client) TabLabel(ctx context.Context, tabID string) (string, error) {
-	out, err := c.run(ctx, timeout, "tab", "get", tabID)
+	out, err := c.run(ctx, c.timeout, "tab", "get", tabID)
 	if err != nil {
 		return "", err
 	}
@@ -239,7 +241,7 @@ func (c *Client) TabLabel(ctx context.Context, tabID string) (string, error) {
 
 // GetPane returns where the pane is.
 func (c *Client) GetPane(ctx context.Context, paneID string) (*Pane, error) {
-	out, err := c.run(ctx, timeout, "pane", "get", paneID)
+	out, err := c.run(ctx, c.timeout, "pane", "get", paneID)
 	if err != nil {
 		return nil, err
 	}
@@ -277,7 +279,7 @@ func (c *Client) MovePaneToNewWorkspace(ctx context.Context, paneID, label, tabL
 
 // CreateTab creates a tab in the workspace, brings it to the front, and returns its pane.
 func (c *Client) CreateTab(ctx context.Context, workspaceID, cwd, label string) (string, error) {
-	out, err := c.run(ctx, timeout, "tab", "create", "--workspace", workspaceID, "--cwd", cwd, "--label", label, "--focus")
+	out, err := c.run(ctx, c.timeout, "tab", "create", "--workspace", workspaceID, "--cwd", cwd, "--label", label, "--focus")
 	if err != nil {
 		return "", err
 	}
@@ -300,7 +302,8 @@ func (c *Client) CreateTab(ctx context.Context, workspaceID, cwd, label string) 
 // StartAgent starts Claude Code named name in the pane with the arguments args, and waits
 // up to wait until it's ready for input. herdr is given the wait, because its default is
 // 30 seconds. herdr types the command line into the pane's shell, so args must not hold
-// anything the shell interprets.
+// anything the shell interprets. The process may run for wait and startMargin, or for the
+// Client's timeout if that is longer.
 func (c *Client) StartAgent(ctx context.Context, name, paneID string, wait time.Duration, args ...string) error {
 	cmdArgs := []string{
 		"agent", "start", name, "--kind", "claude", "--pane", paneID,
@@ -309,14 +312,14 @@ func (c *Client) StartAgent(ctx context.Context, name, paneID string, wait time.
 	if len(args) > 0 {
 		cmdArgs = append(append(cmdArgs, "--"), args...)
 	}
-	_, err := c.run(ctx, wait+startMargin, cmdArgs...)
+	_, err := c.run(ctx, max(wait+startMargin, c.timeout), cmdArgs...)
 	return err
 }
 
 // PaneAgent returns the agent herdr recognizes in the pane. Its Kind is empty when no
 // agent runs there, e.g. Claude Code exited and only the shell is left.
 func (c *Client) PaneAgent(ctx context.Context, paneID string) (*Agent, error) {
-	out, err := c.run(ctx, timeout, "pane", "get", paneID)
+	out, err := c.run(ctx, c.timeout, "pane", "get", paneID)
 	if err != nil {
 		return nil, err
 	}
@@ -345,7 +348,7 @@ func (c *Client) PaneAgent(ctx context.Context, paneID string) (*Agent, error) {
 // Prompt submits the text to the agent. target is the agent's name or the ID of the pane it
 // runs in. The text is one argument, without a shell.
 func (c *Client) Prompt(ctx context.Context, target, text string) error {
-	_, err := c.run(ctx, timeout, "agent", "prompt", target, text)
+	_, err := c.run(ctx, c.timeout, "agent", "prompt", target, text)
 	return err
 }
 
@@ -355,7 +358,7 @@ func (c *Client) movePane(ctx context.Context, paneID string, focus bool, dest .
 		focusFlag = "--focus"
 	}
 	args := append(append([]string{"pane", "move", paneID}, dest...), focusFlag)
-	out, err := c.run(ctx, timeout, args...)
+	out, err := c.run(ctx, c.timeout, args...)
 	if err != nil {
 		return err
 	}

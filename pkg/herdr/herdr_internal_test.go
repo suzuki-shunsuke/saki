@@ -12,6 +12,11 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
+// fakeTimeout limits each call of a fake herdr. It's longer than the timeout of the real one,
+// because starting a process can take seconds when go test ./... runs many tests at once
+// (seen on macOS).
+const fakeTimeout = time.Minute
+
 // fakeHerdr writes a script standing in for the herdr command.
 func fakeHerdr(t *testing.T, script string) *Client {
 	t.Helper()
@@ -24,7 +29,7 @@ func fakeHerdr(t *testing.T, script string) *Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Client{command: path}
+	return &Client{command: path, timeout: fakeTimeout}
 }
 
 func TestClientListAgents(t *testing.T) {
@@ -98,7 +103,7 @@ func TestClientError(t *testing.T) {
 
 func TestClientMissingCommand(t *testing.T) {
 	t.Parallel()
-	c := &Client{command: filepath.Join(t.TempDir(), "no-herdr")}
+	c := &Client{command: filepath.Join(t.TempDir(), "no-herdr"), timeout: fakeTimeout}
 	_, err := c.ListAgents(t.Context())
 	if err == nil || errors.As(err, new(*Error)) {
 		t.Errorf("ListAgents() = %v, want a non-herdr error", err)
