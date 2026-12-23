@@ -218,7 +218,7 @@ func TestBrowserDueDate(t *testing.T) { //nolint:funlen,gocognit,cyclop // one s
 	t.Run("an automatic update in flight doesn't discard an edit", func(t *testing.T) {
 		t.Parallel()
 		p := openDueDate(t, t, b)
-		release := p.srv.holdPath("/tasks/proj/docs/proj.md")
+		release := p.srv.holdPath("/tasks/proj/docs/README.md")
 		writeTask(t, p.dir, "b", "name: b\ndescription: item b\ntype: item\nstatus: not-started\nparent: proj\ndue_date: \"2027-01-01\"\n")
 		updateProject(t, p.dir)
 		// Let the automatic update reach the held request of the document.

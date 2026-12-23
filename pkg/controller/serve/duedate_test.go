@@ -25,13 +25,13 @@ func dueDateTasks(t *testing.T) string {
 	t.Helper()
 	dir := emptyTasksDir(t)
 	writeTask(t, dir, "proj", "name: proj\ntype: project\nstatus: not-started\n")
-	writeDoc(t, dir, "proj", "proj.md", projectDocSource)
+	writeDoc(t, dir, "proj", "README.md", projectDocSource)
 	writeDoc(t, dir, "proj", "details.md", projectDocSource)
 	writeTask(t, dir, "a", "name: a\ndescription: task a\ntype: implementation\nstatus: draft\nparent: proj\ndue_date: \"2027-02-01\"\n")
 	writeTask(t, dir, "b", "name: b\ndescription: item b\ntype: item\nstatus: not-started\nparent: proj\n")
 	writeTask(t, dir, "c", "name: c\ndescription: task c\ntype: implementation\nstatus: draft\nparent: proj\ndue_date: TBD\n")
 	writeTask(t, dir, "other", "name: other\ntype: implementation\nstatus: draft\n")
-	writeDoc(t, dir, "other", "other.md", projectDocSource)
+	writeDoc(t, dir, "other", "README.md", projectDocSource)
 	updateProject(t, dir)
 	return dir
 }
@@ -91,7 +91,7 @@ func TestServeDocChecklist(t *testing.T) {
 	dir := dueDateTasks(t)
 	h := newDueDateHandler(t, dir)
 
-	table, rows := checklistAttrs(t, h, "/tasks/proj/docs/proj.md")
+	table, rows := checklistAttrs(t, h, "/tasks/proj/docs/README.md")
 	if table != "data-checklist=proj" {
 		t.Errorf("table = %q", table)
 	}
@@ -101,7 +101,7 @@ func TestServeDocChecklist(t *testing.T) {
 	}
 
 	// Only the main document of a project is marked.
-	for _, path := range []string{"/tasks/proj/docs/details.md", "/tasks/other/docs/other.md"} {
+	for _, path := range []string{"/tasks/proj/docs/details.md", "/tasks/other/docs/README.md"} {
 		if table, rows := checklistAttrs(t, h, path); table != "" || rows != nil {
 			t.Errorf("%s: table = %q, rows = %v", path, table, rows)
 		}
@@ -115,7 +115,7 @@ func TestServeDocChecklistNotEditable(t *testing.T) {
 
 	// task.yaml changed without generating the Checklist again: it's out of sync.
 	writeTask(t, dir, "a", "name: a\ndescription: task a\ntype: implementation\nstatus: draft\nparent: proj\ndue_date: \"2027-03-01\"\n")
-	if table, rows := checklistAttrs(t, h, "/tasks/proj/docs/proj.md"); table != "data-checklist-stale=proj" || rows != nil {
+	if table, rows := checklistAttrs(t, h, "/tasks/proj/docs/README.md"); table != "data-checklist-stale=proj" || rows != nil {
 		t.Errorf("out of sync: table = %q, rows = %v", table, rows)
 	}
 
@@ -124,8 +124,8 @@ func TestServeDocChecklistNotEditable(t *testing.T) {
 		"no markers":     "# Project\n\n| a | b |\n| - | - |\n| x | y |\n",
 		"broken markers": "# Project\n\n<!-- saki:checklist:start -->\n\n| a | b |\n| - | - |\n| x | y |\n",
 	} {
-		writeDoc(t, dir, "proj", "proj.md", doc)
-		if table, rows := checklistAttrs(t, h, "/tasks/proj/docs/proj.md"); table != "" || rows != nil {
+		writeDoc(t, dir, "proj", "README.md", doc)
+		if table, rows := checklistAttrs(t, h, "/tasks/proj/docs/README.md"); table != "" || rows != nil {
 			t.Errorf("%s: table = %q, rows = %v", name, table, rows)
 		}
 	}
@@ -170,7 +170,7 @@ func TestServeDueDate(t *testing.T) {
 	if got := readDueDate(t, dir, "b"); got != "2027-01-15" {
 		t.Errorf("due_date of b = %q", got)
 	}
-	if _, rows := checklistAttrs(t, h, "/tasks/proj/docs/proj.md"); strings.Join(rows, ",") != "b=2027-01-15,a=2027-02-01,c=TBD" {
+	if _, rows := checklistAttrs(t, h, "/tasks/proj/docs/README.md"); strings.Join(rows, ",") != "b=2027-01-15,a=2027-02-01,c=TBD" {
 		t.Errorf("rows after the set = %v", rows)
 	}
 

@@ -26,7 +26,7 @@ If a human judges it necessary and explicitly invokes the skill, start the flow 
 1. If there is none, create task.yaml with `saki task create --status agent-overview`, record this session in its `session` if this pane is dedicated to the task (see "Recording the Session"), and generate the task documents from the templates before writing any code, write Background / What / Why / Scope / Out of Scope, and ask the human for a review (start from step 1 of Steps). If the request is too vague to write these, ask what they want implemented
     - If what to do (What) is not yet decided and investigation or organizing information is needed to decide it, start an investigation task (see "Investigation Tasks")
     - If the human asks to create a project, follow "Projects" instead
-1. If there is one, determine the progress from task.yaml's `type` and `status`, the Next Action at the top of `<task id>.md`, which sections are filled in, and the decision log in details.md, and resume from the next step. A project and an item have no Next Action: use `status`, `status_detail`, and details.md instead. Name the herdr tab after the task (see "Naming the herdr Tab"). If this pane is dedicated to the task, record this session in its `session` unless it is already there (see "Recording the Session"): this also covers resuming the task after the human ran `/clear` in the pane
+1. If there is one, determine the progress from task.yaml's `type` and `status`, the Next Action at the top of the task's `README.md`, which sections are filled in, and the decision log in details.md, and resume from the next step. A project and an item have no Next Action: use `status`, `status_detail`, and details.md instead. Name the herdr tab after the task (see "Naming the herdr Tab"). If this pane is dedicated to the task, record this session in its `session` unless it is already there (see "Recording the Session"): this also covers resuming the task after the human ran `/clear` in the pane
     - If the work needs the task's worktree and it no longer exists (it was removed by "Cleaning Up a Finished Task", for example when a cancelled task is resumed), create it again from the task's branch and record its path in details.md (see "Recording the Worktree")
 
 Work on each task in its own herdr pane.
@@ -134,7 +134,7 @@ Writing the documents and getting them approved are one stage, the detailed desi
 tasks/
   <task id>/
     task.yaml
-    <task id>.md
+    README.md
     details.md
     pr-explanation.md
 ```
@@ -143,8 +143,8 @@ tasks/
 - Create documents per task. If you decide to split a task during design, split the documents too. Scope / Out of Scope is the criterion for whether to accept review comments, so if it is not split per task, judgments become inconsistent
   - When creating multiple pull requests, create documents per pull request as sub tasks, and make each pull request's scope clear. Reduce rework by settling the pull requests needed for the whole parent task and each pull request's specification before creating any pull request
 - `task.yaml`: the task's metadata, created with `saki task create` (see "task.yaml")
-- `<task id>.md`: the README-equivalent document, generated from `saki skill show dev-flow templates/design.md` (`saki skill show dev-flow templates/investigation.md` for investigation tasks, `saki skill show dev-flow templates/project.md` for projects). Give it a unique name rather than something like README.md so it is distinguishable by file name. It starts with a short description of the task and the Next Action (see "The Head of the Task Document"). A project's document has no Next Action (see "The Project Document")
-- `details.md`: records what was discussed with the agent during design and the decisions made in review. Keeping it as primary information matters, but it grows large, is hard for humans to get the point of, and wastes context if the agent reads it all every time, so keep it separate from `<task id>.md`
+- `README.md`: the main document, which a human reads first, generated from `saki skill show dev-flow templates/design.md` (`saki skill show dev-flow templates/investigation.md` for investigation tasks, `saki skill show dev-flow templates/project.md` for projects). It has the same name in every task, so that it's clear which document to read first, and GitHub shows it when the task's directory is opened. It starts with a short description of the task and the Next Action (see "The Head of the Task Document"). A project's document has no Next Action (see "The Project Document")
+- `details.md`: records what was discussed with the agent during design and the decisions made in review. Keeping it as primary information matters, but it grows large, is hard for humans to get the point of, and wastes context if the agent reads it all every time, so keep it separate from `README.md`
 - `pr-explanation.md`: the PR Explanation (see "PR Explanation Format"). Not created for investigation tasks and projects
 
 ### Task ID
@@ -163,7 +163,7 @@ This applies to every task you create: a new task, a sub task, an investigation 
 The human may ask to change a task id at any time. When asked:
 
 1. Confirm that no directory in tasks/ uses the new id
-1. Rename `tasks/<old id>/` to `tasks/<new id>/` and `<old id>.md` to `<new id>.md`, and set `name` in task.yaml to the new id (`saki task set <new id> name <new id>`)
+1. Rename `tasks/<old id>/` to `tasks/<new id>/`, and set `name` in task.yaml to the new id (`saki task set <new id> name <new id>`)
 1. Search tasks/ for the old id and replace the references to it with the new id
     - In task.yaml: `parent` of the children (the tasks and child projects of a project, and the sub tasks of a task), the investigation task's `derived_tasks`, and the derived task's `derived_from`. Find the children with `saki task search --limit 0 parent:<old id>`: the result has the task itself too, so take only the tasks whose `parent` is the old id. Replace an id in a list with `saki task remove` and then `saki task add`, and a single value with `saki task set`
     - In a project's Checklist: don't edit it. After the rename, run `saki task update-project <project id>` for the project above the task, so that saki regenerates its row
@@ -174,7 +174,7 @@ Don't change anything outside tasks/, such as the branch, the worktree, or the p
 
 ### The Head of the Task Document
 
-`<task id>.md` starts with a short description of the task and the Next Action, so that opening it tells at once what the task is and what to do next.
+The task's `README.md` starts with a short description of the task and the Next Action, so that opening it tells at once what the task is and what to do next.
 `status` in task.yaml tells the stage and whose turn it is (see "Status Values"), but not what to do next.
 
 ```markdown
@@ -245,7 +245,7 @@ Write the task's metadata in `tasks/<task id>/task.yaml`. This lets tools (such 
 
 ```yaml
 name: aws-provider-v6 # same as the task id
-description: Update the Terraform AWS Provider to v6 # the same text as the short description at the top of <task id>.md
+description: Update the Terraform AWS Provider to v6 # the same text as the short description at the top of README.md
 # implementation - a task that implements and creates a pull request
 # investigation - a task that investigates and organizes information to decide what to do (see "Investigation Tasks")
 # pr-review - a review of a pull request created by someone else. It is created and handled by the pr-review flow (`saki skill show pr-review`), not this flow
@@ -276,7 +276,7 @@ pull_requests:
 - `saki task create` sets `assignees` to a list of the one login `saki assignee` prints. This tells whose task a task is when tasks/ is shared with git. It applies to every task you create: a new task, a sub task, an investigation task, a task created from an investigation task or from Follow-ups, a task split off during design, and a task for a pull request that already exists
     - If the login can't be decided, `saki task create` leaves `assignees` empty with a warning. Tell the human in a sentence with the warning, and continue. Don't retry
     - Don't change `assignees` after creating the task, even when you resume a task created by someone else, and don't add it to a task.yaml that has none. The human edits it to add or change the people in charge
-- Update `status` as the steps progress: on entering each step, and whenever the turn passes between the agent and the human, set the value "Status Values" and "Whose Turn" say. Set `done` or `cancel` only when the human says so. While waiting for the human, do not set `pending`; set the `human-` value of that stage. Update the Next Action at the top of `<task id>.md` at the same time (see "The Head of the Task Document"), and `status_detail` if the task is a row of a project's Checklist (see "Updating the Project")
+- Update `status` as the steps progress: on entering each step, and whenever the turn passes between the agent and the human, set the value "Status Values" and "Whose Turn" say. Set `done` or `cancel` only when the human says so. While waiting for the human, do not set `pending`; set the `human-` value of that stage. Update the Next Action at the top of `README.md` at the same time (see "The Head of the Task Document"), and `status_detail` if the task is a row of a project's Checklist (see "Updating the Project")
 - Once a task is `done` or `cancel` and nothing is left for the human, clean it up (see "Cleaning Up a Finished Task")
 - When you create a pull request or issue, add it to `pull_requests` / `issues`
 - When you create a sub task, set the child's `parent` to the parent's task id (`--parent` of `saki task create`). The parent has no list of its children: they are found by their `parent`. Setting `parent` replaces the current parent
@@ -566,7 +566,7 @@ As tasks run in parallel with AI, each task moves fast, but the overall picture 
 
 ### The Project Document
 
-Generate `<project id>.md` from `saki skill show dev-flow templates/project.md`. It starts with the title and the short description, followed by Status, Goal, Due Date, Why, and Background. Status comes first because it changes most often.
+Generate the project's `README.md` from `saki skill show dev-flow templates/project.md`. It starts with the title and the short description, followed by Status, Goal, Due Date, Why, and Background. Status comes first because it changes most often.
 Unlike other tasks, a project's document has no Next Action: the Checklist tells what is going on and what waits for whom.
 
 - Status: holds the Checklist, a table of what to do to reach the Goal, one item per row. "The Checklist" in this section means this table. saki generates it between the two marker lines of the template (`<!-- saki:checklist:start -->` and `<!-- saki:checklist:end -->`). Don't write between them by hand: it's overwritten. The project's overall status isn't written in the document: it is in task.yaml's `status`, shown in `saki serve`'s list
@@ -591,7 +591,7 @@ The rows are ordered by `due_date`, the rows without it last, and then by the ta
 
 An item (`type: item` in task.yaml) is a row of a Checklist without a task.
 
-- It has only task.yaml: no `<task id>.md`, no details.md, no worktree, and no steps of this flow
+- It has only task.yaml: no `README.md`, no details.md, no worktree, and no steps of this flow
 - Create it with `saki task create <item id> --type item --parent <project id> --description '<what to do>' [--due-date <YYYY-MM-DD>] [--status-detail '<text>']`. Its `status` is one of "Project Status Values" (`not-started` by default), and is the row's status as it is
 - The project's session or the human updates its `status` and `status_detail` with `saki task set`
 - When the item's work is to be done as a task, turn the item into the task instead of creating another task, so that the row isn't doubled and keeps its place: `saki task set <item id> type implementation --status draft` (`investigation` for an investigation), and generate its documents from the templates as for a draft (see "Drafting a Task for Later"). Then run `saki task update-project <project id>`
@@ -636,7 +636,7 @@ The stages of a project and its `status`. Write the stage in the project's `stat
 
 ### The Flow of a Project
 
-1. When a human asks to create a project, create task.yaml with `saki task create <project id> --type project` (`status` is `not-started`) and generate `<project id>.md` from the templates, and write the Goal, Due Date, Why, and Background, and the proposed Checklist. Write the proposed Checklist as a table in the Status section outside the markers, with the kind of each row (a task to create, a child project to create, an existing task to link, or an item), and record the kinds in details.md. saki writes a table with only the header between the markers; leave it. Ask the human for the due date and its reason: set the date with `saki task set <project id> due_date <YYYY-MM-DD>` (empty if undecided), and write the reason in Due Date. Don't write the project in `parent` of existing tasks yet: once linked, the project's `status` is generated from them before the approval. Name the herdr tab after the project as "Naming the herdr Tab" says
+1. When a human asks to create a project, create task.yaml with `saki task create <project id> --type project` (`status` is `not-started`) and generate `README.md` from the templates, and write the Goal, Due Date, Why, and Background, and the proposed Checklist. Write the proposed Checklist as a table in the Status section outside the markers, with the kind of each row (a task to create, a child project to create, an existing task to link, or an item), and record the kinds in details.md. saki writes a table with only the header between the markers; leave it. Ask the human for the due date and its reason: set the date with `saki task set <project id> due_date <YYYY-MM-DD>` (empty if undecided), and write the reason in Due Date. Don't write the project in `parent` of existing tasks yet: once linked, the project's `status` is generated from them before the approval. Name the herdr tab after the project as "Naming the herdr Tab" says
     - Write it so that a human can read and explain it, without too much detail, with a Checklist enough to reach the Goal, and with the right kind for each row. Don't have an agent review it, as in step 1 of Steps
     - Write the stage in `status_detail` (e.g. "writing the project", "waiting for the approval of the project")
 1. Get the human's approval of the Goal, Due Date, Why, the Checklist, and the kind of each row, showing the project id with them
@@ -706,7 +706,7 @@ A large project may have a child project for a row too large for one task.
 
 - Write `parent: <parent project id>` in the child project's task.yaml. saki adds its row to the parent's Checklist, and regenerates the parent when the child project's Checklist changes. A project has at most one parent. There is no limit to the depth, but don't make a cycle
 - A child project goes through its own flow (see "The Flow of a Project") and is approved in its own session
-- When creating a child project as a draft, decide its id as "Task ID" says, create task.yaml with `saki task create <project id> --type project --parent <parent project id> --status-detail '<the stage, e.g. an unreviewed draft exists>'` (`status` is `not-started`), record this session in its `parent_session` with `saki task set-session --parent-session <project id>` (see "Recording the Session"), generate `<project id>.md` from the templates (`templates/project.md`), and write only what the parent's row tells in the Goal, Why, and Background. Write the parent project in Background. The proposed Checklist may be empty. Create details.md, and record which project and row it came from, and what the human said about it. Then run `saki task update-project <parent project id>`. In the child project's session, start from step 1 of "The Flow of a Project", revising the draft
+- When creating a child project as a draft, decide its id as "Task ID" says, create task.yaml with `saki task create <project id> --type project --parent <parent project id> --status-detail '<the stage, e.g. an unreviewed draft exists>'` (`status` is `not-started`), record this session in its `parent_session` with `saki task set-session --parent-session <project id>` (see "Recording the Session"), generate `README.md` from the templates (`templates/project.md`), and write only what the parent's row tells in the Goal, Why, and Background. Write the parent project in Background. The proposed Checklist may be empty. Create details.md, and record which project and row it came from, and what the human said about it. Then run `saki task update-project <parent project id>`. In the child project's session, start from step 1 of "The Flow of a Project", revising the draft
 
 ## Cleaning Up a Finished Task
 
@@ -852,6 +852,6 @@ Write the PR Explanation in Markdown in `tasks/<task id>/pr-explanation.md`. Ord
 
 - Limit snippets to the range needed for the explanation. Do not paste whole files or whole hunks
 - Use `diff` to show changes, and a code block in the relevant language to show new code or surrounding context
-- In the PR Explanation section of `<task id>.md`, write only the TL;DR and a link to `pr-explanation.md`; do not write the same content twice
+- In the PR Explanation section of the task's `README.md`, write only the TL;DR and a link to `pr-explanation.md`; do not write the same content twice
 
 For pull requests whose diff is too long to read comfortably in Markdown, you may generate HTML with the code on the left and the explanation on the right. See `saki skill show dev-flow references/pr-explanation-html.md` for the steps.

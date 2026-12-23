@@ -26,7 +26,7 @@ Work on each review in its own herdr pane. Decide this first: only the session i
 1. If the directory has no task.yaml (the review stopped in step 1 before creating it), create task.yaml (see "task.yaml") and continue step 1
 1. Otherwise, set `session` to this session (see "task.yaml"), and resume according to `status`
     - `doing` and details.md records that "When the Pull Request Is Updated" started without recording that it finished (the review stopped during the update): follow "When the Pull Request Is Updated" again from the beginning, with the diff from the Reviewed Head to the pull request's current head
-    - `doing` otherwise (the review stopped in steps 1-4): determine the progress from which sections are filled in and the record in details.md, and continue from the next step. If review.md has no Reviewed Head yet, continue step 1. If it has one and the pull request's head is newer, first move to the new head: record the change in details.md, update the documents already written according to the diff (`git diff <reviewed head>..<new head>`), point the worktree and the code links at the new head, and update Reviewed Head. Then continue from the step where the review stopped. Don't use "When the Pull Request Is Updated", which is for reviews that finished step 4 and returns to step 5
+    - `doing` otherwise (the review stopped in steps 1-4): determine the progress from which sections are filled in and the record in details.md, and continue from the next step. If README.md has no Reviewed Head yet, continue step 1. If it has one and the pull request's head is newer, first move to the new head: record the change in details.md, update the documents already written according to the diff (`git diff <reviewed head>..<new head>`), point the worktree and the code links at the new head, and update Reviewed Head. Then continue from the step where the review stopped. Don't use "When the Pull Request Is Updated", which is for reviews that finished step 4 and returns to step 5
     - `in-review` or `done`: compare the Reviewed Head recorded in the documents with the pull request's current head. If the pull request has been updated, follow "When the Pull Request Is Updated"; otherwise resume from step 5 of Steps
     - `pending` or `cancel`: ask the human whether to resume the review
     - In any case, if the work needs the worktree and it no longer exists (it was removed by "Cleaning Up a Finished Review"), check out the Reviewed Head (the new head when following "When the Pull Request Is Updated") with git worktree again, and record its path in details.md (see "Recording the Worktree")
@@ -37,7 +37,7 @@ Work on each review in its own herdr pane. Decide this first: only the session i
 tasks/
   <review id>/
     task.yaml
-    review.md
+    README.md
     details.md
     pr-explanation.md
 ```
@@ -45,8 +45,8 @@ tasks/
 A review is a kind of task: it sits in tasks/ beside the tasks of dev-flow, with `type: pr-review` in its task.yaml, so that `saki serve` lists it with the other tasks.
 
 - `task.yaml`: the review's metadata, created with `saki task create` (see "task.yaml")
-- `review.md`: the main document, generated from `saki skill show pr-review templates/review.md`. It summarizes the overview, specification, and review results, and is what the human reads first
-- `details.md`: the record of primary information and decisions. Write the collected information (commands and the gist of their output, URLs of referenced issues, related pull requests, Slack threads, etc.), the evidence behind guesses, and for each finding of the agent's review whether it was adopted or rejected and why. Keep it separate from review.md because it tends to grow large
+- `README.md`: the main document, generated from `saki skill show pr-review templates/review.md`. It summarizes the overview, specification, and review results, and is what the human reads first
+- `details.md`: the record of primary information and decisions. Write the collected information (commands and the gist of their output, URLs of referenced issues, related pull requests, Slack threads, etc.), the evidence behind guesses, and for each finding of the agent's review whether it was adopted or rejected and why. Keep it separate from README.md because it tends to grow large
 - `pr-explanation.md`: the PR Explanation (see "PR Explanation")
 
 ### Review ID
@@ -116,7 +116,7 @@ Once a review is `done` or `cancel` and nothing is left for the human, clean it 
     - CI results (`gh pr checks`)
 1. Collect the intent and history of the change from the pull request's description, linked issues, and related pull requests
 1. The diff alone does not show callers or surrounding context, so check out the pull request's head with git worktree and read the code. Record the worktree's path in details.md (see "Recording the Worktree")
-1. Base everything written from here on on the head SHA at this point. Record it as Reviewed Head in review.md
+1. Base everything written from here on on the head SHA at this point. Record it as Reviewed Head in README.md
 
 Record the collected information and its sources in details.md.
 
@@ -149,7 +149,7 @@ For pull requests by others, also follow these rules.
 
 ### 3. Write the PR Explanation
 
-Write pr-explanation.md following "PR Explanation". In the PR Explanation section of review.md, write only the TL;DR and a link to pr-explanation.md.
+Write pr-explanation.md following "PR Explanation". In the PR Explanation section of README.md, write only the TL;DR and a link to pr-explanation.md.
 
 ### 4. Have Agents Review
 
@@ -157,8 +157,8 @@ Write pr-explanation.md following "PR Explanation". In the PR Explanation sectio
     - Aspects: correctness (bugs, boundary conditions, error handling), whether the change is sufficient for the pull request's purpose and contains nothing extra, whether it breaks compatibility, security, and the validity of tests
     - Have it report only findings that need fixing and questions to confirm with the pull request author. Do not have it report matters of taste or nits
 1. Verify the findings: for each finding, read the code to check whether it really holds. Reject findings that do not hold and write the reason in details.md
-1. Write the findings that hold in Review Findings in review.md (see "How to Write Review Findings")
-1. Document review: give review.md, pr-explanation.md, and the pull request to another subagent with a fresh context, and have it check whether the documents explain the pull request correctly
+1. Write the findings that hold in Review Findings in README.md (see "How to Write Review Findings")
+1. Document review: give README.md, pr-explanation.md, and the pull request to another subagent with a fresh context, and have it check whether the documents explain the pull request correctly
     - Statements that differ from the facts, important changes in the pull request that are not explained, and guesses not marked with `(guess)`
     - Whether the documents follow "How to Write the Overview" (whether premises are written, whether they avoid talking in terms of internal implementation)
 1. Reflect the findings on the documents
@@ -199,7 +199,7 @@ Write improvement ideas outside the pull request's purpose in Follow-ups, not in
 
 1. Set `status` to `doing`, and record in details.md that the update from the Reviewed Head to the new head started, so that a session resuming the review knows it stopped during the update (see "Starting the Flow")
 1. Check the diff from the Reviewed Head to the new head (`git diff <reviewed head>..<new head>` or GitHub's compare). If reading the code needs the worktree and it no longer exists, check out the new head with git worktree again and record its path in details.md (see "Recording the Worktree")
-1. Update review.md and pr-explanation.md according to the diff. Repoint code links to the new head's SHA
+1. Update README.md and pr-explanation.md according to the diff. Repoint code links to the new head's SHA
 1. Have an agent review the added diff under the same rules as step 4 of Steps. Also check whether existing Review Findings have been resolved, and update their status
 1. Update Reviewed Head to the new head, and record what changed and that the update finished in details.md
 1. Resume from step 5 of Steps
@@ -213,7 +213,7 @@ In every case, record in details.md the event, the `status` when it came, and wh
 - `merged`, `closed`, whatever the `type` and `status`: don't change `status` or the documents, and don't set `done` or `cancel` or clean the review up on your own. Tell the human which pull request was merged or closed, adding the other pull requests in `pull_requests` still open if any, and ask what to do next (for example whether to finish the review). Do the same when you already know of it
 - `updated`
     - `pending` or `cancel`: do nothing; tell the human the pull request was updated, and ask whether to resume the review
-    - If review.md has no Reviewed Head yet (step 1 hasn't finished), don't compare: continue step 1, which takes the current head (see "Starting the Flow")
+    - If README.md has no Reviewed Head yet (step 1 hasn't finished), don't compare: continue step 1, which takes the current head (see "Starting the Flow")
     - If "When the Pull Request Is Updated" is in progress (details.md records that it started but not that it finished): compare the pull request's current head with the new head recorded when it started, not with the Reviewed Head. If they are the same (the same push notified again), go on with it. Otherwise, follow "When the Pull Request Is Updated" again from the beginning, with the diff from the Reviewed Head to the current head
     - Otherwise, compare the pull request's current head with the Reviewed Head. If they are the same, don't change `status`; tell the human there is no new commit, and stop. If not:
         - `in-review` or `done`: follow "When the Pull Request Is Updated"
@@ -276,7 +276,7 @@ Do the following in this order.
 
 Purpose:
 
-- Assist the human who reads the code in reviewing it. While review.md explains "what the pull request does", the PR Explanation explains "how the code works"
+- Assist the human who reads the code in reviewing it. While README.md explains "what the pull request does", the PR Explanation explains "how the code works"
 
 What to write:
 
@@ -295,7 +295,7 @@ What to write in every pull request:
 
 How to write:
 
-- Only refer to Behaviour in review.md for the specification; do not duplicate it. Focus on explaining the code
+- Only refer to Behaviour in README.md for the specification; do not duplicate it. Focus on explaining the code
 - Point to code locations with GitHub links pinned to a commit SHA (Reviewed Head) (`https://github.com/<owner>/<repo>/blob/<commit SHA>/<path>#L<start>-L<end>`), so the links do not drift when the pull request is updated
 - Attach the corresponding code snippet to each item of the explanation
 

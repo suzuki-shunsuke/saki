@@ -9,27 +9,30 @@ import (
 	"strings"
 )
 
+// MainDocument is the file name of the main document of a task of any type, which a human
+// reads first.
+const MainDocument = "README.md"
+
+// documentNames returns the names of the documents every task may have, in the order they're
+// shown.
+func documentNames() []string {
+	return []string{MainDocument, "details.md", "pr-explanation.md"}
+}
+
+// IsDocumentName reports whether name is one of the names Documents may return.
+func IsDocumentName(name string) bool {
+	return slices.Contains(documentNames(), name)
+}
+
 // Documents returns the file names of the task's documents which exist, in the order
-// they're shown: the main document, details.md, and pr-explanation.md. The main document is
-// review.md for a review of pr-review, and the design document (<dir>.md, or README.md in
-// old tasks) for the other tasks. taskDir is the task's directory.
-func Documents(taskDir string, t *Task) []string {
-	main := []string{t.Dir + ".md", "README.md"}
-	if t.Type == TypePRReview {
-		main = []string{"review.md"}
-	}
-	candidates := [][]string{
-		main,
-		{"details.md"},
-		{"pr-explanation.md"},
-	}
-	files := make([]string, 0, len(candidates))
-	for _, names := range candidates {
-		for _, name := range names {
-			if isFile(filepath.Join(taskDir, name)) {
-				files = append(files, name)
-				break
-			}
+// they're shown: the main document, details.md, and pr-explanation.md. taskDir is the task's
+// directory.
+func Documents(taskDir string) []string {
+	names := documentNames()
+	files := make([]string, 0, len(names))
+	for _, name := range names {
+		if isFile(filepath.Join(taskDir, name)) {
+			files = append(files, name)
 		}
 	}
 	return files
@@ -39,8 +42,8 @@ func Documents(taskDir string, t *Task) []string {
 // paths relative to it separated by slashes: the documents Documents returns first, and then
 // the others in the order of their paths. The others are among the files Fingerprint counts,
 // so that adding or removing one changes the fingerprint.
-func AllDocuments(taskDir string, t *Task) []string {
-	files := Documents(taskDir, t)
+func AllDocuments(taskDir string) []string {
+	files := Documents(taskDir)
 	known := make([]fs.FileInfo, 0, len(files))
 	for _, name := range files {
 		// A symbolic link isn't followed, so that the file it points to is listed too.
@@ -88,12 +91,6 @@ func IsHTML(name string) bool {
 
 func hasExt(name string, exts ...string) bool {
 	return slices.Contains(exts, strings.ToLower(path.Ext(filepath.ToSlash(name))))
-}
-
-// IsMainDocument reports whether name, one of the names Documents returns, is the task's
-// main document rather than details.md or pr-explanation.md.
-func IsMainDocument(name string) bool {
-	return name != "details.md" && name != "pr-explanation.md"
 }
 
 func isFile(p string) bool {

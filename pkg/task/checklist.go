@@ -241,14 +241,10 @@ func (c *checklist) check(t *Task) string {
 		return escapeCell(text)
 	}
 	dir := filepath.Join(c.tasksDir, t.Dir)
-	doc := t.Dir + ".md"
-	if docs := Documents(dir, t); len(docs) > 0 && IsMainDocument(docs[0]) {
-		doc = docs[0]
-		if title := readTitle(filepath.Join(dir, doc)); title != "" {
-			text = title
-		}
+	if title := readTitle(filepath.Join(dir, MainDocument)); title != "" {
+		text = title
 	}
-	return "[" + escapeCell(text) + "](../" + t.Dir + "/" + doc + ")"
+	return "[" + escapeCell(text) + "](../" + t.Dir + "/" + MainDocument + ")"
 }
 
 // detail returns the status detail cell of the row of t. counted are the statuses of the

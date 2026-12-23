@@ -36,11 +36,10 @@ compared ignoring case:
   status:human-* keeps the tasks whose status starts with human-, and tag:* the tasks with
   a tag. Only the last "*" is special: a "*" elsewhere is compared as it is
 - Any other term is a word, looked for in the name, the description, and the documents of
-  the task: the main document (<task id>.md, or README.md, or review.md for pr-review),
-  details.md, and pr-explanation.md. The URL of a pull request or an issue also matches the
-  tasks with it in pull_requests or issues, and the URL of another page in a repository the
-  tasks with the repository in repositories. Only -<key>: excludes: -word is a word that
-  looks for "-word"
+  the task: the main document (README.md), details.md, and pr-explanation.md. The URL of a
+  pull request or an issue also matches the tasks with it in pull_requests or issues, and
+  the URL of another page in a repository the tasks with the repository in repositories.
+  Only -<key>: excludes: -word is a word that looks for "-word"
 
 The bookmarks are read from the bookmark file of saki serve only when the query has a
 bookmark: condition: $SAKI_BOOKMARKS, else $XDG_DATA_HOME/saki/bookmarks.yaml, else

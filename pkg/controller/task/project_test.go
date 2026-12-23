@@ -45,7 +45,7 @@ func (e *projectEnv) add(t *testing.T, tk *task.Task, doc string) {
 		t.Fatal(err)
 	}
 	if doc != "" {
-		e.write(t, tk.Dir+"/"+tk.Dir+".md", doc)
+		e.write(t, tk.Dir+"/README.md", doc)
 	}
 }
 
@@ -77,7 +77,7 @@ func (e *projectEnv) status(t *testing.T, id string) string {
 // table returns the lines between the markers of the Checklist of the project id.
 func (e *projectEnv) table(t *testing.T, id string) string {
 	t.Helper()
-	s := e.read(t, id+"/"+id+".md")
+	s := e.read(t, id+"/README.md")
 	_, after, ok := strings.Cut(s, "-->\n")
 	if !ok {
 		t.Fatalf("no start marker in %s", s)
@@ -113,7 +113,7 @@ func TestController_Set_updatesProjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantChild := header +
-		"🏃 In progress |  | [Task A](../a/a.md) |\n" +
+		"🏃 In progress |  | [Task A](../a/README.md) |\n" +
 		"⏳ Waiting |  | DB \\| team |"
 	if diff := cmp.Diff(wantChild, e.table(t, "child")); diff != "" {
 		t.Errorf("child (-want +got):\n%s", diff)
@@ -123,8 +123,8 @@ func TestController_Set_updatesProjects(t *testing.T) {
 	}
 	// The child project is generated before the top one, so the top one shows its new status.
 	wantTop := header +
-		"✅ Completed | 2026-12-31 | [desc of c](../c/c.md) |\n" +
-		"🏃 In progress | 2027-01-31 | [Child](../child/child.md) | running (⏳ 1 🏃 1)"
+		"✅ Completed | 2026-12-31 | [desc of c](../c/README.md) |\n" +
+		"🏃 In progress | 2027-01-31 | [Child](../child/README.md) | running (⏳ 1 🏃 1)"
 	if diff := cmp.Diff(wantTop, e.table(t, "top")); diff != "" {
 		t.Errorf("top (-want +got):\n%s", diff)
 	}
@@ -151,7 +151,7 @@ func TestController_Set_unchangedProjectIsntWritten(t *testing.T) {
 	if err := e.ctrl.UpdateProject("p"); err != nil {
 		t.Fatal(err)
 	}
-	doc := filepath.Join(e.dir, "p", "p.md")
+	doc := filepath.Join(e.dir, "p", "README.md")
 	past := time.Now().Add(-time.Hour).Truncate(time.Second)
 	for _, path := range []string{doc, filepath.Join(e.dir, "p", task.FileName)} {
 		if err := os.Chtimes(path, past, past); err != nil {
@@ -192,7 +192,7 @@ func TestController_Set_projectChanged(t *testing.T) {
 	if got := e.status(t, "p1"); got != "in-progress" {
 		t.Errorf("status of p1 = %q", got)
 	}
-	if diff := cmp.Diff(header+"🏃 In progress |  | [desc of a](../a/a.md) |", e.table(t, "p2")); diff != "" {
+	if diff := cmp.Diff(header+"🏃 In progress |  | [desc of a](../a/README.md) |", e.table(t, "p2")); diff != "" {
 		t.Errorf("p2 (-want +got):\n%s", diff)
 	}
 	if got := e.status(t, "p2"); got != "in-progress" {
@@ -246,7 +246,7 @@ func TestController_Set_subTasks(t *testing.T) {
 	if err := e.ctrl.Set(&ctrl.SetInput{ID: "g", Key: "status", Value: "blocked"}); err != nil {
 		t.Fatal(err)
 	}
-	want := header + "🚨 Blocked |  | [desc of parent](../parent/parent.md) | X (sub tasks: 🚨 1 ✅ 1)"
+	want := header + "🚨 Blocked |  | [desc of parent](../parent/README.md) | X (sub tasks: 🚨 1 ✅ 1)"
 	if diff := cmp.Diff(want, e.table(t, "p")); diff != "" {
 		t.Errorf("(-want +got):\n%s", diff)
 	}
