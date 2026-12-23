@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -130,8 +131,8 @@ func TestController_Create(t *testing.T) {
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("task (-want +got):\n%s", diff)
 	}
-	if err := f.ctrl.Create(t.Context(), in, assignee); err == nil {
-		t.Error("no error when task.yaml exists")
+	if err := f.ctrl.Create(t.Context(), in, assignee); !errors.Is(err, fs.ErrExist) {
+		t.Errorf("err = %v, wanted fs.ErrExist when task.yaml exists", err)
 	}
 }
 
@@ -154,6 +155,19 @@ func TestController_Create_defaultStatus(t *testing.T) {
 				t.Errorf("status = %q, want %q", got, want)
 			}
 		})
+	}
+}
+
+// A review of pr-review can be a draft, though it isn't the default.
+func TestController_Create_draftReview(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "")
+	in := &ctrl.CreateInput{ID: "foo", Description: "d", Type: "pr-review", Status: "draft"}
+	if err := f.ctrl.Create(t.Context(), in, func(context.Context) (string, error) { return "a", nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got := readTask(t, f.path).Status; got != "draft" {
+		t.Errorf("status = %q, want draft", got)
 	}
 }
 

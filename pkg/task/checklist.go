@@ -62,7 +62,7 @@ var countOrder = []string{ //nolint:gochecknoglobals
 // toRowStatus converts the status of a task to the status of its row.
 func toRowStatus(status string) rowStatus {
 	switch status {
-	case statusDraft, ProjectNotStarted:
+	case StatusDraft, ProjectNotStarted:
 		return rowStatus{value: ProjectNotStarted}
 	case "agent-overview", "agent-design", statusAgentImpl, ProjectInProgress:
 		return rowStatus{value: ProjectInProgress}

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -21,6 +22,9 @@ const graphQLTimeout = 2 * time.Minute
 // Client runs gh.
 type Client struct {
 	command string
+	// mu runs one gh at a time. saki serve runs it from several goroutines, and gh can be a
+	// wrapper getting a token, which may fail when it runs in parallel.
+	mu sync.Mutex
 }
 
 // New creates a Client running the gh command in PATH.
@@ -32,6 +36,8 @@ var errEmptyLogin = errors.New("gh api /user returned an empty login")
 
 // Login returns the login of the owner of gh's token, with "gh api /user".
 func (c *Client) Login(ctx context.Context) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	// The command and the arguments are fixed and there is no shell.
@@ -58,6 +64,8 @@ func (c *Client) Login(ctx context.Context) (string, error) {
 // query, such as when one of the pull requests isn't found. So the output is returned
 // whenever it's JSON, and the caller tells the errors apart. Otherwise the error is returned.
 func (c *Client) GraphQL(ctx context.Context, query string) ([]byte, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, graphQLTimeout)
 	defer cancel()
 	// The command is fixed and there is no shell. The query is one argument.

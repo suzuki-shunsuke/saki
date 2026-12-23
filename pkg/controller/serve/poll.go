@@ -79,6 +79,12 @@ type Poller struct {
 // Run polls until ctx is canceled: first at once, then at the interval from the end of the
 // last round.
 func (p *Poller) Run(ctx context.Context) {
+	runAtInterval(ctx, p.Interval, p.poll)
+}
+
+// runAtInterval runs round until ctx is canceled: first at once, then at the interval from
+// the end of the last one.
+func runAtInterval(ctx context.Context, interval time.Duration, round func(ctx context.Context)) {
 	timer := time.NewTimer(0)
 	defer timer.Stop()
 	for {
@@ -87,8 +93,8 @@ func (p *Poller) Run(ctx context.Context) {
 			return
 		case <-timer.C:
 		}
-		p.poll(ctx)
-		timer.Reset(p.Interval)
+		round(ctx)
+		timer.Reset(interval)
 	}
 }
 

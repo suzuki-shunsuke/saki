@@ -48,8 +48,15 @@ type Param struct {
 	// PRPollInterval is how often the pull requests of the tasks are fetched to tell the
 	// sessions of their events. Zero turns it off.
 	PRPollInterval time.Duration
-	// GitHub fetches the pull requests. It's needed when PRPollInterval isn't zero.
+	// ReviewRequestPollInterval is how often the pull requests whose review is requested from
+	// the user are searched to create the tasks of their reviews. Zero turns it off.
+	ReviewRequestPollInterval time.Duration
+	// GitHub fetches the pull requests. It's needed when PRPollInterval or
+	// ReviewRequestPollInterval isn't zero.
 	GitHub GitHub
+	// Assignee returns the login to write to assignees of the tasks created. It's needed when
+	// ReviewRequestPollInterval isn't zero.
+	Assignee func(ctx context.Context) (string, error)
 	// BookmarkPath is the path of the bookmark file. BookmarkPathErr is the error locating
 	// it: saki serve still starts, and shows that the bookmarks can't be used.
 	BookmarkPath    string
@@ -90,6 +97,7 @@ func Serve(ctx context.Context, logger *slog.Logger, param *Param) error {
 	// the port the OS chose for --port 0.
 	logger.Info("started the server", "url", "http://"+ln.Addr().String())
 	startPoller(ctx, logger, param, launcher)
+	startReviewRequester(ctx, logger, param)
 
 	server := &http.Server{
 		Handler:           handler,
@@ -139,4 +147,22 @@ func startPoller(ctx context.Context, logger *slog.Logger, param *Param, launche
 		Logger:   logger,
 	}
 	go p.Run(ctx)
+}
+
+// startReviewRequester starts creating the tasks of the reviews requested from the user in the
+// background, unless it's turned off. It only writes to the tasks directory, so it's on
+// outside herdr too.
+func startReviewRequester(ctx context.Context, logger *slog.Logger, param *Param) {
+	if param.ReviewRequestPollInterval <= 0 || param.GitHub == nil {
+		return
+	}
+	r := &ReviewRequester{
+		GitHub:   param.GitHub,
+		TasksDir: param.TasksDir,
+		CacheDir: param.CacheDir,
+		Interval: param.ReviewRequestPollInterval,
+		Logger:   logger,
+		Assignee: param.Assignee,
+	}
+	go r.Run(ctx)
 }

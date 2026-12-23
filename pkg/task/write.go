@@ -60,7 +60,7 @@ var Types = []string{TypeImplementation, TypeInvestigation, TypePRReview, TypePr
 // prefix tells whose turn it is: agent- while the agent works, human- while the task waits
 // for the human (an approval, a decision, a merge, or an answer to a question).
 var taskStatuses = []string{ //nolint:gochecknoglobals
-	statusDraft,
+	StatusDraft,
 	"agent-overview", "human-overview",
 	"agent-design", "human-design",
 	statusAgentImpl, "human-impl", "human-pr",
@@ -68,9 +68,9 @@ var taskStatuses = []string{ //nolint:gochecknoglobals
 	statusBlocked, statusPending, statusCancel, statusDone,
 }
 
-// statusDraft is the status of an implementation or investigation task not started in a
-// session yet.
-const statusDraft = "draft"
+// StatusDraft is the status of an implementation or investigation task, or a review of
+// pr-review, not started in a session yet.
+const StatusDraft = "draft"
 
 // statusAgentImpl is the status of an implementation or investigation task while the agent
 // implements or investigates, and of a parent task while its sub tasks progress.
@@ -90,8 +90,9 @@ const (
 	statusDone     = "done"
 )
 
-// reviewStatuses are the values of status of reviews of pr-review.
-var reviewStatuses = []string{statusDoing, statusInReview, statusPending, statusCancel, statusDone} //nolint:gochecknoglobals
+// reviewStatuses are the values of status of reviews of pr-review. A draft is a review saki
+// serve created for a request, which nobody has started.
+var reviewStatuses = []string{StatusDraft, statusDoing, statusInReview, statusPending, statusCancel, statusDone} //nolint:gochecknoglobals
 
 // projectStatuses are the values of status of projects and items.
 var projectStatuses = []string{ //nolint:gochecknoglobals
@@ -134,7 +135,7 @@ func DefaultStatus(typ string) string {
 	case TypeProject, TypeItem:
 		return ProjectNotStarted
 	default:
-		return statusDraft
+		return StatusDraft
 	}
 }
 
@@ -220,7 +221,7 @@ func Create(dir string, t *Task) error {
 	}
 	path := filepath.Join(dir, FileName)
 	if _, err := os.Lstat(path); err == nil {
-		return fmt.Errorf("%s already exists", path)
+		return fmt.Errorf("%s: %w", path, fs.ErrExist)
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("stat task.yaml: %w", err)
 	}
