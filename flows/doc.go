@@ -1,5 +1,5 @@
-// Package flows embeds the flows (dev-flow and pr-review) that saki gives to coding
-// agents. Each flow is a directory holding SKILL.md and the files it refers to, and
+// Package flows embeds the skills (dev-flow, pr-review, and slide) that saki gives to
+// coding agents. Each skill is a directory holding SKILL.md and the files it refers to, and
 // `saki skill show` prints them.
 //
 // The directory isn't named skills, because `gh skill install` also finds nested
@@ -9,8 +9,8 @@ package flows
 
 import "embed"
 
-// FS holds the flows. Files whose names start with "." or "_", such as __pycache__,
+// FS holds the skills. Files whose names start with "." or "_", such as __pycache__,
 // are left out by go:embed.
 //
-//go:embed dev-flow pr-review
+//go:embed dev-flow pr-review slide
 var FS embed.FS

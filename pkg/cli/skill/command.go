@@ -1,5 +1,5 @@
 // Package skill implements the 'saki skill' command, which prints the skills
-// (dev-flow and pr-review) embedded in saki.
+// (dev-flow, pr-review, and slide) embedded in saki.
 package skill
 
 import (
@@ -29,9 +29,9 @@ func New() *cobra.Command {
 		Short: "Print the skills embedded in saki",
 		Long: `Print the skills embedded in saki.
 
-saki embeds the skills dev-flow and pr-review. A coding agent reads a skill by running
-"saki skill show <name>" and follows it, so the skill always matches the installed saki,
-and you don't need to install the skill. saki serve starts Claude Code with a prompt
+saki embeds the skills dev-flow, pr-review, and slide. A coding agent reads a skill by
+running "saki skill show <name>" and follows it, so the skill always matches the installed
+saki, and you don't need to install the skill. saki serve starts Claude Code with a prompt
 telling it to run the command.
 
 $ saki skill list

@@ -17,7 +17,7 @@ func TestFS_list(t *testing.T) {
 	if err := skill.New(flows.FS).List(list); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"dev-flow", "pr-review"} {
+	for _, name := range []string{"dev-flow", "pr-review", "slide"} {
 		if !regexp.MustCompile(`(?m)^` + name + ` +\S`).Match(list.Bytes()) {
 			t.Errorf("%s should be listed with a summary:\n%s", name, list)
 		}
