@@ -3,23 +3,30 @@ package serve
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"net/url"
 	"path"
+	"regexp"
 	"strings"
 
 	"github.com/suzuki-shunsuke/saki/pkg/task"
-	"github.com/yuin/goldmark"
-	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/extension"
-	east "github.com/yuin/goldmark/extension/ast"
-	"github.com/yuin/goldmark/renderer"
-	"github.com/yuin/goldmark/text"
-	"github.com/yuin/goldmark/util"
+	"github.com/yuin/goldmark/v2/ast"
+	"github.com/yuin/goldmark/v2/extension"
+	east "github.com/yuin/goldmark/v2/extension/ast"
+	"github.com/yuin/goldmark/v2/parser"
+	"github.com/yuin/goldmark/v2/renderer"
+	"github.com/yuin/goldmark/v2/renderer/html"
+	"github.com/yuin/goldmark/v2/text"
+	"github.com/yuin/goldmark/v2/util"
 )
 
-// docRendererPriority places docRenderer before goldmark's HTML renderer (1000), so that
-// its functions replace the HTML renderer's for the kinds it registers.
-const docRendererPriority = 100
+// urlRegexp and wwwURLRegexp are goldmark v1's patterns of a bare URL, made only of ASCII
+// characters, so that a URL ends before the text written right after it, such as
+// full-width punctuation. goldmark v2's default, as GFM, takes it up to the next space.
+var (
+	urlRegexp    = regexp.MustCompile(`^(?:http|https|ftp)://[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-z]+(?::\d+)?(?:[/#?][-a-zA-Z0-9@:%_+.~#$!?&/=\(\);,'">\^{}\[\]` + "`" + `]*)?`)
+	wwwURLRegexp = regexp.MustCompile(`^www\.[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-z]+(?:[/#?][-a-zA-Z0-9@:%_\+.~#!?&/=\(\);,'">\^{}\[\]` + "`" + `]*)?`)
+)
 
 // documentPath is where a document of a task is.
 type documentPath struct {
@@ -35,18 +42,22 @@ type documentPath struct {
 // rewritten as docRenderer says, exists telling whether a document exists. cl, if not nil, marks the table of the Checklist of a
 // project's document (see markChecklist).
 func renderMarkdown(current *documentPath, source []byte, exists func(*documentPath) bool, cl *checklistView) ([]byte, error) {
-	md := goldmark.New(
-		goldmark.WithExtensions(extension.GFM),
-		goldmark.WithRendererOptions(
-			renderer.WithNodeRenderers(util.Prioritized(&docRenderer{current: current, exists: exists}, docRendererPriority)),
-		),
+	p := parser.New(parser.WithExtensions(
+		extension.NewLinkifyParser(extension.WithURLRegexp(urlRegexp), extension.WithWWWRegexp(wwwURLRegexp)),
+		extension.NewTableParser(),
+		extension.NewStrikethroughParser(),
+		extension.NewTaskListItemParser(),
+	))
+	r := html.New(
+		html.WithExtensions(extension.NewGFMHTMLRenderer()),
+		html.WithNodeRenderers((&docRenderer{current: current, exists: exists}).nodeRenderers()),
 	)
-	doc := md.Parser().Parse(text.NewReader(source))
+	doc := p.Parse(source)
 	if cl != nil {
 		markChecklist(doc, source, cl)
 	}
 	buf := &bytes.Buffer{}
-	if err := md.Renderer().Render(buf, source, doc); err != nil {
+	if err := r.Render(buf, source, doc); err != nil {
 		return nil, fmt.Errorf("render the markdown: %w", err)
 	}
 	return buf.Bytes(), nil
@@ -77,23 +88,34 @@ func markChecklist(doc ast.Node, source []byte, cl *checklistView) {
 		return
 	}
 	if !cl.inSync {
-		table.SetAttributeString("data-checklist-stale", cl.project)
+		setAttribute(table, "data-checklist-stale", cl.project)
 		return
 	}
 	var rows []*east.TableRow
 	for c := table.FirstChild(); c != nil; c = c.NextSibling() {
-		if r, ok := c.(*east.TableRow); ok {
-			rows = append(rows, r)
+		body, ok := c.(*east.TableBody)
+		if !ok {
+			continue
+		}
+		for rc := body.FirstChild(); rc != nil; rc = rc.NextSibling() {
+			if r, ok := rc.(*east.TableRow); ok {
+				rows = append(rows, r)
+			}
 		}
 	}
 	if len(rows) != len(cl.rows) {
 		return
 	}
-	table.SetAttributeString("data-checklist", cl.project)
+	setAttribute(table, "data-checklist", cl.project)
 	for i, r := range rows {
-		r.SetAttributeString("data-task", cl.rows[i].ID)
-		r.SetAttributeString("data-due-date", cl.rows[i].DueDate)
+		setAttribute(r, "data-task", cl.rows[i].ID)
+		setAttribute(r, "data-due-date", cl.rows[i].DueDate)
 	}
+}
+
+// setAttribute sets the attribute name of n to value, written as it is.
+func setAttribute(n ast.Node, name, value string) {
+	n.SetAttribute(name, text.NewMultiLineValueFromString(value, text.IdentityDecoder))
 }
 
 // findChecklistTable returns the table right after the start marker of the Checklist, both at
@@ -101,11 +123,14 @@ func markChecklist(doc ast.Node, source []byte, cl *checklistView) {
 func findChecklistTable(doc ast.Node, source []byte) *east.Table {
 	for n := doc.FirstChild(); n != nil; n = n.NextSibling() {
 		block, ok := n.(*ast.HTMLBlock)
-		if !ok || block.Lines().Len() == 0 {
+		if !ok {
 			continue
 		}
-		first := block.Lines().At(0)
-		if !task.IsChecklistStartMarker(string(first.Value(source))) {
+		segs := block.Value.Segments()
+		if len(segs) == 0 {
+			continue
+		}
+		if !task.IsChecklistStartMarker(segs[0].Str(source)) {
 			continue
 		}
 		table, _ := n.NextSibling().(*east.Table)
@@ -131,15 +156,20 @@ type docRenderer struct {
 	exists func(*documentPath) bool
 }
 
-func (r *docRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
-	reg.Register(ast.KindRawHTML, r.renderRawHTML)
-	reg.Register(ast.KindHTMLBlock, r.renderHTMLBlock)
-	reg.Register(ast.KindLink, r.renderLink)
-	reg.Register(ast.KindAutoLink, r.renderAutoLink)
-	reg.Register(ast.KindImage, r.renderImage)
+// nodeRenderers returns the renderers of the kinds docRenderer renders, which replace those
+// of goldmark's HTML renderer.
+func (r *docRenderer) nodeRenderers() map[ast.NodeKind]html.NodeRenderer {
+	return map[ast.NodeKind]html.NodeRenderer{
+		ast.KindRawHTML:   html.NodeRendererFunc(r.renderRawHTML),
+		ast.KindHTMLBlock: html.NodeRendererFunc(r.renderHTMLBlock),
+		ast.KindLink:      html.NodeRendererFunc(r.renderLink),
+		ast.KindAutoLink:  html.NodeRendererFunc(r.renderAutoLink),
+		ast.KindImage:     html.NodeRendererFunc(r.renderImage),
+	}
 }
 
-func (r *docRenderer) renderRawHTML(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+func (r *docRenderer) renderRawHTML(writer io.Writer, source []byte, node ast.Node, entering bool, _ renderer.Context) (ast.WalkStatus, error) {
+	w := writer.(util.BufWriter) //nolint:forcetypeassert // the HTML renderer writes to a util.BufWriter
 	if !entering {
 		return ast.WalkSkipChildren, nil
 	}
@@ -147,29 +177,19 @@ func (r *docRenderer) renderRawHTML(w util.BufWriter, source []byte, node ast.No
 	if isHTMLComment(n, source) {
 		return ast.WalkSkipChildren, nil
 	}
-	for i := range n.Segments.Len() {
-		seg := n.Segments.At(i)
-		_, _ = w.Write(util.EscapeHTML(seg.Value(source)))
-	}
+	_, _ = w.Write(util.EscapeHTML(n.Value.Bytes(source)))
 	return ast.WalkSkipChildren, nil
 }
 
 // renderHTMLBlock writes the whole block when entering, and nothing when exiting: the walk
 // calls it on exiting even if entering returns WalkSkipChildren.
-func (r *docRenderer) renderHTMLBlock(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+func (r *docRenderer) renderHTMLBlock(writer io.Writer, source []byte, node ast.Node, entering bool, _ renderer.Context) (ast.WalkStatus, error) {
+	w := writer.(util.BufWriter) //nolint:forcetypeassert // the HTML renderer writes to a util.BufWriter
 	if !entering {
 		return ast.WalkContinue, nil
 	}
 	n := node.(*ast.HTMLBlock) //nolint:forcetypeassert // registered for KindHTMLBlock
-	buf := &bytes.Buffer{}
-	for i := range n.Lines().Len() {
-		line := n.Lines().At(i)
-		buf.Write(line.Value(source))
-	}
-	if n.HasClosure() {
-		buf.Write(n.ClosureLine.Value(source))
-	}
-	text := stripHTMLComments(buf.Bytes())
+	text := stripHTMLComments(n.Value.Bytes(source))
 	if len(bytes.TrimSpace(text)) == 0 {
 		return ast.WalkSkipChildren, nil
 	}
@@ -182,11 +202,7 @@ func (r *docRenderer) renderHTMLBlock(w util.BufWriter, source []byte, node ast.
 // isHTMLComment reports whether the inline raw HTML n is an HTML comment. The parser makes
 // a RawHTML node of a comment only when the comment is closed.
 func isHTMLComment(n *ast.RawHTML, source []byte) bool {
-	if n.Segments.Len() == 0 {
-		return false
-	}
-	seg := n.Segments.At(0)
-	return bytes.HasPrefix(seg.Value(source), []byte("<!--"))
+	return bytes.HasPrefix(n.Value.Bytes(source), []byte("<!--"))
 }
 
 // stripHTMLComments returns b without its HTML comments: each "<!--" up to the next "-->".
@@ -222,9 +238,10 @@ func stripHTMLComments(b []byte) []byte {
 	}
 }
 
-func (r *docRenderer) renderLink(w util.BufWriter, _ []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
-	n := node.(*ast.Link) //nolint:forcetypeassert // registered for KindLink
-	dest := string(n.Destination)
+func (r *docRenderer) renderLink(writer io.Writer, source []byte, node ast.Node, entering bool, _ renderer.Context) (ast.WalkStatus, error) {
+	w := writer.(util.BufWriter) //nolint:forcetypeassert // the HTML renderer writes to a util.BufWriter
+	n := node.(*ast.Link)        //nolint:forcetypeassert // registered for KindLink
+	dest := n.Destination.Value(source)
 	kind := r.classify(dest)
 	if !entering {
 		if kind.text {
@@ -242,16 +259,16 @@ func (r *docRenderer) renderLink(w util.BufWriter, _ []byte, node ast.Node, ente
 	return ast.WalkContinue, nil
 }
 
-func (r *docRenderer) renderAutoLink(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+func (r *docRenderer) renderAutoLink(writer io.Writer, source []byte, node ast.Node, entering bool, _ renderer.Context) (ast.WalkStatus, error) {
+	w := writer.(util.BufWriter) //nolint:forcetypeassert // the HTML renderer writes to a util.BufWriter
 	if !entering {
 		return ast.WalkContinue, nil
 	}
 	n := node.(*ast.AutoLink) //nolint:forcetypeassert // registered for KindAutoLink
-	dest := string(n.URL(source))
-	if n.AutoLinkType == ast.AutoLinkEmail && !strings.HasPrefix(strings.ToLower(dest), "mailto:") {
-		dest = "mailto:" + dest
-	}
-	label := util.EscapeHTML(n.Label(source))
+	// goldmark v2 keeps the destination of an autolink as written. Resolve its backslash
+	// escapes and entity and numeric references as goldmark v1 did.
+	dest := string(text.NewDecoder().Decode(n.Destination.Bytes(source)))
+	label := util.EscapeHTML(n.Label.Bytes(source))
 	kind := r.classify(dest)
 	if kind.text {
 		writeTextLinkStart(w, dest)
@@ -265,25 +282,26 @@ func (r *docRenderer) renderAutoLink(w util.BufWriter, source []byte, node ast.N
 	return ast.WalkContinue, nil
 }
 
-func (r *docRenderer) renderImage(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+func (r *docRenderer) renderImage(writer io.Writer, source []byte, node ast.Node, entering bool, _ renderer.Context) (ast.WalkStatus, error) {
+	w := writer.(util.BufWriter) //nolint:forcetypeassert // the HTML renderer writes to a util.BufWriter
 	if !entering {
 		return ast.WalkContinue, nil
 	}
 	n := node.(*ast.Image) //nolint:forcetypeassert // registered for KindImage
 	alt := util.EscapeHTML(plainText(source, n))
-	dest := string(n.Destination)
+	dest := n.Destination.Value(source)
 	if !isWebURL(dest) {
 		_, _ = w.Write(alt)
 		return ast.WalkSkipChildren, nil
 	}
 	_, _ = w.WriteString(`<img src="`)
-	_, _ = w.Write(util.EscapeHTML(util.URLEscape(n.Destination, true)))
+	_, _ = w.Write(util.URLEscape([]byte(dest)))
 	_, _ = w.WriteString(`" alt="`)
 	_, _ = w.Write(alt)
 	_ = w.WriteByte('"')
-	if n.Title != nil {
+	if !n.Title.IsEmpty() {
 		_, _ = w.WriteString(` title="`)
-		_, _ = w.Write(util.EscapeHTML(n.Title))
+		_, _ = w.Write(util.EscapeHTML(n.Title.Bytes(source)))
 		_ = w.WriteByte('"')
 	}
 	_ = w.WriteByte('>')
@@ -367,7 +385,7 @@ func hasScheme(dest, scheme string) bool {
 // writeLinkStart writes the start tag of a link.
 func writeLinkStart(w util.BufWriter, kind linkKind) {
 	_, _ = w.WriteString(`<a href="`)
-	_, _ = w.Write(util.EscapeHTML(util.URLEscape([]byte(kind.href), true)))
+	_, _ = w.Write(util.URLEscape([]byte(kind.href)))
 	_ = w.WriteByte('"')
 	if kind.task == "" {
 		_, _ = w.WriteString(` target="_blank" rel="noopener noreferrer"`)
@@ -398,24 +416,20 @@ func plainText(source []byte, n ast.Node) []byte {
 		}
 		switch v := c.(type) {
 		case *ast.Text:
-			buf.Write(v.Segment.Value(source))
+			buf.Write(v.Value.Bytes(source))
 			if v.SoftLineBreak() || v.HardLineBreak() {
 				buf.WriteByte(' ')
 			}
-		case *ast.String:
-			buf.Write(v.Value)
+		case *ast.CodeSpan:
+			// Value is the content as shown, with the space at each end stripped.
+			buf.WriteString(v.Value.Value(source))
 		case *ast.RawHTML:
 			if isHTMLComment(v, source) {
 				break
 			}
-			for i := range v.Segments.Len() {
-				seg := v.Segments.At(i)
-				buf.Write(seg.Value(source))
-			}
+			buf.Write(v.Value.Bytes(source))
 		}
 		return ast.WalkContinue, nil
 	})
 	return buf.Bytes()
 }
-
-var _ renderer.NodeRenderer = (*docRenderer)(nil)

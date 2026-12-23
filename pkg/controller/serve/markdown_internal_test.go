@@ -157,6 +157,42 @@ func TestRenderMarkdown(t *testing.T) { //nolint:funlen // one case per row
 			src:  "![a <!-- c --> b](https://example.com/a.png) ![l <!-- c --> m](img/a.png)\n",
 			want: "<p><img src=\"https://example.com/a.png\" alt=\"a  b\"> l  m</p>\n",
 		},
+		{
+			name: "a bare URL ends before the full-width text right after it",
+			src:  "PR: https://github.com/o/r/pull/1（draft）\n\nhttps://example.com、done\n",
+			want: "<p>PR: <a href=\"https://github.com/o/r/pull/1\" target=\"_blank\" rel=\"noopener noreferrer\">https://github.com/o/r/pull/1</a>（draft）</p>\n" +
+				"<p><a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\">https://example.com</a>、done</p>\n",
+		},
+		{
+			name: "a quote right after a bare URL isn't in the link",
+			src:  "a https://e.com/x' b https://e.com/y\" c\n",
+			want: "<p>a <a href=\"https://e.com/x\" target=\"_blank\" rel=\"noopener noreferrer\">https://e.com/x</a>' b " +
+				"<a href=\"https://e.com/y\" target=\"_blank\" rel=\"noopener noreferrer\">https://e.com/y</a>&quot; c</p>\n",
+		},
+		{
+			name: "escapes and references in the destination of an autolink are resolved",
+			src:  "<https://e.com/a\\_b> <https://e.com/a&#65;b> https://e.com/a&amp;b <ftp://e.com/x\\_y>\n",
+			want: "<p><a href=\"https://e.com/a_b\" target=\"_blank\" rel=\"noopener noreferrer\">https://e.com/a\\_b</a> " +
+				"<a href=\"https://e.com/aAb\" target=\"_blank\" rel=\"noopener noreferrer\">https://e.com/a&amp;#65;b</a> " +
+				"<a href=\"https://e.com/a&amp;b\" target=\"_blank\" rel=\"noopener noreferrer\">https://e.com/a&amp;amp;b</a> " +
+				"<span class=\"text-link\" title=\"ftp://e.com/x_y\">ftp://e.com/x\\_y</span></p>\n",
+		},
+		{
+			name: "escapes in the destination of a link are resolved",
+			src:  "[d](details\\.md) [a](foo\\_bar.txt)\n",
+			want: "<p><a href=\"/?doc=details.md&amp;task=my-task\" data-task=\"my-task\" data-doc=\"details.md\">d</a> " +
+				"<span class=\"text-link\" title=\"foo_bar.txt\">a</span></p>\n",
+		},
+		{
+			name: "code spans in alt text",
+			src:  "![a `` x `` b `c` d](https://example.com/a.png) ![e `f` g](img/a.png)\n",
+			want: "<p><img src=\"https://example.com/a.png\" alt=\"a x b c d\"> e f g</p>\n",
+		},
+		{
+			name: "references and escapes in alt text are kept as written",
+			src:  "![a &#65;\\_ b](https://example.com/a.png)\n",
+			want: "<p><img src=\"https://example.com/a.png\" alt=\"a &amp;#65;\\_ b\"></p>\n",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
