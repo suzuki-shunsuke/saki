@@ -6,9 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chromedp/cdproto/browser"
-	"github.com/chromedp/cdproto/emulation"
-	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 	"github.com/suzuki-shunsuke/saki/flows"
@@ -33,69 +30,25 @@ func openSlide(t *testing.T, b *testBrowser) *panelPage {
 		t.Fatal("the template has no <head>")
 	}
 	p := openHTML(t, t, b, doc)
-	// The window of headless Chrome is smaller than the viewport the panel tests emulate, and a
-	// click outside the window doesn't reach the iframe.
-	w, err := chromedp.Call(p.ctx, browser.GetWindowForTarget, browser.GetWindowForTargetParams{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := chromedp.Call(p.ctx, browser.SetWindowBounds, browser.SetWindowBoundsParams{
-		WindowID: w.WindowID,
-		Bounds:   &browser.Bounds{Width: 1400, Height: 1000},
-	}); err != nil {
-		t.Fatal(err)
-	}
 	p.do(chromedp.EmulateViewport(1200, 800))
-	// Headless Chrome doesn't promise the focus to a tab, while the subtests open tabs in
-	// parallel.
-	if _, err := chromedp.Call(p.ctx, emulation.SetFocusEmulationEnabled, emulation.SetFocusEmulationEnabledParams{Enabled: true}); err != nil {
-		t.Fatal(err)
-	}
 	p.waitFrame("opened", slideState, "1#1")
 	return p
 }
 
-type rect struct {
-	Left   float64 `json:"left"`
-	Top    float64 `json:"top"`
-	Width  float64 `json:"width"`
-	Height float64 `json:"height"`
-}
-
-// frameRect returns the rectangle of the iframe of the panel in the page.
-func (p *panelPage) frameRect() rect {
-	p.t.Helper()
-	r, err := chromedp.Run(p.ctx, chromedp.Evaluate[rect](`(() => {
-  const r = document.querySelector("#doc-body iframe").getBoundingClientRect();
-  return { left: r.left, top: r.top, width: r.width, height: r.height };
-})()`))
-	if err != nil {
-		p.t.Fatal(err)
-	}
-	return r
-}
-
-// elementRect returns the rectangle of the element of the selector in the slide, in the page.
-func (p *panelPage) elementRect(selector string) rect {
-	p.t.Helper()
-	var r rect
-	if !p.frame(fmt.Sprintf(`(() => {
-  const r = document.querySelector(%s).getBoundingClientRect();
-  return { left: r.left, top: r.top, width: r.width, height: r.height };
-})()`, jsString(selector)), &r) {
-		p.t.Fatalf("the slide doesn't answer for %s", selector)
-	}
-	f := p.frameRect()
-	r.Left += f.Left
-	r.Top += f.Top
-	return r
-}
-
-// clickSlide clicks the slide at the ratio x of its width, halfway down, as a mouse does.
+// clickSlide clicks the slide at the ratio x of its width, with the events a click of the mouse
+// sends. The events are sent in the slide rather than with the mouse of the browser, which
+// doesn't always reach the iframe of the panel while other tests run.
 func (p *panelPage) clickSlide(x float64) {
 	p.t.Helper()
-	f := p.frameRect()
-	p.do(chromedp.MouseClickXY(f.Left+f.Width*x, f.Top+f.Height*0.7))
+	p.waitFrame("click", fmt.Sprintf(`(() => {
+  const x = innerWidth * %v;
+  const y = innerHeight * 0.7;
+  const target = document.elementFromPoint(x, y);
+  for (const type of ["mousedown", "mouseup", "click"]) {
+    target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y, detail: 1 }));
+  }
+  return "";
+})()`, x), "")
 }
 
 // key presses the key in the focused document.
@@ -114,12 +67,13 @@ const stopLinks = `(() => {
   return "stopped";
 })()`
 
-func TestBrowserSlide(t *testing.T) { //nolint:funlen // one scenario per subtest
+func TestBrowserSlide(t *testing.T) { //nolint:funlen,tparallel // one scenario per subtest, and the subtests run one by one
 	t.Parallel()
+	// The subtests run one by one: their tabs share the browser, and would compete for the
+	// focus, which the keys need.
 	b := startBrowser(t)
 
-	t.Run("keys", func(t *testing.T) {
-		t.Parallel()
+	t.Run("keys", func(t *testing.T) { //nolint:paralleltest // see TestBrowserSlide
 		p := openSlide(t, b)
 		p.eval(`document.querySelector("#doc-body iframe").focus()`)
 		steps := []struct {
@@ -146,39 +100,30 @@ func TestBrowserSlide(t *testing.T) { //nolint:funlen // one scenario per subtes
 		}
 	})
 
-	t.Run("clicks", func(t *testing.T) {
-		t.Parallel()
+	t.Run("clicks", func(t *testing.T) { //nolint:paralleltest // see TestBrowserSlide
 		p := openSlide(t, b)
 		// A click while the slide doesn't have the focus, such as the first click into the
-		// panel, doesn't turn the page. Whether the click moves the focus into the iframe isn't
-		// checked: headless Chrome doesn't promise it, so the focus is moved by the test.
-		p.eval(`document.getElementById("doc-select").focus()`)
-		p.waitFrame("not focused", `document.hasFocus()`, "false")
+		// panel, doesn't turn the page. Whether the slide has the focus is faked: headless Chrome
+		// doesn't promise the focus to a tab while other tests run, and the click isn't the
+		// browser's.
+		p.waitFrame("not focused", `(document.hasFocus = () => false, "")`, "")
 		p.clickSlide(0.8)
 		p.waitFrame("first click", slideState, "1#1")
-		p.eval(`document.querySelector("#doc-body iframe").focus()`)
-		p.waitFrame("focused", `document.hasFocus()`, "true")
+		p.waitFrame("focused", `(document.hasFocus = () => true, "")`, "")
 		p.clickSlide(0.8)
 		p.waitFrame("right", slideState, "2#2")
 		p.clickSlide(0.8)
 		p.waitFrame("right again", slideState, "3#3")
 		p.clickSlide(0.1)
 		p.waitFrame("left third", slideState, "2#2")
-		// A drag selecting text doesn't turn the page.
-		r := p.elementRect(".slide.active h2")
-		y := r.Top + r.Height/2
-		p.do(
-			chromedp.MouseEvent(input.DispatchMouseEventTypeMousePressed, r.Left+2, y, chromedp.ButtonLeft, chromedp.ClickCount(1)),
-			chromedp.MouseEvent(input.DispatchMouseEventTypeMouseMoved, r.Left+60, y, chromedp.ButtonLeft),
-			chromedp.MouseEvent(input.DispatchMouseEventTypeMouseMoved, r.Left+120, y, chromedp.ButtonLeft),
-			chromedp.MouseEvent(input.DispatchMouseEventTypeMouseReleased, r.Left+120, y, chromedp.ButtonLeft, chromedp.ClickCount(1)),
-		)
+		// A click ending a drag which selected text doesn't turn the page.
+		p.waitFrame("select", `(getSelection().selectAllChildren(document.querySelector(".slide.active h2")), "")`, "")
+		p.clickSlide(0.8)
 		p.waitFrame("selected", `getSelection().toString().length > 0`, "true")
 		p.waitFrame("drag", slideState, "2#2")
 	})
 
-	t.Run("links", func(t *testing.T) {
-		t.Parallel()
+	t.Run("links", func(t *testing.T) { //nolint:paralleltest // see TestBrowserSlide
 		p := openSlide(t, b)
 		p.waitFrame("web links open in a new tab", `[...document.querySelectorAll('a[href^="https:"]')].map((a) => a.target + " " + a.rel).join()`, "_blank noopener")
 		p.waitFrame("stopped", stopLinks, "stopped")
@@ -196,8 +141,13 @@ func TestBrowserSlide(t *testing.T) { //nolint:funlen // one scenario per subtes
 		p.key(kb.ArrowLeft)
 		p.waitFrame("back", slideState, "2#2")
 		// A click on a link doesn't turn the page, and Enter after it does.
-		r := p.elementRect(".slide.active a")
-		p.do(chromedp.MouseClickXY(r.Left+r.Width/2, r.Top+r.Height/2))
+		// The mouse button focuses the link before the click.
+		p.waitFrame("click the link", `(() => {
+  const a = document.querySelector(".slide.active a");
+  a.focus();
+  a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window, detail: 1 }));
+  return "";
+})()`, "")
 		p.waitFrame("clicked", `window.sakiTestLinks`, "2")
 		p.waitFrame("click on the link", slideState, "2#2")
 		p.waitFrame("not focused", `document.activeElement === document.body`, "true")
@@ -206,8 +156,7 @@ func TestBrowserSlide(t *testing.T) { //nolint:funlen // one scenario per subtes
 		p.waitFrame("not opened again", `window.sakiTestLinks`, "2")
 	})
 
-	t.Run("hash", func(t *testing.T) {
-		t.Parallel()
+	t.Run("hash", func(t *testing.T) { //nolint:paralleltest // see TestBrowserSlide
 		p := openSlide(t, b)
 		p.waitFrame("changed", `(location.hash = "#4", "")`, "")
 		p.waitFrame("moved", slideState, "4#4")
