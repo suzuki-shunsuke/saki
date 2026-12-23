@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Title of the talk</title>
+<style>
+  /* Every size is a multiple of --u, the unit of a 1280x720 design: the slide scales so that a
+     1280x720 area fits the window, and it fills the window. */
+  :root { --u:min(calc(100vw / 1280), calc(100vh / 720)); --fg:#1f2328; --muted:#59636e; --accent:#0b6bcb; --good:#1a7f37; --bad:#cf222e; --warn:#9a6700; --bg:#fff; --soft:#f6f8fa; --line:#d1d9e0; --pick:#ddf4ff; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:#2b2f36; font-family:system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif; color:var(--fg); }
+  .deck { position:fixed; inset:0; }
+  .slide { display:none; position:relative; width:100vw; height:100vh; background:var(--bg); padding:calc(56 * var(--u)) calc(72 * var(--u)); overflow:hidden; }
+  .slide.active { display:block; }
+  h1 { font-size:calc(46 * var(--u)); margin:0 0 calc(12 * var(--u)); line-height:1.3; }
+  h2 { font-size:calc(34 * var(--u)); margin:0 0 calc(28 * var(--u)); padding-bottom:calc(12 * var(--u)); border-bottom:calc(3 * var(--u)) solid var(--accent); }
+  h3 { font-size:calc(24 * var(--u)); margin:0 0 calc(8 * var(--u)); }
+  p, li { font-size:calc(24 * var(--u)); line-height:1.6; }
+  p { margin:0 0 calc(12 * var(--u)); }
+  ul, ol { margin:0; padding-left:1.2em; }
+  li { margin:calc(6 * var(--u)) 0; }
+  li li { font-size:calc(21 * var(--u)); color:var(--muted); }
+  a { color:var(--accent); }
+  code { font-family:ui-monospace, Menlo, monospace; background:var(--soft); padding:calc(1 * var(--u)) calc(6 * var(--u)); border-radius:calc(4 * var(--u)); font-size:.9em; }
+  .cover { margin-top:calc(170 * var(--u)); }
+  .sub { font-size:calc(26 * var(--u)); color:var(--muted); }
+  .note { position:absolute; left:calc(72 * var(--u)); right:calc(72 * var(--u)); bottom:calc(44 * var(--u)); margin:0; font-size:calc(18 * var(--u)); color:var(--muted); }
+  .page { position:absolute; right:calc(28 * var(--u)); bottom:calc(16 * var(--u)); font-size:calc(16 * var(--u)); color:var(--muted); }
+  .hint { position:fixed; left:calc(12 * var(--u)); bottom:calc(8 * var(--u)); color:#aab; font-size:calc(12 * var(--u)); }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:calc(40 * var(--u)); }
+  .box { background:var(--soft); border:calc(1 * var(--u)) solid var(--line); border-radius:calc(10 * var(--u)); padding:calc(18 * var(--u)) calc(24 * var(--u)); }
+  table { border-collapse:collapse; width:100%; font-size:calc(19 * var(--u)); }
+  th, td { border:calc(1 * var(--u)) solid var(--line); padding:calc(7 * var(--u)) calc(10 * var(--u)); text-align:left; vertical-align:top; }
+  th { background:var(--soft); }
+  tr.pick td { background:var(--pick); font-weight:bold; }
+  .good { color:var(--good); font-weight:bold; }
+  .bad { color:var(--bad); font-weight:bold; }
+  .warn { color:var(--warn); font-weight:bold; }
+  .flow { display:flex; align-items:center; gap:calc(14 * var(--u)); margin:calc(18 * var(--u)) 0 calc(26 * var(--u)); }
+  .flow .node { flex:1; border:calc(2 * var(--u)) solid var(--line); border-radius:calc(10 * var(--u)); padding:calc(14 * var(--u)); text-align:center; font-size:calc(21 * var(--u)); line-height:1.45; }
+  .flow .node.good { border-color:var(--good); background:#f3fbf5; color:inherit; font-weight:normal; }
+  .flow .node.bad { border-color:var(--bad); background:#fff5f5; color:inherit; font-weight:normal; }
+  .flow .arrow { font-size:calc(30 * var(--u)); color:var(--muted); }
+  .big { font-size:calc(30 * var(--u)); font-weight:bold; line-height:1.5; }
+</style>
+</head>
+<body>
+<div class="deck">
+
+<!-- Cover -->
+<section class="slide">
+  <div class="cover">
+    <h1>Title of the talk</h1>
+    <p class="sub">A subtitle telling what the talk is about</p>
+  </div>
+  <p class="note">A footnote, such as the speaker, the date, or the documents the talk is based on</p>
+</section>
+
+<!-- Bullets, nested up to two levels -->
+<section class="slide">
+  <h2>A slide of bullets</h2>
+  <ul>
+    <li>One topic per slide, and about six bullets at most</li>
+    <li>A bullet can have details
+      <ul>
+        <li>A detail is smaller and muted</li>
+        <li>Link the source of a claim: <a href="https://example.com/">example.com</a></li>
+      </ul>
+    </li>
+    <li>Use <code>code</code> for commands and names, and <b>bold</b> for the point</li>
+  </ul>
+</section>
+
+<!-- Two columns and a box -->
+<section class="slide">
+  <h2>Two columns</h2>
+  <div class="cols">
+    <div>
+      <p><b>The left column</b></p>
+      <ul>
+        <li>Text on the left</li>
+        <li>Text on the left</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h3>A box</h3>
+      <ul>
+        <li>A box sets something apart, such as requirements</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- A table with a highlighted row and colored marks -->
+<section class="slide">
+  <h2>A table</h2>
+  <table>
+    <tr><th>Option</th><th>Pros</th><th>Cons</th><th>Verdict</th></tr>
+    <tr><td>Option A</td><td>Simple</td><td>Slow</td><td class="bad">No</td></tr>
+    <tr class="pick"><td>Option B</td><td>Fast</td><td>Needs setup</td><td class="good">Chosen</td></tr>
+    <tr><td>Option C</td><td>Flexible</td><td>Not tried yet</td><td class="warn">Fallback</td></tr>
+  </table>
+</section>
+
+<!-- Boxes and arrows -->
+<section class="slide">
+  <h2>A flow</h2>
+  <div class="flow">
+    <div class="node">Request</div>
+    <div class="arrow">→</div>
+    <div class="node bad">A step that fails</div>
+    <div class="arrow">→</div>
+    <div class="node good">A step that works</div>
+  </div>
+  <p>Explain the flow below it.</p>
+</section>
+
+<!-- The summary -->
+<section class="slide">
+  <h2>Summary</h2>
+  <div style="margin-top:calc(40 * var(--u))">
+    <p class="big">1. The first point</p>
+    <p class="big">2. The second point</p>
+    <p class="big">3. The third point</p>
+  </div>
+</section>
+
+</div>
+<div class="hint">← → / Space</div>
+<script>
+// Pages: ← → / Space / Enter / PageUp / PageDown / Home / End, and clicks (the left third goes
+// back). The page is in the hash of the URL (#3 is the third page).
+(() => {
+  const slides = [...document.querySelectorAll(".slide")];
+  slides.forEach((s, i) => {
+    const p = document.createElement("div");
+    p.className = "page";
+    p.textContent = `${i + 1} / ${slides.length}`;
+    s.appendChild(p);
+  });
+  let cur = 0;
+  const show = (i) => {
+    cur = Math.min(Math.max(i, 0), slides.length - 1);
+    slides.forEach((s, j) => s.classList.toggle("active", j === cur));
+    if (location.hash !== `#${cur + 1}`) {
+      history.replaceState(null, "", `#${cur + 1}`);
+    }
+  };
+  const fromHash = () => (parseInt(location.hash.slice(1), 10) || 1) - 1;
+  // Web links open in a new tab.
+  for (const a of document.querySelectorAll('a[href^="http:"], a[href^="https:"]')) {
+    a.target = "_blank";
+    a.rel = "noopener";
+  }
+  addEventListener("hashchange", () => show(fromHash()));
+  addEventListener("keydown", (e) => {
+    // Keys with a modifier are the browser's, such as Cmd+← going back.
+    if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) {
+      return;
+    }
+    let to;
+    switch (e.key) {
+      case "ArrowRight":
+      case "PageDown":
+        to = cur + 1;
+        break;
+      case "Enter":
+        // A link chosen with Tab opens. A link clicked with the mouse has lost its focus.
+        if (document.activeElement?.closest("a")) {
+          return;
+        }
+        to = cur + 1;
+        break;
+      case " ":
+        to = e.shiftKey ? cur - 1 : cur + 1;
+        break;
+      case "ArrowLeft":
+      case "PageUp":
+      case "Backspace":
+        to = cur - 1;
+        break;
+      case "Home":
+        to = 0;
+        break;
+      case "End":
+        to = slides.length - 1;
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+    show(to);
+  });
+  // A click which moves the focus into the slide, such as the first click in the panel of
+  // saki serve, doesn't turn the page.
+  let focused = true;
+  addEventListener("mousedown", () => {
+    focused = document.hasFocus();
+  });
+  addEventListener("click", (e) => {
+    const a = e.target.closest("a");
+    if (a) {
+      // Enter after a click on a link turns the page rather than opening the link again.
+      if (e.detail > 0) {
+        a.blur();
+      }
+      return;
+    }
+    if (!focused || e.button !== 0 || getSelection().toString()) {
+      return;
+    }
+    show(cur + (e.clientX > innerWidth / 3 ? 1 : -1));
+  });
+  show(fromHash());
+})();
+</script>
+</body>
+</html>
