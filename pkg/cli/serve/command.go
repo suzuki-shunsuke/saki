@@ -15,6 +15,8 @@ import (
 	"github.com/suzuki-shunsuke/saki/pkg/claudesession"
 	"github.com/suzuki-shunsuke/saki/pkg/cli/flag"
 	"github.com/suzuki-shunsuke/saki/pkg/cli/skill"
+	"github.com/suzuki-shunsuke/saki/pkg/config"
+	"github.com/suzuki-shunsuke/saki/pkg/controller/assignee"
 	"github.com/suzuki-shunsuke/saki/pkg/controller/serve"
 	"github.com/suzuki-shunsuke/saki/pkg/gh"
 	"github.com/suzuki-shunsuke/saki/pkg/task"
@@ -28,11 +30,17 @@ type Args struct {
 	Port int
 	// PRPollInterval is how often the pull requests of the tasks are fetched. Zero turns it off.
 	PRPollInterval time.Duration
+	// ReviewRequestPollInterval is how often the pull requests whose review is requested are
+	// searched. Zero turns it off.
+	ReviewRequestPollInterval time.Duration
 	// Version is the version of saki, shown in the page header.
 	Version string
 }
 
-var errNegativeInterval = errors.New("--pr-poll-interval must not be negative")
+var (
+	errNegativeInterval              = errors.New("--pr-poll-interval must not be negative")
+	errNegativeReviewRequestInterval = errors.New("--review-request-poll-interval must not be negative")
+)
 
 // Action runs the serve command with the parsed flag values.
 type Action func(ctx context.Context, args *Args) error
@@ -118,6 +126,16 @@ and other changes, such as labels. A pull request merged or closed is told as "m
 waiting at a dialog are sent again in the next round; those of a session not running are
 dropped.
 
+saki serve also creates the task of a review requested from you. Every
+--review-request-poll-interval (5 minutes by default; 0 turns it off), it searches GitHub with
+gh for the open pull requests, except drafts, whose review is requested from the user of gh's
+token, not from a team, in the last 72 hours. For each without a task, it creates
+tasks/review_<owner>_<repo>_<number>/task.yaml, a review of pr-review whose status is draft.
+It starts no session: the task's open button does. A pull request in pull_requests of a task,
+whatever its type and status are, has a task, so requesting the review again creates nothing.
+If you don't need the review, set its status to cancel instead of deleting its directory, or
+it's created again while the request is recent. This doesn't need herdr.
+
 The tab of a session about a repository is created in the herdr workspace named after the
 repository, so that the sessions of each repository are together: the repository of the
 pull request for a review, and the first of repositories in task.yaml for a task (for a
@@ -132,7 +150,8 @@ task's repository is known.
 
 $ saki serve
 $ saki serve --port 3000
-$ saki serve --pr-poll-interval 0`
+$ saki serve --pr-poll-interval 0
+$ saki serve --review-request-poll-interval 0`
 
 // New creates the serve command. action replaces what the command does, so that a
 // test can check the parsed flag values without starting the server; nil runs the
@@ -156,6 +175,9 @@ func New(logger *slogutil.Logger, gFlags *flag.GlobalFlags, version string, acti
 			if args.PRPollInterval < 0 {
 				return errNegativeInterval
 			}
+			if args.ReviewRequestPollInterval < 0 {
+				return errNegativeReviewRequestInterval
+			}
 			return action(cmd.Context(), args)
 		},
 	}
@@ -163,6 +185,7 @@ func New(logger *slogutil.Logger, gFlags *flag.GlobalFlags, version string, acti
 	fs.IntVar(&args.Port, "port", serve.DefaultPort, "port to listen on")
 	cobrautil.Envs(fs, "port", "SAKI_PORT")
 	fs.DurationVar(&args.PRPollInterval, "pr-poll-interval", serve.DefaultPRPollInterval, "how often to look for the events of the pull requests of the tasks (0 turns it off)")
+	fs.DurationVar(&args.ReviewRequestPollInterval, "review-request-poll-interval", serve.DefaultReviewRequestPollInterval, "how often to look for the pull requests whose review is requested from you, to create the tasks of their reviews (0 turns it off)")
 	return cmd
 }
 
@@ -177,6 +200,8 @@ func run(ctx context.Context, logger *slogutil.Logger, args *Args) error {
 	// Without a home directory, only CLAUDE_CONFIG_DIR tells where the sessions are.
 	home, _ := os.UserHomeDir()
 	bookmarkPath, bookmarkPathErr := bookmark.Locate(os.Getenv)
+	// Shared, so that one gh runs at a time.
+	ghClient := gh.New()
 	return serve.Serve(ctx, logger.Logger, &serve.Param{ //nolint:wrapcheck
 		TasksDir:        task.DefaultDir,
 		Port:            args.Port,
@@ -185,9 +210,12 @@ func run(ctx context.Context, logger *slogutil.Logger, args *Args) error {
 		ClaudeConfigDir: claudesession.ConfigDir(os.Getenv, home),
 		Version:         args.Version,
 		PRPollInterval:  args.PRPollInterval,
-		GitHub:          gh.New(),
+		GitHub:          ghClient,
+		Assignee:        assignee.New(os.Getenv, config.Read, ghClient).Get,
 		BookmarkPath:    bookmarkPath,
 		BookmarkPathErr: bookmarkPathErr,
 		CacheDir:        os.Getenv("SAKI_CACHE_DIR"),
+
+		ReviewRequestPollInterval: args.ReviewRequestPollInterval,
 	})
 }

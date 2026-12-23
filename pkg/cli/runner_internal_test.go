@@ -84,6 +84,8 @@ func TestNewCommand_flags(t *testing.T) { //nolint:funlen
 				Port:           8080,
 				Version:        "v1.2.3",
 				PRPollInterval: 5 * time.Minute,
+
+				ReviewRequestPollInterval: 5 * time.Minute,
 			}},
 		},
 		{
@@ -94,6 +96,8 @@ func TestNewCommand_flags(t *testing.T) { //nolint:funlen
 				Port:           3000,
 				Version:        "v1.2.3",
 				PRPollInterval: 5 * time.Minute,
+
+				ReviewRequestPollInterval: 5 * time.Minute,
 			}},
 		},
 		{
@@ -105,6 +109,8 @@ func TestNewCommand_flags(t *testing.T) { //nolint:funlen
 				Port:           9000,
 				Version:        "v1.2.3",
 				PRPollInterval: 5 * time.Minute,
+
+				ReviewRequestPollInterval: 5 * time.Minute,
 			}},
 		},
 		{
@@ -116,6 +122,8 @@ func TestNewCommand_flags(t *testing.T) { //nolint:funlen
 				Port:           3000,
 				Version:        "v1.2.3",
 				PRPollInterval: 5 * time.Minute,
+
+				ReviewRequestPollInterval: 5 * time.Minute,
 			}},
 		},
 		{
@@ -127,6 +135,8 @@ func TestNewCommand_flags(t *testing.T) { //nolint:funlen
 				Port:           8080,
 				Version:        "v1.2.3",
 				PRPollInterval: 5 * time.Minute,
+
+				ReviewRequestPollInterval: 5 * time.Minute,
 			}},
 		},
 		{
@@ -136,6 +146,8 @@ func TestNewCommand_flags(t *testing.T) { //nolint:funlen
 				GlobalFlags: &flag.GlobalFlags{},
 				Port:        8080,
 				Version:     "v1.2.3",
+
+				ReviewRequestPollInterval: 5 * time.Minute,
 			}},
 		},
 		{
@@ -156,6 +168,8 @@ func TestNewCommand_flags(t *testing.T) { //nolint:funlen
 				Port:           8080,
 				Version:        "v1.2.3",
 				PRPollInterval: 5 * time.Minute,
+
+				ReviewRequestPollInterval: 5 * time.Minute,
 			}},
 		},
 	}

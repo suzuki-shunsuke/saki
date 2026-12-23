@@ -25,6 +25,7 @@ Work on each review in its own herdr pane. Decide this first: only the session i
 1. If there is no such directory, start from step 1 of Steps
 1. If the directory has no task.yaml (the review stopped in step 1 before creating it), create task.yaml (see "task.yaml") and continue step 1
 1. Otherwise, set `session` to this session (see "task.yaml"), and resume according to `status`
+    - `draft`: `saki serve` created the task because the review was requested, and nobody has started it. Set `status` to `doing`, and start from step 1 of Steps. Don't create task.yaml again: add the issues the pull request closes to `issues` with `saki task add <review id> issues <URL>...` instead
     - `doing` and details.md records that "When the Pull Request Is Updated" started without recording that it finished (the review stopped during the update): follow "When the Pull Request Is Updated" again from the beginning, with the diff from the Reviewed Head to the pull request's current head
     - `doing` otherwise (the review stopped in steps 1-4): determine the progress from which sections are filled in and the record in details.md, and continue from the next step. If README.md has no Reviewed Head yet, continue step 1. If it has one and the pull request's head is newer, first move to the new head: record the change in details.md, update the documents already written according to the diff (`git diff <reviewed head>..<new head>`), point the worktree and the code links at the new head, and update Reviewed Head. Then continue from the step where the review stopped. Don't use "When the Pull Request Is Updated", which is for reviews that finished step 4 and returns to step 5
     - `in-review` or `done`: compare the Reviewed Head recorded in the documents with the pull request's current head. If the pull request has been updated, follow "When the Pull Request Is Updated"; otherwise resume from step 5 of Steps
@@ -61,6 +62,8 @@ The review id is `review_<owner>_<repo>_<pr number>`, with the owner and the rep
 
 Create task.yaml with `saki task create` right after getting the pull request's information with `gh pr view` in step 1, before writing any other document, so that the review shows up in `saki serve` as soon as it starts.
 
+`saki serve` also creates the task.yaml of a review requested from its user, with `status` `draft` and empty `session` and `issues`. If task.yaml exists already, including when `saki task create` fails because `saki serve` created it meanwhile, continue as "Starting the Flow" says for its `status`.
+
 ```sh
 saki task create <review id> --type pr-review \
   --description 'Review <owner>/<repo>#<pr number>: <pull request title>' \
@@ -94,6 +97,7 @@ Update `status` as the review progresses.
 
 | When | status |
 |------|--------|
+| `saki serve` creates task.yaml for a review requested, until a session starts the review | `draft` |
 | task.yaml is created in step 1, through step 4 (the agent works autonomously) | `doing` |
 | Entering step 5, and during step 6 | `in-review` |
 | The human says the review is finished (the comments are posted, the review is no longer needed, etc.) | `done` |
@@ -211,6 +215,7 @@ The events are `updated` (commits were added; the URL is the pull request's), `c
 In every case, record in details.md the event, the `status` when it came, and what you did.
 
 - `merged`, `closed`, whatever the `type` and `status`: don't change `status` or the documents, and don't set `done` or `cancel` or clean the review up on your own. Tell the human which pull request was merged or closed, adding the other pull requests in `pull_requests` still open if any, and ask what to do next (for example whether to finish the review). Do the same when you already know of it
+- `updated`, `comment`, `review`, `review comment` while `status` is `draft`: don't change `status` for the event. Step 1 of Steps reads the current state of the pull request
 - `updated`
     - `pending` or `cancel`: do nothing; tell the human the pull request was updated, and ask whether to resume the review
     - If README.md has no Reviewed Head yet (step 1 hasn't finished), don't compare: continue step 1, which takes the current head (see "Starting the Flow")
