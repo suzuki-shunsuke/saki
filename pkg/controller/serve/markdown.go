@@ -421,7 +421,7 @@ func plainText(source []byte, n ast.Node) []byte {
 				buf.WriteByte(' ')
 			}
 		case *ast.CodeSpan:
-			// Value is the content without the space stripped at each end, as it's shown.
+			// Value is the content as shown, with the space at each end stripped.
 			buf.WriteString(v.Value.Value(source))
 		case *ast.RawHTML:
 			if isHTMLComment(v, source) {
