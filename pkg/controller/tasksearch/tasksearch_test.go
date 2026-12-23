@@ -57,13 +57,13 @@ func setup(t *testing.T) string {
 	base := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	writeTask(t, tasksDir, "herdr_tab", taskYAML("herdr_tab", "Rename the tab", "done",
 		"tags: [saki]\npull_requests: [https://github.com/o/r/pull/1]\nrepositories: [https://github.com/o/r]\nsession: s1\nparent_session: p1\n"),
-		map[string]string{"herdr_tab.md": "# Rename the herdr tab\n\nbody\n"}, base)
+		map[string]string{"README.md": "# Rename the herdr tab\n\nbody\n"}, base)
 	writeTask(t, tasksDir, "tab_label", taskYAML("tab_label", "Keep the label", "agent-impl", ""),
 		map[string]string{"details.md": "line 1\n  herdr move  \n"}, base.Add(time.Hour))
 	writeTask(t, tasksDir, "pane_many", taskYAML("pane_many", "Move the herdr pane", "draft", ""),
-		map[string]string{"pane_many.md": "a tab\nanother tab\nTAB, Tab\nlast tab\n"}, base.Add(2*time.Hour))
+		map[string]string{"README.md": "a tab\nanother tab\nTAB, Tab\nlast tab\n"}, base.Add(2*time.Hour))
 	writeTask(t, tasksDir, "pane_once", taskYAML("pane_once", "Close the herdr pane", "draft", ""),
-		map[string]string{"pane_once.md": "one tab\n"}, base.Add(3*time.Hour))
+		map[string]string{"README.md": "one tab\n"}, base.Add(3*time.Hour))
 	writeTask(t, tasksDir, "other", taskYAML("other", "Something else", "draft", ""), nil, base.Add(4*time.Hour))
 	writeTask(t, tasksDir, "broken", "name: [", nil, base)
 	return tasksDir
@@ -211,20 +211,20 @@ func TestSearch_output(t *testing.T) { //nolint:funlen
 				DerivedTasks: []string{},
 				Repositories: []string{"https://github.com/o/r"}, Issues: []string{},
 				PullRequests: []string{"https://github.com/o/r/pull/1"},
-				Documents:    []string{"herdr_tab.md"}, Score: 4,
-				Matches: []*tasksearch.Match{{File: "herdr_tab.md", Line: 1, Text: "# Rename the herdr tab"}},
+				Documents:    []string{"README.md"}, Score: 4,
+				Matches: []*tasksearch.Match{{File: "README.md", Line: 1, Text: "# Rename the herdr tab"}},
 			},
 			{
 				ID: "pane_once", Path: filepath.Join(tasksDir, "pane_once"), Name: "pane_once", Description: "Close the herdr pane",
 				Type: "implementation", Status: "draft", Tags: []string{}, Assignees: []string{},
 				DerivedTasks: []string{}, Repositories: []string{}, Issues: []string{}, PullRequests: []string{},
-				Documents: []string{"pane_once.md"}, Score: 3, Matches: []*tasksearch.Match{},
+				Documents: []string{"README.md"}, Score: 3, Matches: []*tasksearch.Match{},
 			},
 			{
 				ID: "pane_many", Path: filepath.Join(tasksDir, "pane_many"), Name: "pane_many", Description: "Move the herdr pane",
 				Type: "implementation", Status: "draft", Tags: []string{}, Assignees: []string{},
 				DerivedTasks: []string{}, Repositories: []string{}, Issues: []string{}, PullRequests: []string{},
-				Documents: []string{"pane_many.md"}, Score: 3, Matches: []*tasksearch.Match{},
+				Documents: []string{"README.md"}, Score: 3, Matches: []*tasksearch.Match{},
 			},
 			{
 				ID: "tab_label", Path: filepath.Join(tasksDir, "tab_label"), Name: "tab_label", Description: "Keep the label",
@@ -260,7 +260,7 @@ func TestSearch_matches(t *testing.T) {
 	// The multi-byte runes before the word check that the cut is by runes, not bytes.
 	long := strings.Repeat("\u3042", 300) + "needle" + strings.Repeat("y", 300)
 	writeTask(t, tasksDir, "foo", taskYAML("foo", "desc", "draft", ""), map[string]string{
-		"foo.md":            "needle 1\n",
+		"README.md":         "needle 1\n",
 		"details.md":        "a\n" + long + "\nneedle 3\nneedle 4\n",
 		"pr-explanation.md": "needle 5\n",
 	}, now)
@@ -269,7 +269,7 @@ func TestSearch_matches(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []*tasksearch.Match{
-		{File: "foo.md", Line: 1, Text: "needle 1"},
+		{File: "README.md", Line: 1, Text: "needle 1"},
 		// start+length/2-100 = 300+3-100 = 203.
 		{File: "details.md", Line: 2, Text: "…" + strings.Repeat("\u3042", 97) + "needle" + strings.Repeat("y", 97) + "…"},
 		{File: "details.md", Line: 3, Text: "needle 3"},
@@ -290,10 +290,10 @@ func TestSearch_unreadableDocument(t *testing.T) {
 	}
 	tasksDir := filepath.Join(t.TempDir(), "tasks")
 	writeTask(t, tasksDir, "foo", taskYAML("foo", "desc", "draft", ""), map[string]string{
-		"foo.md":     "needle\n",
+		"README.md":  "needle\n",
 		"details.md": "needle\n",
 	}, time.Now())
-	main := filepath.Join(tasksDir, "foo", "foo.md")
+	main := filepath.Join(tasksDir, "foo", "README.md")
 	if err := os.Chmod(main, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -306,11 +306,11 @@ func TestSearch_unreadableDocument(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(stderr, "WARNING: the document foo.md of the task foo is skipped") {
+	if !strings.Contains(stderr, "WARNING: the document README.md of the task foo is skipped") {
 		t.Errorf("no warning: %q", stderr)
 	}
 	r := out.Tasks[0]
-	if diff := cmp.Diff([]string{"foo.md", "details.md"}, r.Documents); diff != "" {
+	if diff := cmp.Diff([]string{"README.md", "details.md"}, r.Documents); diff != "" {
 		t.Errorf("documents (-want +got):\n%s", diff)
 	}
 	if r.Score != 1 {

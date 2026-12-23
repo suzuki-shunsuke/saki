@@ -317,7 +317,7 @@ func (r *docRenderer) classify(dest string) linkKind {
 
 // documentLink returns the document a relative link points to from the document rendered, or
 // nil if it isn't a document under the directory of a task. The fragment and the query are
-// ignored. A link to one of the names isDocumentName tells is taken without checking that the
+// ignored. A link to one of the names task.IsDocumentName tells is taken without checking that the
 // file exists, which is checked when the link is clicked. Other files must exist, because
 // documents quote links of other repositories, such as docs/install.md.
 func (r *docRenderer) documentLink(dest string) *documentPath {
@@ -335,7 +335,7 @@ func (r *docRenderer) documentLink(dest string) *documentPath {
 		return nil
 	}
 	doc := &documentPath{dir: dir, file: file}
-	if isDocumentName(dir, file) || r.exists(doc) {
+	if task.IsDocumentName(file) || r.exists(doc) {
 		return doc
 	}
 	return nil
@@ -354,16 +354,6 @@ func relativePath(dest string) (string, bool) {
 		return "", false
 	}
 	return strings.TrimPrefix(p, "./"), true
-}
-
-// isDocumentName reports whether file is one of the names task.Documents returns for the task
-// in the directory dir.
-func isDocumentName(dir, file string) bool {
-	switch file {
-	case dir + ".md", "README.md", "review.md", "details.md", "pr-explanation.md":
-		return true
-	}
-	return false
 }
 
 func isWebURL(dest string) bool {

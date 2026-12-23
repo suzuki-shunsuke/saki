@@ -53,17 +53,17 @@ func TestRenderMarkdown(t *testing.T) { //nolint:funlen // one case per row
 		},
 		{
 			name: "links to the documents of this task",
-			src:  "[d](details.md) [p](./pr-explanation.md#x) [m](my-task.md?a=b) [c](details.md#a:b)\n",
+			src:  "[d](details.md) [p](./pr-explanation.md#x) [m](README.md?a=b) [c](details.md#a:b)\n",
 			want: "<p><a href=\"/?doc=details.md&amp;task=my-task\" data-task=\"my-task\" data-doc=\"details.md\">d</a> " +
 				"<a href=\"/?doc=pr-explanation.md&amp;task=my-task\" data-task=\"my-task\" data-doc=\"pr-explanation.md\">p</a> " +
-				"<a href=\"/?doc=my-task.md&amp;task=my-task\" data-task=\"my-task\" data-doc=\"my-task.md\">m</a> " +
+				"<a href=\"/?doc=README.md&amp;task=my-task\" data-task=\"my-task\" data-doc=\"README.md\">m</a> " +
 				"<a href=\"/?doc=details.md&amp;task=my-task\" data-task=\"my-task\" data-doc=\"details.md\">c</a></p>\n",
 		},
 		{
 			name: "links to the documents of another task",
-			src:  "[o](../other/other.md) [r](../other/review.md)\n",
-			want: "<p><a href=\"/?doc=other.md&amp;task=other\" data-task=\"other\" data-doc=\"other.md\">o</a> " +
-				"<a href=\"/?doc=review.md&amp;task=other\" data-task=\"other\" data-doc=\"review.md\">r</a></p>\n",
+			src:  "[o](../other/README.md) [d](../other/details.md)\n",
+			want: "<p><a href=\"/?doc=README.md&amp;task=other\" data-task=\"other\" data-doc=\"README.md\">o</a> " +
+				"<a href=\"/?doc=details.md&amp;task=other\" data-task=\"other\" data-doc=\"details.md\">d</a></p>\n",
 		},
 		{
 			name: "other links are text",
@@ -161,7 +161,7 @@ func TestRenderMarkdown(t *testing.T) { //nolint:funlen // one case per row
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := renderMarkdown(&documentPath{dir: "my-task", file: "my-task.md"}, []byte(tt.src), noDocument, nil)
+			got, err := renderMarkdown(&documentPath{dir: "my-task", file: "README.md"}, []byte(tt.src), noDocument, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -214,23 +214,25 @@ func TestDocumentLink(t *testing.T) {
 		dest string
 		want *documentPath
 	}{
-		{name: "another name", file: "my-task.md", dest: "notes.md#x", want: &documentPath{dir: "my-task", file: "notes.md"}},
-		{name: "HTML", file: "my-task.md", dest: "./page.html", want: &documentPath{dir: "my-task", file: "page.html"}},
-		{name: "in a sub directory", file: "my-task.md", dest: "sub/a.md", want: &documentPath{dir: "my-task", file: "sub/a.md"}},
-		{name: "escaped", file: "my-task.md", dest: "%C3%A9t%C3%A9%201.md", want: &documentPath{dir: "my-task", file: "été 1.md"}},
-		{name: "not escaped", file: "my-task.md", dest: "été 1.md", want: &documentPath{dir: "my-task", file: "été 1.md"}},
-		{name: "in a sub directory of another task", file: "my-task.md", dest: "../other/sub/pr-explanation.html", want: &documentPath{dir: "other", file: "sub/pr-explanation.html"}},
+		{name: "another name", file: "README.md", dest: "notes.md#x", want: &documentPath{dir: "my-task", file: "notes.md"}},
+		{name: "HTML", file: "README.md", dest: "./page.html", want: &documentPath{dir: "my-task", file: "page.html"}},
+		{name: "in a sub directory", file: "README.md", dest: "sub/a.md", want: &documentPath{dir: "my-task", file: "sub/a.md"}},
+		{name: "escaped", file: "README.md", dest: "%C3%A9t%C3%A9%201.md", want: &documentPath{dir: "my-task", file: "été 1.md"}},
+		{name: "not escaped", file: "README.md", dest: "été 1.md", want: &documentPath{dir: "my-task", file: "été 1.md"}},
+		{name: "in a sub directory of another task", file: "README.md", dest: "../other/sub/pr-explanation.html", want: &documentPath{dir: "other", file: "sub/pr-explanation.html"}},
 		{name: "from a sub directory to its parent", file: "sub/a.md", dest: "../notes.md", want: &documentPath{dir: "my-task", file: "notes.md"}},
 		{name: "from a sub directory to another task", file: "sub/a.md", dest: "../../other/details.md", want: &documentPath{dir: "other", file: "details.md"}},
-		{name: "a known name which doesn't exist", file: "my-task.md", dest: "details.md", want: &documentPath{dir: "my-task", file: "details.md"}},
+		{name: "a known name which doesn't exist", file: "README.md", dest: "details.md", want: &documentPath{dir: "my-task", file: "details.md"}},
 		{name: "a known name in a sub directory which doesn't exist", file: "sub/a.md", dest: "details.md"},
-		{name: "another name which doesn't exist", file: "my-task.md", dest: "docs/install.md"},
-		{name: "out of the tasks directory", file: "my-task.md", dest: "../../x.md"},
-		{name: "out of the tasks directory, escaped", file: "my-task.md", dest: "%2E%2E/%2E%2E/x.md"},
-		{name: "a hidden directory", file: "my-task.md", dest: "../.hidden/x.md"},
-		{name: "a task", file: "my-task.md", dest: "../other"},
-		{name: "an absolute path", file: "my-task.md", dest: "/notes.md"},
-		{name: "a broken escape", file: "my-task.md", dest: "%zz.md"},
+		{name: "another name which doesn't exist", file: "README.md", dest: "docs/install.md"},
+		{name: "a document named after the task which doesn't exist", file: "README.md", dest: "../other/other.md"},
+		{name: "review.md which doesn't exist", file: "README.md", dest: "../other/review.md"},
+		{name: "out of the tasks directory", file: "README.md", dest: "../../x.md"},
+		{name: "out of the tasks directory, escaped", file: "README.md", dest: "%2E%2E/%2E%2E/x.md"},
+		{name: "a hidden directory", file: "README.md", dest: "../.hidden/x.md"},
+		{name: "a task", file: "README.md", dest: "../other"},
+		{name: "an absolute path", file: "README.md", dest: "/notes.md"},
+		{name: "a broken escape", file: "README.md", dest: "%zz.md"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -82,26 +82,24 @@ func (p *Projects) Update(id string) (*ProjectUpdate, error) {
 // writeChecklist writes the table of the rows between the markers of the project's main
 // document.
 func (p *Projects) writeChecklist(t *Task, rows []*row, res *ProjectUpdate) error {
-	dir := filepath.Join(p.tasksDir, t.Dir)
-	docs := Documents(dir, t)
-	if len(docs) == 0 || !IsMainDocument(docs[0]) {
+	path := filepath.Join(p.tasksDir, t.Dir, MainDocument)
+	if !isFile(path) {
 		res.DocMissing = true
 		return nil
 	}
-	path := filepath.Join(dir, docs[0])
 	info, err := os.Stat(path)
 	if err != nil {
-		res.DocErr = fmt.Errorf("stat %s: %w", docs[0], err)
+		res.DocErr = fmt.Errorf("stat %s: %w", MainDocument, err)
 		return nil
 	}
 	src, err := os.ReadFile(path)
 	if err != nil {
-		res.DocErr = fmt.Errorf("read %s: %w", docs[0], err)
+		res.DocErr = fmt.Errorf("read %s: %w", MainDocument, err)
 		return nil
 	}
 	out, err := replaceChecklist(src, renderTable(rows))
 	if err != nil {
-		res.DocErr = fmt.Errorf("%s: %w", docs[0], err)
+		res.DocErr = fmt.Errorf("%s: %w", MainDocument, err)
 		return nil
 	}
 	if string(out) == string(src) {

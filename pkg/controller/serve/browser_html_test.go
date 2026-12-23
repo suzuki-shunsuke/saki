@@ -114,7 +114,7 @@ func TestBrowserPanelHTML(t *testing.T) { //nolint:funlen,cyclop,maintidx // one
 		writePanelDoc(t, p.tasksDir, "alpha", "notes.md", "# Alpha notes\n")
 		writePanelDoc(t, p.tasksDir, "alpha", "page.html", htmlDoc("<h1>Page</h1>"))
 		s := p.waitPanel("added", func(s *panelState) bool { return len(s.Docs) == 5 })
-		if got := strings.Join(s.Docs, ","); got != "alpha.md,details.md,pr-explanation.md,notes.md,page.html" || s.Shown != "alpha.md" {
+		if got := strings.Join(s.Docs, ","); got != "README.md,details.md,pr-explanation.md,notes.md,page.html" || s.Shown != "README.md" {
 			t.Errorf("unexpected documents: %+v", s)
 		}
 		p.chooseDoc("page.html")

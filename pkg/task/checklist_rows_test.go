@@ -19,7 +19,7 @@ func writeRowsTask(t *testing.T, dir string, tk *task.Task, doc string) {
 		t.Fatal(err)
 	}
 	if doc != "" {
-		if err := os.WriteFile(filepath.Join(dir, tk.Dir, tk.Dir+".md"), []byte(doc), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, tk.Dir, "README.md"), []byte(doc), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -44,7 +44,7 @@ func TestProjects_ChecklistRows(t *testing.T) {
 	if _, err := p.Update("p"); err != nil {
 		t.Fatal(err)
 	}
-	src, err := os.ReadFile(filepath.Join(dir, "p", "p.md"))
+	src, err := os.ReadFile(filepath.Join(dir, "p", "README.md"))
 	if err != nil {
 		t.Fatal(err)
 	}

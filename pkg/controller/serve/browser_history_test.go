@@ -135,7 +135,7 @@ func TestBrowserHistory(t *testing.T) { //nolint:funlen,maintidx,cyclop // one s
 			p.waitPanel("opened", shows("Alpha main"))
 			p.chooseDoc("pr-explanation.md")
 			p.waitPanel("chosen", shows("Alpha PR"))
-			p.chooseDoc("alpha.md")
+			p.chooseDoc("README.md")
 			p.waitPanel("first document", shows("Alpha main"))
 			p.clickLink("details")
 			p.waitPanel("link", shows("Alpha details"))

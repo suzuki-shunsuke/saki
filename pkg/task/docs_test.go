@@ -14,13 +14,11 @@ func TestDocuments(t *testing.T) {
 	tests := []struct {
 		name  string
 		files []string
-		task  *task.Task
 		want  []string
 	}{
-		{name: "every document", files: []string{"foo.md", "README.md", "details.md", "pr-explanation.md", "notes.md"}, task: &task.Task{Dir: "foo"}, want: []string{"foo.md", "details.md", "pr-explanation.md"}},
-		{name: "README.md of an old task", files: []string{"README.md", "pr-explanation.md"}, task: &task.Task{Dir: "foo"}, want: []string{"README.md", "pr-explanation.md"}},
-		{name: "review.md of pr-review", files: []string{"foo.md", "review.md"}, task: &task.Task{Dir: "foo", Type: task.TypePRReview}, want: []string{"review.md"}},
-		{name: "none", task: &task.Task{Dir: "foo"}, want: []string{}},
+		{name: "every document", files: []string{"foo.md", "README.md", "details.md", "pr-explanation.md", "notes.md"}, want: []string{"README.md", "details.md", "pr-explanation.md"}},
+		{name: "no README.md", files: []string{"foo.md", "review.md", "details.md"}, want: []string{"details.md"}},
+		{name: "none", want: []string{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -31,7 +29,7 @@ func TestDocuments(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if diff := cmp.Diff(tt.want, task.Documents(dir, tt.task)); diff != "" {
+			if diff := cmp.Diff(tt.want, task.Documents(dir)); diff != "" {
 				t.Errorf("(-want +got):\n%s", diff)
 			}
 		})
@@ -60,10 +58,10 @@ func TestAllDocuments(t *testing.T) {
 		}
 	}
 	want := []string{
-		"foo.md", "details.md", "pr-explanation.md",
-		"README.md", "Z.MD", "a.HTM", "b.markdown", "pr-explanation.html", "sub/deep/x.md", "sub/details.md",
+		"README.md", "details.md", "pr-explanation.md",
+		"Z.MD", "a.HTM", "b.markdown", "foo.md", "pr-explanation.html", "sub/deep/x.md", "sub/details.md",
 	}
-	if diff := cmp.Diff(want, task.AllDocuments(dir, &task.Task{Dir: "foo"})); diff != "" {
+	if diff := cmp.Diff(want, task.AllDocuments(dir)); diff != "" {
 		t.Errorf("(-want +got):\n%s", diff)
 	}
 }
@@ -75,7 +73,7 @@ func TestAllDocumentsCase(t *testing.T) {
 		t.Fatal(err)
 	}
 	// It's listed once, also on a case-insensitive file system, where it's found as README.md.
-	if got := task.AllDocuments(dir, &task.Task{Dir: "foo"}); len(got) != 1 {
+	if got := task.AllDocuments(dir); len(got) != 1 {
 		t.Errorf("got %v, want one document", got)
 	}
 }

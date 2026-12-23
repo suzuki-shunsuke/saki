@@ -210,7 +210,7 @@ func TestBrowserServerSearch(t *testing.T) { //nolint:funlen // one scenario per
 		t.Parallel()
 		p := openReloadAt(t, t, b, zebraTasks(t), reloadInterval, "/")
 		p.typeQuery("zebra")
-		doc := filepath.Join(p.tasksDir, "none", "none.md")
+		doc := filepath.Join(p.tasksDir, "none", "README.md")
 		if err := os.WriteFile(doc, []byte("a zebra\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}

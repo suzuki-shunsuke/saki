@@ -118,12 +118,12 @@ func panelTasks(t *testing.T) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "tasks")
 	writeBrowserTask(t, dir, "alpha", "name: Alpha\n")
-	writePanelDoc(t, dir, "alpha", "alpha.md", "# Alpha main\n\nSee [details](details.md) and [beta](../beta/beta.md).\n\n"+
+	writePanelDoc(t, dir, "alpha", "README.md", "# Alpha main\n\nSee [details](details.md) and [beta](../beta/README.md).\n\n"+
 		"[web](https://example.com) <b>raw</b>\n")
 	writePanelDoc(t, dir, "alpha", "details.md", "# Alpha details\n")
 	writePanelDoc(t, dir, "alpha", "pr-explanation.md", "# Alpha PR\n")
 	writeBrowserTask(t, dir, "beta", "name: Beta\n")
-	writePanelDoc(t, dir, "beta", "beta.md", "# Beta main\n")
+	writePanelDoc(t, dir, "beta", "README.md", "# Beta main\n")
 	long := strings.Repeat("a long description which wraps in the half of the page ", 6)
 	for i := 1; i <= 40; i++ {
 		writeBrowserTask(t, dir, fmt.Sprintf("filler%02d", i), fmt.Sprintf("name: filler%02d\ndescription: %s\n", i, long))
@@ -239,8 +239,8 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 		p := openPanel(t, t, b, "?q=a")
 		p.clickDocs("alpha")
 		s := p.waitPanel("opened", shows("Alpha main"))
-		if !s.Open || s.Name != "Alpha" || s.Shown != "alpha.md" || s.WindowScrolls ||
-			strings.Join(s.Docs, ",") != "alpha.md,details.md,pr-explanation.md" ||
+		if !s.Open || s.Name != "Alpha" || s.Shown != "README.md" || s.WindowScrolls ||
+			strings.Join(s.Docs, ",") != "README.md,details.md,pr-explanation.md" ||
 			strings.Join(s.Highlighted, ",") != "alpha" ||
 			s.URLTask == nil || *s.URLTask != "alpha" || s.URLDoc != nil ||
 			s.URLQuery == nil || *s.URLQuery != "a" {
@@ -278,7 +278,7 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 		if s.Shown != "details.md" || *s.URLTask != "alpha" {
 			t.Errorf("unexpected panel: %+v", s)
 		}
-		p.chooseDoc("alpha.md")
+		p.chooseDoc("README.md")
 		p.waitPanel("back", shows("Alpha main"))
 		p.clickLink("beta")
 		s = p.waitPanel("another task", shows("Beta main"))
@@ -333,7 +333,7 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 		if s := p.panel(); !s.SameBody {
 			t.Errorf("the body was replaced by a change of another task: %+v", s)
 		}
-		writePanelDoc(t, p.tasksDir, "alpha", "alpha.md", "# Alpha updated\n")
+		writePanelDoc(t, p.tasksDir, "alpha", "README.md", "# Alpha updated\n")
 		p.waitPanel("updated", shows("Alpha updated"))
 
 		// A removed document shows the first one.
@@ -343,7 +343,7 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 			t.Fatal(err)
 		}
 		s := p.waitPanel("removed", shows("Alpha updated"))
-		if s.URLDoc != nil || strings.Join(s.Docs, ",") != "alpha.md,details.md" {
+		if s.URLDoc != nil || strings.Join(s.Docs, ",") != "README.md,details.md" {
 			t.Errorf("unexpected panel: %+v", s)
 		}
 
@@ -364,7 +364,7 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 		writePanelDoc(t, p.tasksDir, "epsilon", "details.md", "# Epsilon details\n")
 		p.waitPanel("details", shows("Epsilon details"))
 		p.markBody()
-		writePanelDoc(t, p.tasksDir, "epsilon", "epsilon.md", "# Epsilon main\n")
+		writePanelDoc(t, p.tasksDir, "epsilon", "README.md", "# Epsilon main\n")
 		p.waitPanel("added", func(s *panelState) bool { return len(s.Docs) == 2 })
 		time.Sleep(5 * panelInterval)
 		s := p.panel()
@@ -388,11 +388,11 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 		p.waitPanel("no document", shows("zeta has no document"))
 		// Both documents appear in one check.
 		release := p.srv.holdPath("/fingerprint")
-		writePanelDoc(t, p.tasksDir, "zeta", "zeta.md", "# Zeta main\n")
+		writePanelDoc(t, p.tasksDir, "zeta", "README.md", "# Zeta main\n")
 		writePanelDoc(t, p.tasksDir, "zeta", "details.md", "# Zeta details 3\n")
 		release()
 		s := p.waitPanel("created", shows("Zeta main"))
-		if s.URLDoc != nil || s.Shown != "zeta.md" {
+		if s.URLDoc != nil || s.Shown != "README.md" {
 			t.Errorf("unexpected panel: %+v", s)
 		}
 	})
@@ -403,7 +403,7 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 		p.waitPanel("not found", shows("delta isn't found"))
 		writeBrowserTask(t, p.tasksDir, "delta", "name: Delta\n")
 		p.waitPanel("no document", shows("delta has no document"))
-		writePanelDoc(t, p.tasksDir, "delta", "delta.md", "# Delta main\n")
+		writePanelDoc(t, p.tasksDir, "delta", "README.md", "# Delta main\n")
 		p.waitPanel("created", shows("Delta main"))
 	})
 
@@ -464,7 +464,7 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 		p.waitPanel("beta", shows("Beta main"))
 		release()
 		time.Sleep(5 * panelInterval)
-		if s := p.panel(); s.Name != "Beta" || !strings.Contains(s.Body, "Beta main") || strings.Join(s.Docs, ",") != "beta.md" {
+		if s := p.panel(); s.Name != "Beta" || !strings.Contains(s.Body, "Beta main") || strings.Join(s.Docs, ",") != "README.md" {
 			t.Errorf("the stale response was shown: %+v", s)
 		}
 	})
@@ -480,7 +480,7 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
   sel.removeAllRanges();
   sel.addRange(range);
 })()`)
-		writePanelDoc(t, p.tasksDir, "alpha", "alpha.md", "# Alpha updated\n")
+		writePanelDoc(t, p.tasksDir, "alpha", "README.md", "# Alpha updated\n")
 		time.Sleep(5 * panelInterval)
 		if s := p.panel(); !strings.Contains(s.Body, "Alpha main") {
 			t.Errorf("the panel was updated while text was selected: %+v", s)
@@ -493,7 +493,7 @@ func TestBrowserPanel(t *testing.T) { //nolint:funlen,maintidx,gocognit,gocyclo,
 		t.Parallel()
 		p := openPanel(t, t, b, "?task=alpha")
 		p.waitPanel("opened", shows("Alpha main"))
-		writePanelDoc(t, p.tasksDir, "alpha", "alpha.md", "# Alpha long\n\n"+strings.Repeat("line\n\n", 300))
+		writePanelDoc(t, p.tasksDir, "alpha", "README.md", "# Alpha long\n\n"+strings.Repeat("line\n\n", 300))
 		p.waitPanel("long", shows("Alpha long"))
 		p.setPageSize("all")
 		tops, err := chromedp.Run(p.ctx, chromedp.Evaluate[[]float64](`(() => {

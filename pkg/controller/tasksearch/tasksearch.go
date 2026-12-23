@@ -237,7 +237,7 @@ func match(q *task.Query, tasksDir string, t *task.Task, bookmarked bool, report
 		return nil
 	}
 	taskDir := filepath.Join(tasksDir, t.Dir)
-	names := task.Documents(taskDir, t)
+	names := task.Documents(taskDir)
 	// The documents are read only when there are words, after the field conditions have
 	// narrowed the tasks.
 	var docs []*document
@@ -335,7 +335,7 @@ func readDocuments(taskDir string, names []string) ([]*document, []*DocumentFail
 			continue
 		}
 		weight := weightOtherDoc
-		if task.IsMainDocument(name) {
+		if name == task.MainDocument {
 			weight = weightMainDocument
 		}
 		content := string(b)

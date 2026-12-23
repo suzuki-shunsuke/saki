@@ -117,7 +117,7 @@ func serveDocs(w http.ResponseWriter, r *http.Request, logger *slog.Logger, b *b
 	if res.Name == "" {
 		res.Name = t.Dir
 	}
-	res.Docs = task.AllDocuments(filepath.Join(tasksDir, t.Dir), t)
+	res.Docs = task.AllDocuments(filepath.Join(tasksDir, t.Dir))
 	writeJSON(w, logger, http.StatusOK, res)
 }
 
@@ -143,7 +143,7 @@ func serveDoc(w http.ResponseWriter, r *http.Request, logger *slog.Logger, tasks
 		return
 	}
 	taskDir := filepath.Join(tasksDir, t.Dir)
-	docs := task.AllDocuments(taskDir, t)
+	docs := task.AllDocuments(taskDir)
 	if !slices.Contains(docs, file) {
 		http.Error(w, file+" isn't found", http.StatusNotFound)
 		return
@@ -187,8 +187,8 @@ func documentFinder(tasksDir, dir string, docs []string) func(*documentPath) boo
 		files, ok := found[p.dir]
 		if !ok {
 			taskDir := filepath.Join(tasksDir, p.dir)
-			if t, err := task.ReadTask(taskDir); err == nil {
-				files = task.AllDocuments(taskDir, t)
+			if _, err := task.ReadTask(taskDir); err == nil {
+				files = task.AllDocuments(taskDir)
 			}
 			found[p.dir] = files
 		}
@@ -201,11 +201,7 @@ func documentFinder(tasksDir, dir string, docs []string) func(*documentPath) boo
 // broken ones: the document is then rendered as it is. source is the content rendered, so
 // that whether the Checklist is in sync is judged on what is shown.
 func checklistOf(logger *slog.Logger, tasksDir string, t *task.Task, file string, source []byte) *checklistView {
-	if t.Type != task.TypeProject {
-		return nil
-	}
-	docs := task.Documents(filepath.Join(tasksDir, t.Dir), t)
-	if len(docs) == 0 || docs[0] != file || !task.IsMainDocument(file) {
+	if t.Type != task.TypeProject || file != task.MainDocument {
 		return nil
 	}
 	p, err := task.ReadProjects(tasksDir)
