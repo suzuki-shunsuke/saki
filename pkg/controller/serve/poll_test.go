@@ -690,3 +690,160 @@ func TestPoller_mergedBlocked(t *testing.T) {
 	checkPrompts(t, 3, []string{merged}, e.poll(t))
 	checkPrompts(t, 4, nil, e.poll(t))
 }
+
+// setHerdr changes the fake herdr by set.
+func (e *pollEnv) setHerdr(set func(f *fakeHerdr)) {
+	e.herdr.mu.Lock()
+	defer e.herdr.mu.Unlock()
+	set(e.herdr)
+}
+
+func TestPoller_listAgentsFailure(t *testing.T) {
+	t.Parallel()
+	e := newPollEnv(t)
+	e.writeDev(t, "doing", pollPR)
+	spec := &prSpec{head: 1}
+	e.github.set(spec.json())
+	e.poll(t)
+
+	// Round 2: the session is waiting at a dialog, so the comment is pending.
+	comment := "comment " + pollPR + "#issuecomment-11"
+	spec.comments = [][3]string{{"11", "0", "alice"}}
+	e.github.set(spec.json())
+	e.setPromptErr(blocked())
+	checkPrompts(t, 2, []string{e.prompt(comment)}, e.poll(t))
+	e.setPromptErr(nil)
+
+	// Rounds 3 and 4: the agents can't be listed. Neither the pending event nor the new ones
+	// are lost, also when the pull request is merged and there is nothing new.
+	e.setHerdr(func(f *fakeHerdr) { f.listErr = errors.New("herdr agent list timed out after 30s") })
+	spec.reviews = [][4]string{{"100", "2", "fix", "bob"}}
+	spec.state = "MERGED"
+	spec.closedAt = "2"
+	e.github.set(spec.json())
+	checkPrompts(t, 3, nil, e.poll(t))
+	checkPrompts(t, 4, nil, e.poll(t))
+
+	// herdr is back: all of them are sent once.
+	e.setHerdr(func(f *fakeHerdr) { f.listErr = nil })
+	checkPrompts(t, 5, []string{e.prompt(comment + "; review " + pollPR + "#pullrequestreview-100; merged " + pollPR)}, e.poll(t))
+	checkPrompts(t, 6, nil, e.poll(t))
+}
+
+// The events kept as herdr failed are dropped when the session turns out not to be running,
+// or the task is done.
+func TestPoller_listAgentsFailureDropped(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		status string
+		agents []herdr.Agent
+	}{
+		{name: "session not running", status: "doing"},
+		{name: "task done", status: "done", agents: notifyHerdr().agents},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := newPollEnv(t)
+			e.writeDev(t, "doing", pollPR)
+			spec := &prSpec{head: 1}
+			e.github.set(spec.json())
+			e.poll(t)
+
+			spec.comments = [][3]string{{"11", "0", "alice"}}
+			e.github.set(spec.json())
+			e.setHerdr(func(f *fakeHerdr) { f.listErr = errors.New("timeout") })
+			checkPrompts(t, 2, nil, e.poll(t))
+
+			e.writeDev(t, tt.status, pollPR)
+			e.setHerdr(func(f *fakeHerdr) {
+				f.listErr = nil
+				f.agents = tt.agents
+			})
+			checkPrompts(t, 3, nil, e.poll(t))
+
+			e.writeDev(t, "doing", pollPR)
+			e.setHerdr(func(f *fakeHerdr) { f.agents = notifyHerdr().agents })
+			checkPrompts(t, 4, nil, e.poll(t))
+		})
+	}
+}
+
+// Only the events of the task whose tab can't be looked for are kept.
+func TestPoller_listTabsFailure(t *testing.T) {
+	t.Parallel()
+	e := newPollEnv(t)
+	// herdr doesn't know the session of dev, which runs in the tab "task dev".
+	writeTask(t, e.tasksDir, "dev", "name: dev\nstatus: doing\nsession: s9\npull_requests:\n  - "+pollPR+"\n")
+	e.writeTask(t, "sub", "doing", pollPR)
+	e.herdr.agents = append(e.herdr.agents, herdr.Agent{PaneID: "w1:p4", Kind: "claude", TabID: "w1:t4"})
+	e.herdr.tabs = []herdr.Tab{{TabID: "w1:t4", Label: "task dev"}}
+	spec := &prSpec{head: 1}
+	e.github.set(spec.json())
+	e.poll(t)
+
+	comment := "comment " + pollPR + "#issuecomment-11"
+	spec.comments = [][3]string{{"11", "0", "alice"}}
+	e.github.set(spec.json())
+	e.setHerdr(func(f *fakeHerdr) { f.tabsErr = errors.New("timeout") })
+	checkPrompts(t, 2, []string{e.promptTo(comment, "sub")}, e.poll(t))
+
+	e.setHerdr(func(f *fakeHerdr) { f.tabsErr = nil })
+	checkPrompts(t, 3, []string{strings.Replace(e.prompt(comment), "w1:p1", "w1:p4", 1)}, e.poll(t))
+	checkPrompts(t, 4, nil, e.poll(t))
+}
+
+func TestPoller_resumedPaneFailure(t *testing.T) {
+	t.Parallel()
+	e := newPollEnv(t)
+	writeTask(t, e.tasksDir, "dev", "name: dev\nstatus: doing\nsession: "+resumeSession+"\npull_requests:\n  - "+pollPR+"\n")
+	l := newResumeLauncher(t, e.herdr, "/work/first", "/work/last")
+	e.poller.Launcher = l
+	// Resume the session in w1:p9, where it stops at a dialog: herdr doesn't know its session.
+	e.herdr.startErrs = []error{&herdr.Error{Code: herdr.CodeAgentNotReady, Message: "not ready"}}
+	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", e.tasksDir, nil, e.herdr, l)
+	if got := postFocusTask(t, h, "dev"); got.Result != "blocked" {
+		t.Fatalf("resume = %+v, want blocked", got)
+	}
+	spec := &prSpec{head: 1}
+	e.github.set(spec.json())
+	e.poll(t)
+
+	spec.comments = [][3]string{{"11", "0", "alice"}}
+	e.github.set(spec.json())
+	e.setHerdr(func(f *fakeHerdr) { f.paneAgentErr = errors.New("timeout") })
+	checkPrompts(t, 2, nil, e.poll(t))
+
+	e.setHerdr(func(f *fakeHerdr) {
+		f.paneAgentErr = nil
+		f.paneAgents = map[string]*herdr.Agent{"w1:p9": {PaneID: "w1:p9", Kind: "claude"}}
+	})
+	want := strings.Replace(e.prompt("comment "+pollPR+"#issuecomment-11"), "w1:p1", "w1:p9", 1)
+	checkPrompts(t, 3, []string{want}, e.poll(t))
+}
+
+// A prompt that failed to be sent may have reached the session, so its events, both the
+// pending and the new ones, aren't sent again.
+func TestPoller_promptFailure(t *testing.T) {
+	t.Parallel()
+	e := newPollEnv(t)
+	e.writeDev(t, "doing", pollPR)
+	spec := &prSpec{head: 1}
+	e.github.set(spec.json())
+	e.poll(t)
+
+	spec.comments = [][3]string{{"11", "0", "alice"}}
+	e.github.set(spec.json())
+	e.setHerdr(func(f *fakeHerdr) { f.listErr = errors.New("timeout") })
+	checkPrompts(t, 2, nil, e.poll(t))
+
+	e.setHerdr(func(f *fakeHerdr) { f.listErr = nil })
+	e.setPromptErr(errors.New("herdr agent prompt timed out after 30s"))
+	spec.comments = append(spec.comments, [3]string{"12", "2", "alice"})
+	e.github.set(spec.json())
+	checkPrompts(t, 3, []string{e.prompt("comment " + pollPR + "#issuecomment-11; comment " + pollPR + "#issuecomment-12")}, e.poll(t))
+
+	e.setPromptErr(nil)
+	checkPrompts(t, 4, nil, e.poll(t))
+}

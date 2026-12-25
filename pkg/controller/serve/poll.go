@@ -68,7 +68,8 @@ type Poller struct {
 	since map[prKey]time.Time
 	// closed are the pull requests found merged or closed, which aren't fetched again.
 	closed map[prKey]bool
-	// pending are the events not sent because the session was waiting at a dialog.
+	// pending are the events to send again in the next round, as the session was waiting at a
+	// dialog, or herdr failed before the prompt was sent.
 	pending map[taskPR][]*eventItem
 	// lastErr is the last error of fetching each pull request, so that it's logged once.
 	lastErr map[prKey]string
@@ -339,15 +340,17 @@ func (g *sendGroup) dirs() string {
 }
 
 // send sends the events to the sessions of the tasks: to each pane, one prompt for each pull
-// request and list of events. The events of a session waiting at a dialog are kept in pending
-// for the next round; the others are dropped.
+// request and list of events. The events of a session waiting at a dialog, and those whose
+// prompt wasn't sent yet when herdr failed, are kept in pending for the next round; the others
+// are dropped.
 func (p *Poller) send(ctx context.Context, toSend map[taskPR][]*eventItem) {
 	if len(toSend) == 0 {
 		return
 	}
 	agents, err := p.Launcher.Herdr.ListAgents(ctx)
 	if err != nil {
-		p.Logger.Error("list the agents of herdr to tell the sessions of the events of pull requests", "error", err)
+		p.Logger.Error("keep the events of pull requests for the next round, as the agents of herdr can't be listed", "error", err)
+		maps.Copy(p.pending, toSend)
 		return
 	}
 	for _, g := range p.groupByPane(ctx, agents, toSend) {
@@ -357,7 +360,8 @@ func (p *Poller) send(ctx context.Context, toSend map[taskPR][]*eventItem) {
 
 // groupByPane looks for the pane of the session of each task with events, and groups the
 // tasks in a pane with the same events of a pull request. The events of a task whose session
-// isn't running are dropped.
+// isn't running are dropped, and those of a task whose session can't be looked for, as herdr
+// failed, are kept in pending.
 func (p *Poller) groupByPane(ctx context.Context, agents []herdr.Agent, toSend map[taskPR][]*eventItem) []*sendGroup {
 	tps := slices.SortedFunc(maps.Keys(toSend), func(a, b taskPR) int {
 		return cmp.Or(strings.Compare(a.pr.String(), b.pr.String()), strings.Compare(a.dir, b.dir))
@@ -372,7 +376,8 @@ func (p *Poller) groupByPane(ctx context.Context, agents []herdr.Agent, toSend m
 		}
 		paneID, err := p.Launcher.findTaskPane(ctx, agents, t, name)
 		if err != nil {
-			p.Logger.Error("look for the session of a task to tell of the events of a pull request", "error", err, "task", tp.dir, "pull_request", tp.pr.String())
+			p.Logger.Error("keep the events of a pull request for the next round, as the session of the task can't be looked for", "error", err, "task", tp.dir, "pull_request", tp.pr.String(), "events", eventsKey(events))
+			p.pending[tp] = events
 			continue
 		}
 		if paneID == "" {
