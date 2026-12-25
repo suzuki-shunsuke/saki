@@ -2,7 +2,7 @@
 
 This is a part of the instructions of dev-flow. "The core instructions" means what `saki skill show dev-flow` prints. If they aren't in your context, run that first, in a separate command.
 
-1. Create task.yaml with `saki task create --status agent-overview` and generate the documents from the templates. Skip if they already exist. Once the task id is decided, name the herdr tab after the task (see "Naming the herdr Tab" in steps/start.md)
+1. Create task.yaml with `saki task create --status agent-overview` and generate the documents from the templates. Skip if they already exist. Once task.yaml is created, set the herdr pane (see "Setting the herdr Pane" in steps/start.md)
 1. Write Background / What / Why / Scope / Out of Scope
     - This stage confirms that the problem being solved and the direction are right before thinking about details
     - See "Writing the Overview" for how to write it

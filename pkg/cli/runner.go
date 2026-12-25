@@ -32,9 +32,8 @@ func Run(ctx context.Context, logger *slogutil.Logger, env *cobrautil.Env) error
 // exists so that a test can run the real command tree, with its global flags and
 // environment variables, and check the values the commands receive.
 type actions struct {
-	serve     serve.Action
-	assignee  assignee.Action
-	herdrMove herdr.MoveAction
+	serve    serve.Action
+	assignee assignee.Action
 	// taskAssignee replaces how 'saki task create' decides the assignee.
 	taskAssignee task.Assignee
 }
@@ -54,7 +53,7 @@ See https://github.com/suzuki-shunsuke/saki for details.`,
 		serve.New(logger, gFlags, env.Version, acts.serve),
 		skill.New(),
 		assignee.New(env.Getenv, acts.assignee),
-		herdr.New(env.Getenv, acts.herdrMove),
+		herdr.New(),
 		task.New(env.Getenv, acts.taskAssignee),
 	)
 	return cobrautil.Command(env, cmd, nil)

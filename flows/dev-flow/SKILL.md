@@ -242,6 +242,7 @@ A task is given by its task id, without `tasks/`. The tasks directory is `./task
 | Set `session` to this session (see "Recording the Session" in steps/start.md) | `saki task set-session <task id>` |
 | Set `parent_session` to this session (not `parent`) | `saki task set-session --parent-session <task id>` |
 | Empty `session` | `saki task set-session --clear <task id>` |
+| Name your herdr tab after the task and move the pane (see "Setting the herdr Pane" in steps/start.md) | `saki task set-pane <task id> [--old-id <old task id>]` |
 | Remove the worktrees of a finished task and close your pane (see steps/cleanup.md) | `saki task cleanup <task id> [--close-pane]` |
 
 - Quote values for the shell, e.g. the description in single quotes. Put `--` before the arguments when a value starts with `-`, e.g. `saki task set -- <task id> description '-x ...'`, or it is read as a flag

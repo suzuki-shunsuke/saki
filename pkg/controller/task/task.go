@@ -501,12 +501,17 @@ func (c *Controller) reportSessionSet(id, key, old, value string) {
 	}
 }
 
+// checkID checks that id has the form of a task id.
+func checkID(id string) error {
+	if id == "" || id == "." || id == ".." || strings.ContainsAny(id, `/\`) {
+		return fmt.Errorf("invalid task id %q: give the name of the task's directory, without tasks/", id)
+	}
+	return checkValue("the task id", id)
+}
+
 // taskDir checks the task id and the tasks directory, and returns the task's directory.
 func (c *Controller) taskDir(id string) (string, error) {
-	if id == "" || id == "." || id == ".." || strings.ContainsAny(id, `/\`) {
-		return "", fmt.Errorf("invalid task id %q: give the name of the task's directory, without tasks/", id)
-	}
-	if err := checkValue("the task id", id); err != nil {
+	if err := checkID(id); err != nil {
 		return "", err
 	}
 	info, err := os.Stat(c.tasksDir)

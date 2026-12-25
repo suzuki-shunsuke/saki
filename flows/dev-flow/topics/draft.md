@@ -22,7 +22,7 @@ In the original task's session (for a child project, follow "Nested Projects" in
     - Create details.md, and record how the task came about (which task and which Next Task or Follow-up it came from, what the human said or decided about it) and what you ran to verify the claims you wrote (see "Verify Before Writing" in the core instructions)
     - Don't write Behaviour and the sections after it (Findings and after for an investigation task)
 1. Write the Next Action as the first work of step 1 for its `type`, saying that an unreviewed draft exists (e.g. "Write the overview (an unreviewed draft exists)", or "Write the investigation's direction (an unreviewed draft exists)" for an investigation task)
-1. Don't ask the human to approve the draft, and don't open a pane for it. "Work on each task in its own herdr pane" is about starting work on a task, and creating a draft is not starting it. Leave the herdr tab alone (see "Naming the herdr Tab" in steps/start.md)
+1. Don't ask the human to approve the draft, and don't open a pane for it. "Work on each task in its own herdr pane" is about starting work on a task, and creating a draft is not starting it. Leave the herdr pane alone (see "Setting the herdr Pane" in steps/start.md)
 1. Tell the human the ids of the tasks you created, and that each is started by opening its session from `saki serve`
 
 Then the original task continues its own flow: an investigation task is set to `done`, and a task in step 4 continues to the merge.
