@@ -15,7 +15,7 @@ import (
 )
 
 // Herdr finds and focuses the panes of coding agents and the tabs, and starts Claude Code in
-// a new tab.
+// a new or existing tab.
 // *herdr.Client implements it.
 type Herdr interface {
 	ListAgents(ctx context.Context) ([]herdr.Agent, error)

@@ -82,8 +82,9 @@ const (
 // outsideHerdrMessage is the message when saki serve can't create a tab outside herdr.
 const outsideHerdrMessage = "saki serve isn't running in a herdr pane"
 
-// Launcher starts Claude Code in a new herdr tab to create a task from a description, to
-// review a pull request, to start a new session for a task, or to resume a task's session.
+// Launcher starts Claude Code in a new herdr tab to create a task from a description or to
+// review a pull request, and in the task's tab, created when there is none, to start a new
+// session for a task or to resume a task's session.
 type Launcher struct {
 	Herdr Herdr
 	// PaneID is the herdr pane saki serve runs in (HERDR_PANE_ID). A tab not about a
@@ -108,8 +109,8 @@ type Launcher struct {
 	// It defaults to checking the file system.
 	IsDir func(path string) bool
 
-	// mu makes looking for a review's tab and creating it one step, so that two requests
-	// for the same pull request at once make one tab.
+	// mu makes looking for a job's tab and creating it, or choosing a pane of the existing
+	// one, one step, so that two requests for the same tab at once make one tab.
 	mu sync.Mutex
 	// workspaceMu makes looking for a repository's workspace and creating it one step, so
 	// that two requests for the same repository at once make one workspace. It's taken inside
@@ -121,7 +122,7 @@ type Launcher struct {
 	// resuming holds the sessions being resumed, so that a second click while one is
 	// starting doesn't start the session twice.
 	resuming map[string]struct{}
-	// resumedPanes maps a session to the pane of the tab created to resume it.
+	// resumedPanes maps a session to the pane it was resumed in.
 	resumedPanes map[string]string
 
 	// startingMu guards startingSessions and startingTabs.
@@ -345,8 +346,8 @@ func newLaunchJob(req *launchRequest) (*launchJob, *focusResponse, bool) {
 	}
 }
 
-// launch creates a tab, starts Claude Code there, and submits the job's prompt. The tab is
-// left open when it fails, so that what happened can be seen.
+// launch opens the job's tab (see openTab), starts Claude Code there, and submits the job's
+// prompt. The tab is left open when it fails, so that what happened can be seen.
 func (l *Launcher) launch(ctx context.Context, logger *slog.Logger, job *launchJob) *focusResponse {
 	if l.PaneID == "" {
 		return &focusResponse{Result: launchOutsideHerdr, Message: outsideHerdrMessage}
