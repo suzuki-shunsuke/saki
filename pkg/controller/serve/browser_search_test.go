@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/chromedp/chromedp"
+	"github.com/google/go-cmp/cmp"
 )
 
 // The browser tests of the search on saki serve: the search box gets the rows of its query from
@@ -32,6 +35,32 @@ var (
 	zebraAll   = []string{"none", "details", "desc", "zebra name"} //nolint:gochecknoglobals
 	zebraOrder = []string{"zebra name", "desc", "details"}         //nolint:gochecknoglobals
 )
+
+// holdTimers makes the page hold its new timers instead of running them after their delay, so
+// that a test doesn't depend on how long its own steps take. sakiTestRunTimers runs the timers
+// held, and returns their delays. The ids are negative to differ from those of the timers set
+// before, which are still cleared.
+const holdTimers = `(() => {
+  const held = new Map();
+  const clear = window.clearTimeout.bind(window);
+  let id = 0;
+  window.setTimeout = (run, delay) => {
+    id--;
+    held.set(id, { run, delay });
+    return id;
+  };
+  window.clearTimeout = (i) => {
+    if (!held.delete(i)) {
+      clear(i);
+    }
+  };
+  window.sakiTestRunTimers = () => {
+    const timers = [...held.values()];
+    held.clear();
+    timers.forEach((t) => t.run());
+    return timers.map((t) => t.delay);
+  };
+})()`
 
 // failSearch makes the requests of the list with a query fail, as saki serve failing does.
 func failSearch(h http.Handler) http.Handler {
@@ -92,8 +121,17 @@ func TestBrowserServerSearch(t *testing.T) { //nolint:funlen // one scenario per
 	t.Run("the search waits for the typing to stop", func(t *testing.T) {
 		t.Parallel()
 		p := openReloadAt(t, t, b, zebraTasks(t), 0, "/")
+		p.eval(holdTimers)
 		for _, text := range []string{"z", "ze", "zeb", "zebr", "zebra"} {
 			p.typeInto("search", text)
+		}
+		// Only the search of the last text waits, for the 200 ms of searchDelay of the page.
+		delays, err := chromedp.Run(p.ctx, chromedp.Evaluate[[]float64]("window.sakiTestRunTimers()"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff := cmp.Diff([]float64{200}, delays); diff != "" {
+			t.Fatalf("delays of the searches waiting (-want +got):\n%s", diff)
 		}
 		p.waitSearched()
 		checkState(t, "searched", p.state(), map[string]any{"order": zebraOrder})
