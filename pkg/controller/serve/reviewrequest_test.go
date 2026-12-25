@@ -148,8 +148,8 @@ func TestReviewRequester_create(t *testing.T) {
 		Status:       "draft",
 		Assignees:    []string{"octocat"},
 		Repositories: []string{"https://github.com/AquaProj/Aqua"},
-		PullRequests: []string{requestedURL},
-		Tags:         []string{}, DerivedTasks: []string{}, Issues: []string{},
+		PullRequests: []string{requestedURL}, Worktrees: []string{},
+		Tags: []string{}, DerivedTasks: []string{}, Issues: []string{},
 		Dir: requestedID,
 	}
 	if diff := cmp.Diff(want, got); diff != "" {

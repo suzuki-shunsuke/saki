@@ -6,12 +6,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/suzuki-shunsuke/saki/pkg/config"
 	"github.com/suzuki-shunsuke/saki/pkg/controller/assignee"
 	ctrl "github.com/suzuki-shunsuke/saki/pkg/controller/task"
 	"github.com/suzuki-shunsuke/saki/pkg/gh"
+	"github.com/suzuki-shunsuke/saki/pkg/git"
+	"github.com/suzuki-shunsuke/saki/pkg/herdr"
 	"github.com/suzuki-shunsuke/saki/pkg/task"
 )
 
@@ -28,6 +31,8 @@ A task is given by its task id, the name of its directory in the tasks directory
 directory is ./tasks, the directory saki serve reads, unless --tasks-dir is given. Give its
 absolute path with --tasks-dir when you have moved to another directory, such as a worktree.
 The commands fail when the tasks directory doesn't exist.
+
+cleanup removes the worktrees of a finished task. See 'saki task cleanup --help'.
 
 search finds the tasks with a query and prints them as JSON. See 'saki task search --help'.
 
@@ -80,6 +85,7 @@ func New(getenv func(string) string, assignee Assignee) *cobra.Command {
 		newRemove(newCtrl),
 		newSetSession(newCtrl, getenv),
 		newUpdateProject(newCtrl),
+		newCleanup(newCtrl, getenv),
 		newAddSession(),
 		newSearch(getenv),
 	)
@@ -104,7 +110,7 @@ It fails when task.yaml exists.
 
 Every key is written: name (the task id), description, type, status, status_detail,
 due_date, tags, assignees, session, parent_session, parent, derived_from, derived_tasks,
-repositories, issues, and pull_requests.
+repositories, issues, pull_requests, and worktrees.
 
 status defaults to draft, doing for pr-review, and not-started for project and item.
 parent can't be the task itself.
@@ -172,7 +178,7 @@ $ saki task set foo type project --status in-progress`,
 	return cmd
 }
 
-const listKeys = "tags, derived_tasks, repositories, issues, or pull_requests"
+const listKeys = "tags, derived_tasks, repositories, issues,\npull_requests, or worktrees"
 
 func newUpdateProject(newCtrl func(*cobra.Command) *ctrl.Controller) *cobra.Command {
 	return &cobra.Command{
@@ -208,6 +214,9 @@ func newAdd(newCtrl func(*cobra.Command) *ctrl.Controller) *cobra.Command {
 		Long: `Add values to the end of a list of task.yaml: ` + listKeys + `.
 Values already in the list aren't added again.
 
+worktrees are the git worktrees created for the task, which 'saki task cleanup' removes. They
+must be absolute paths.
+
 $ saki task add foo pull_requests https://github.com/suzuki-shunsuke/saki/pull/1
 added https://github.com/suzuki-shunsuke/saki/pull/1 to pull_requests of foo`,
 		Args: cobra.MinimumNArgs(3), //nolint:mnd
@@ -231,6 +240,46 @@ removed old-tag from tags of foo`,
 			return newCtrl(cmd).Remove(args[0], args[1], args[2:])
 		},
 	}
+}
+
+func newCleanup(newCtrl func(*cobra.Command) *ctrl.Controller, getenv func(string) string) *cobra.Command {
+	in := &ctrl.CleanupInput{}
+	cmd := &cobra.Command{
+		Use:   "cleanup <task id>",
+		Short: "Remove the worktrees of a finished task and close your herdr pane",
+		Long: `Remove the worktrees of a finished task, record it in details.md, and close your herdr
+pane with --close-pane.
+
+A coding agent following dev-flow or pr-review runs it once the task is finished and nothing
+is left for the human. It fails and does nothing when status isn't done or cancel (completed
+or cancelled for an item). Any status is allowed for a project.
+
+1. The worktrees in worktrees of task.yaml are removed with git worktree remove, without
+   --force. A worktree whose directory doesn't exist is treated as removed. Branches aren't
+   deleted
+2. The removed worktrees are recorded at the end of details.md, with their branches and
+   commits, and removed from worktrees
+3. With --close-pane, the pane in HERDR_PANE_ID is closed, after recording it in details.md.
+   This stops the agent running in the pane. Outside herdr, no pane is closed
+
+git refuses to remove a worktree with modified or untracked files, but removes ignored files
+without asking. A worktree holding the tasks directory isn't removed. When a worktree can't be
+removed, the reason is printed, the others are removed, the pane isn't closed, and the command
+fails. Run it again after dealing with the worktree: remove it, or keep it with
+'saki task remove <task id> worktrees <path>'.
+
+$ saki task cleanup foo --close-pane
+Removed the worktree /src/saki+worktrees/foo (branch feat-foo, commit 0123abc...)`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			in.ID = args[0]
+			in.PaneID = getenv("HERDR_PANE_ID")
+			in.Now = time.Now()
+			return newCtrl(cmd).Cleanup(cmd.Context(), in, git.New(), herdr.New())
+		},
+	}
+	cmd.Flags().BoolVar(&in.ClosePane, "close-pane", false, "close the herdr pane the command runs in. Only for an agent whose pane is dedicated to the task")
+	return cmd
 }
 
 func newSetSession(newCtrl func(*cobra.Command) *ctrl.Controller, getenv func(string) string) *cobra.Command {
