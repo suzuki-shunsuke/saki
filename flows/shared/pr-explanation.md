@@ -1,6 +1,6 @@
 # PR Explanation
 
-This file is shared by dev-flow and pr-review. "Task" and `<task id>` also mean a review of pr-review and its review id.
+This file is shared by pr-review and pr-explanation. "Task" and `<task id>` also mean a review of pr-review and its review id.
 
 Purpose:
 
@@ -24,11 +24,11 @@ How to write:
 - Point to code locations with GitHub links pinned to a commit SHA (`https://github.com/<owner>/<repo>/blob/<commit SHA>/<path>#L<start>-L<end>`), so the links do not drift when the pull request is updated
 - Attach the corresponding code snippet to each item of the explanation
 
-What to write in Places to Look At and Tests is in the file of your flow that led you here.
+What to write in Places to Look At and Tests is in the instructions that led you here.
 
 ## PR Explanation Format
 
-Write the PR Explanation in Markdown in `tasks/<task id>/pr-explanation.md`. Order each step as "explanation → link → code snippet", so reading from top to bottom follows the order in which the code is read.
+Write the PR Explanation in Markdown in `tasks/<task id>/pr-explanation.md`, or in the file the instructions that led you here decide. Order each step as "explanation → link → code snippet", so reading from top to bottom follows the order in which the code is read.
 
 ````markdown
 # PR Explanation: <pull request title>
@@ -79,4 +79,4 @@ Write the PR Explanation in Markdown in `tasks/<task id>/pr-explanation.md`. Ord
 - Limit snippets to the range needed for the explanation. Do not paste whole files or whole hunks
 - Use `diff` to show changes, and a code block in the relevant language to show new code or surrounding context
 
-For pull requests whose diff is too long to read comfortably in Markdown, you may generate HTML with the code on the left and the explanation on the right. See `saki skill show dev-flow shared/pr-explanation-html.md` for the steps.
+For pull requests whose diff is too long to read comfortably in Markdown, you may generate HTML with the code on the left and the explanation on the right. See `saki skill show pr-explanation shared/pr-explanation-html.md` for the steps.

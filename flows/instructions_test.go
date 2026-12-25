@@ -17,7 +17,9 @@ import (
 const (
 	devFlow  = "dev-flow"
 	prReview = "pr-review"
-	shared   = "shared/"
+	// prExplanation is a skill of one file, which uses the shared files on the PR Explanation.
+	prExplanation = "pr-explanation"
+	shared        = "shared/"
 	// core is the file of the core instructions of a flow, which `saki skill show <flow>`
 	// prints.
 	core = "SKILL.md"
@@ -117,20 +119,28 @@ func TestFlows_index(t *testing.T) {
 // partRef matches the path of a file split from the core instructions of a flow.
 var partRef = regexp.MustCompile(`\b(?:steps|topics)/[a-z-]+\.md`)
 
-// TestFlows_shared checks that both flows lead to every shared file, and that the shared files
-// tell they are shared and don't refer to a file only one of the flows has.
+// sharedBy returns the two skills sharing the shared file p, in the order its note tells them.
+func sharedBy(p string) []string {
+	if strings.HasPrefix(p, "shared/pr-explanation") {
+		return []string{prReview, prExplanation}
+	}
+	return []string{devFlow, prReview}
+}
+
+// TestFlows_shared checks that the skills sharing each shared file lead to it, and that the
+// shared files tell which skills share them and don't refer to a file only one of them has.
 func TestFlows_shared(t *testing.T) {
 	t.Parallel()
-	for _, flow := range flowNames() {
+	for _, flow := range []string{devFlow, prReview, prExplanation} {
 		docs := flowDocs(t, flow)
 		n := 0
 		for p, s := range docs {
-			if !strings.HasPrefix(p, shared) {
+			if !strings.HasPrefix(p, shared) || !slices.Contains(sharedBy(p), flow) {
 				continue
 			}
 			n++
-			if !hasNote(s, "This file is shared by dev-flow and pr-review.") {
-				t.Errorf("%s doesn't start with a title and the note that it's shared", p)
+			if !hasNote(s, "This file is shared by "+strings.Join(sharedBy(p), " and ")+".") {
+				t.Errorf("%s doesn't start with a title and the note that it's shared by %v", p, sharedBy(p))
 			}
 			if m := partRef.FindString(s); m != "" {
 				t.Errorf("%s refers to %s, which is a file of a flow", p, m)
@@ -146,7 +156,7 @@ func TestFlows_shared(t *testing.T) {
 }
 
 // ledTo reports whether a file of the flow leads to the shared file target. A reference from
-// another shared file doesn't count, because both flows have it even if the flow itself doesn't
+// another shared file doesn't count, because every skill has it even if the skill itself doesn't
 // lead to target. Only the HTML guide is led to by the shared file on the PR Explanation.
 func ledTo(docs map[string]string, target string) bool {
 	if target == "shared/pr-explanation-html.md" {
@@ -257,6 +267,21 @@ var (
 	// localRef matches a reference to a section with "see", with the file if it has one.
 	localRef = regexp.MustCompile(`[Ss]ee "([^"]+)"( in )?`)
 )
+
+// TestDevFlow_noExplanation checks that dev-flow leaves writing the PR Explanation to the skill
+// pr-explanation, and doesn't lead to how to write it.
+func TestDevFlow_noExplanation(t *testing.T) {
+	t.Parallel()
+	docs := flowDocs(t, devFlow)
+	if !strings.Contains(index(t, docs), "`saki skill show pr-explanation`") {
+		t.Error("the index of the core instructions should lead to the skill pr-explanation")
+	}
+	for p, s := range docs {
+		if !strings.HasPrefix(p, shared) && strings.Contains(s, "shared/pr-explanation") {
+			t.Errorf("%s leads to how to write the PR Explanation", p)
+		}
+	}
+}
 
 // TestFlows_sections checks that the sections the files refer to exist, so that a section
 // moved to another file doesn't leave a reference that leads nowhere.

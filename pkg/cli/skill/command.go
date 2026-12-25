@@ -1,5 +1,5 @@
 // Package skill implements the 'saki skill' command, which prints the skills
-// (dev-flow, pr-review, and slide) embedded in saki.
+// (dev-flow, pr-explanation, pr-review, and slide) embedded in saki.
 package skill
 
 import (
@@ -22,9 +22,9 @@ add them to permissions.allow in the settings of Claude Code (e.g. ~/.claude/set
 
 const longHelp = `Print the skills embedded in saki.
 
-saki embeds the skills dev-flow, pr-review, and slide. A coding agent reads a skill by
-running "saki skill show <name>" and follows it, so the skill always matches the installed
-saki, and you don't need to install the skill. saki serve starts Claude Code with a prompt
+saki embeds the skills dev-flow, pr-explanation, pr-review, and slide. A coding agent reads a
+skill by running "saki skill show <name>" and follows it, so the skill always matches the
+installed saki, and you don't need to install the skill. saki serve starts Claude Code with a prompt
 telling it to run the command.
 
 $ saki skill list
@@ -37,6 +37,10 @@ To start a skill by hand, e.g. by typing /dev-flow in Claude Code, install the t
 which only tells the agent to run "saki skill show":
 
   gh skill install suzuki-shunsuke/saki dev-flow --agent claude-code --scope user
+
+dev-flow doesn't write a PR Explanation, a document explaining the code of a pull request. To
+get one, use the explain PR button of saki serve, ask the session of the task, or install the
+skill pr-explanation as above and type /pr-explanation <the URL of the pull request>.
 
 dev-flow and pr-review have subagents review designs, investigation results, pull requests,
 and documents. To make the reviews cheaper, save the definition of the agent saki-reviewer,

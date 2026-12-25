@@ -36,8 +36,8 @@ compared ignoring case:
   status:human-* keeps the tasks whose status starts with human-, and tag:* the tasks with
   a tag. Only the last "*" is special: a "*" elsewhere is compared as it is
 - Any other term is a word, looked for in the name, the description, and the documents of
-  the task: the main document (README.md), details.md, and pr-explanation.md. The URL of a
-  pull request or an issue also matches the tasks with it in pull_requests or issues, and
+  the task: the main document (README.md), details.md, pr-explanation.md, and
+  pr-explanation-<owner>-<repo>-<number>.md. The URL of a pull request or an issue also matches the tasks with it in pull_requests or issues, and
   the URL of another page in a repository the tasks with the repository in repositories.
   Only -<key>: excludes: -word is a word that looks for "-word"
 
@@ -51,7 +51,7 @@ neither a word nor a condition.
 
 The tasks are ordered by the score, the sum over the words of the heaviest place each word
 is found in: the name 4, the description 3, the main document 2, details.md and
-pr-explanation.md 1, a URL 4. Tasks with the same score are ordered by how many times the
+the PR Explanations 1, a URL 4. Tasks with the same score are ordered by how many times the
 words appear, and then by the order of the list of saki serve (the most recently updated
 first).
 

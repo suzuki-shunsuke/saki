@@ -57,7 +57,7 @@ type reloadServer struct {
 
 func (s *reloadServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
-	case "/parent", "/open", "/launch":
+	case "/parent", "/open", "/launch", "/explain":
 		s.fake.ServeHTTP(w, r)
 		return
 	}

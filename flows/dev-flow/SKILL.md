@@ -53,7 +53,7 @@ These core instructions are only what every task needs. The rest is in the files
 | You write or revise an overview at another stage, such as for a draft or an existing pull request | `steps/overview.md`, or `steps/investigation.md` for an investigation task |
 | The overview was approved, and you check its premise | `topics/premise-check.md` |
 | You have an agent review a design, the results of an investigation, a pull request, or a change of a pull request | `topics/agent-review.md` |
-| You write or rewrite the PR Explanation | `topics/pr-explanation.md` |
+| The human asks for the PR Explanation. Never write or rewrite it on your own | Run `saki skill show pr-explanation`, and follow it |
 | You are told of an event of a pull request: an update, a comment, a review, a merge, or a close | `topics/pr-event.md` |
 | You bring an existing pull request into the flow, until the overview and the detailed design are approved | `topics/existing-pr.md` |
 | You split a task into sub tasks or split a task off, start such a task from `draft`, work on a parent task, or set a sub task to `done` or `cancel` | `topics/sub-tasks.md` |
@@ -88,7 +88,27 @@ tasks/
 - `task.yaml`: the task's metadata, created with `saki task create` (see "task.yaml")
 - `README.md`: the main document, which a human reads first, generated from `saki skill show dev-flow templates/design.md` (`saki skill show dev-flow templates/investigation.md` for investigation tasks, `saki skill show dev-flow templates/project.md` for projects). It has the same name in every task, so that it's clear which document to read first, and GitHub shows it when the task's directory is opened. It starts with a short description of the task (see "Short Description"). For the sections of an implementation task, see "Sections of an Implementation Task". In this document, `README.md` means this file in the task's directory, not the README of a repository
 - `details.md`: records what was discussed with the agent during design and the decisions made in review. Keeping it as primary information matters, but it grows large, is hard for humans to get the point of, and wastes context if the agent reads it all every time, so keep it separate from `README.md`
-- `pr-explanation.md`: the PR Explanation (see topics/pr-explanation.md). Not created for investigation tasks and projects
+    - Its section `Places to Look At` is what you want the human to look at in a pull request (see "Places to Look At")
+- `pr-explanation.md`: the PR Explanation, a document explaining the code of the pull request. It is written only when the human asks for it, with the skill pr-explanation (`saki skill show pr-explanation`). If the task has two or more pull requests, they are `pr-explanation-<owner>-<repo>-<number>.md`
+
+### Places to Look At
+
+Write this section in details.md for each pull request at the end of its agent review, and update it at the end of every later one, so that it always tells the current state.
+
+```markdown
+## Places to Look At
+
+### <pull request title>
+
+<pull request URL> · head: <the last commit whose agent review finished>
+
+- <a place where the implementation differs from Code Changes, and why>
+- <a place with side effects or risks that you especially want checked>
+- Tests: <what they confirm, and what they don't>
+```
+
+- Write it even if there is nothing to look at, saying so: `head:` is what the pull request is compared with to find commits not reviewed yet. `head:` of a PR Explanation can't be used for that, because it may be written at a commit you haven't reviewed
+- If a PR Explanation of the pull request exists and its `head:` is older than the pull request's, tell the human in your report that it explains an older commit. Don't rewrite it unless the human asks
 
 ### Short Description
 
@@ -120,7 +140,7 @@ The template has only What and Why. Add the other sections when they are needed,
 - When a section becomes empty, such as Open Questions after all of them were answered, delete its heading. Don't delete What and Why
 - When you omit Out of Scope, say so when you ask for the approval of the overview, so that the human can tell that you considered it
 - Adding a section the human approves after its approval is a change to what was approved: ask the human
-- There is no section for the PR Explanation: it is only in `pr-explanation.md`
+- There is no section for the PR Explanation: it is in its own file
 
 #### Documents Made from an Older Template
 
@@ -129,7 +149,7 @@ Older documents have other sections. Don't rename their headings. When you go on
 - Read Behaviour as User-Facing Changes and Internal Details, Implementation Plan as Code Changes, and Scope as a part of What
 - In an implementation task, delete the empty headings with nothing to write, except What and Why
 - If there is a `## Next Action` section, of an investigation task too, read it to decide the stage, move what "Status Detail" says to write to `status_detail`, and delete the section. If it tells that an existing pull request is being brought into the flow and the overview isn't approved yet, record that in details.md before deleting it
-- If there is a `## PR Explanation` section, delete it when you write or rewrite `pr-explanation.md`, so that an old summary isn't left
+- If there is a `## PR Explanation` section, delete it, so that an old summary isn't left
 
 Leave the document of a `done` or `cancel` task as it is when you only read it. Follow the rules above when you resume the work.
 
@@ -185,7 +205,7 @@ The `status` of an implementation task and an investigation task tells the stage
 | `human-overview` | Overview | The human's turn: approving the overview, or answering a question in this stage |
 | `agent-design` | Detailed design | The agent checks the premise, writes User-Facing Changes, Internal Details, and Code Changes, and runs the agent review |
 | `human-design` | Detailed design | The human's turn: approving User-Facing Changes and Internal Details, or answering a question in this stage |
-| `agent-impl` | Implementation | The agent implements, creates the pull request, runs the agent review, writes the PR Explanation, or handles an event of the pull request. For an investigation task, it investigates and writes Findings and the Conclusion. A parent task while its sub tasks progress |
+| `agent-impl` | Implementation | The agent implements, creates the pull request, runs the agent review, or handles an event of the pull request. For an investigation task, it investigates and writes Findings and the Conclusion. A parent task while its sub tasks progress |
 | `human-impl` | Implementation | The human's turn: answering a question asked during implementation (step 3, including handling an event from step 4), during an investigation, or at a parent task while its sub tasks progress |
 | `human-pr` | Implementation | The human's turn: deciding on and merging the pull request, and choosing the Follow-ups that become tasks (step 4). Questions and review comments going back and forth in step 4 too. For an investigation task, approving the conclusion and choosing the Follow-ups (step 3 of "Investigation Tasks" in steps/investigation.md) |
 | `human-close` | Close | The human's turn, implementation tasks only: after the pull requests were merged or closed, or after the sub tasks all ended, deciding whether to set the task to `done` or `cancel` (for a closed pull request, whether to redo it), and choosing the Follow-ups if not chosen yet |
@@ -198,7 +218,8 @@ The `status` of an implementation task and an investigation task tells the stage
 
 - When you ask the human for an approval, a decision, or an answer, set the `human-` value of the stage. A question asked in step 3 or during an investigation is `human-impl`; one asked in step 4 stays `human-pr`
 - When the human's reply (an answer, a request to fix something, an instruction other than an approval) makes you do a chunk of work (rewriting a document, an agent review, changing code), set the `agent-` value of the stage, and set the `human-` value again when you next ask the human. If you only answer in the conversation or fix a document slightly, keep the `human-` value. An answer to a question asked in step 3 or during an investigation (`human-impl`) goes back to `agent-impl` even if you only answered, except where "Sub Tasks and Parent Tasks" in topics/sub-tasks.md or "Checking the Premise After Approval" in topics/premise-check.md says otherwise (a parent whose sub tasks have all ended goes to `human-close`, and an investigation whose direction is to be revised goes to `agent-overview`)
-- In step 4, when the human asks in the conversation to change the code, set `agent-impl` as for an event of the pull request, and set `human-pr` back after the agent review and rewriting the PR Explanation
+- In step 4, when the human asks in the conversation to change the code, set `agent-impl` as for an event of the pull request, and set `human-pr` back after the agent review and updating `Places to Look At`
+- While you write the PR Explanation because the human asked for it, keep `status` as it is
 - The close stage has no `agent-` value: when the human's instruction at `human-close` makes you do a chunk of work, set the `agent-` value of the work's stage: `agent-impl` for code or a pull request (redoing a closed pull request, an additional pull request), `agent-overview` or `agent-design` for rewriting the overview or the detailed design. Then follow the usual transitions
 - When you resume a `blocked`, `pending`, or `cancel` task, or the human asks for more work on a `done` task, decide the stage and whose turn it is as "Where to Resume" in steps/start.md says, and set that `agent-` or `human-` value. A task not started in a session yet goes back to `draft` if it isn't started now
 
