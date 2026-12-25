@@ -38,15 +38,29 @@ which only tells the agent to run "saki skill show":
 
   gh skill install suzuki-shunsuke/saki dev-flow --agent claude-code --scope user
 
-dev-flow has subagents review designs, investigation results, and pull requests. To make
-the reviews cheaper, save the definition of the agent saki-reviewer, which has only the tools
-Bash and Read, so that a review doesn't start by loading the list of skills and so on.
-Without it, dev-flow reviews with the usual subagent:
+dev-flow and pr-review have subagents review designs, investigation results, pull requests,
+and documents. To make the reviews cheaper, save the definition of the agent saki-reviewer,
+which has only the tools Bash and Read, so that a review doesn't start by loading the list of
+skills and so on. Without it, they review with the usual subagent:
 
   mkdir -p ~/.claude/agents
   saki skill show dev-flow agents/saki-reviewer.md > ~/.claude/agents/saki-reviewer.md
 
-saki doesn't update the saved file. Save it again when an update of saki changes the definition.`
+saki doesn't update the saved file. Save it again when an update of saki changes the definition.
+
+saki-reviewer can't use the tools of MCP servers. To let the reviews use them, e.g. to read
+Slack or Jira, add them to tools in the saved file:
+
+  tools: Bash, Read, ToolSearch, mcp__slack__*
+
+Replace mcp__slack__ with the prefix of the names of the tools of your MCP server. It can differ
+from the name of the server, e.g. mcp__claude_ai_Slack__ for a connector of claude.ai. A wrong
+prefix may not cause an error: the tools are just missing. With ToolSearch, the definitions of
+the tools are loaded only when they are needed.
+
+The * also allows the tools that write, such as posting a message. To allow only some tools,
+list their full names instead. Saving the definition again removes what you added, so add it
+again.`
 
 // New creates the skill command. It writes to the command's output, which is stdout
 // unless a test sets it with SetOut.

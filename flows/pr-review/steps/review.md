@@ -12,6 +12,8 @@ This is a part of the instructions of pr-review. "The core instructions" means w
     - Whether the documents follow "How to Write the Overview" in steps/write.md (whether premises are written, whether they avoid talking in terms of internal implementation)
 1. Reflect the findings on the documents, following the rules in `steps/write.md`
 
+Use the agent type `saki-reviewer` for the subagents of both reviews if it's in the list of the agent types you can use. It has only the tools a review needs, so it starts with much fewer tokens. If it isn't in the list, use the usual subagent, without asking the human or telling them to install it.
+
 Run the pull request review and the document review once each. Do not repeat them until they converge as in dev-flow. Reviewing does not change the pull request's code, so repeating only increases the variance of the findings. If, after reflecting the findings, there are places in the documents whose correctness you are not confident about, tell the human when handing over.
 
 ## How to Write Review Findings
