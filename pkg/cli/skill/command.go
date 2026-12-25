@@ -53,11 +53,14 @@ Slack or Jira, add them to tools in the saved file:
 
   tools: Bash, Read, ToolSearch, mcp__slack__*
 
-Replace slack with the name of your MCP server. A wrong name may not cause an error: the tools
-are just missing. With ToolSearch, the definitions of the tools are loaded only when they are
-needed. mcp__<server>__* also allows the tools that write, such as posting a message. To allow
-only some tools, list them as mcp__<server>__<tool>. Saving the definition again removes what
-you added, so add it again.`
+Replace mcp__slack__ with the prefix of the names of the tools of your MCP server. It can differ
+from the name of the server, e.g. mcp__claude_ai_Slack__ for a connector of claude.ai. A wrong
+prefix may not cause an error: the tools are just missing. With ToolSearch, the definitions of
+the tools are loaded only when they are needed.
+
+The * also allows the tools that write, such as posting a message. To allow only some tools,
+list their full names instead. Saving the definition again removes what you added, so add it
+again.`
 
 // New creates the skill command. It writes to the command's output, which is stdout
 // unless a test sets it with SetOut.
