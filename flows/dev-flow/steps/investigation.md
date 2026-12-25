@@ -33,7 +33,7 @@ Separating investigation from implementation lets the human approve the investig
 1. In Conclusion, write the investigation's conclusion (what to do and not do). If there are multiple options, write a comparison and the recommended option
 1. In Next Tasks, write candidate tasks to create from the conclusion. Write each in enough detail to convey an outline of its What / Why / Scope
     - Next Tasks are the tasks needed to carry out the conclusion. Write out-of-scope improvements found along the way in Follow-ups instead. Don't write the same item in both
-1. Have an agent review it, and repeat until it converges. Have it check that the Questions are answered, that the Findings are based on evidence, and that the Conclusion follows from the Findings
+1. Have an agent review it, as topics/agent-review.md says. Have it check that the Questions are answered, that the Findings are based on evidence, and that the Conclusion follows from the Findings
 
 If the approved Questions / Scope cannot produce an answer, or the investigation's direction needs to change, do not decide on your own; ask the human, update the document, then proceed.
 

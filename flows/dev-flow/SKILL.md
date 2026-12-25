@@ -52,6 +52,7 @@ These core instructions are only what every task needs. The rest is in the files
 | You create a task in another task's session, to be started later | `topics/draft.md` |
 | You write or revise an overview at another stage, such as for a draft or an existing pull request | `steps/overview.md`, or `steps/investigation.md` for an investigation task |
 | The overview was approved, and you check its premise | `topics/premise-check.md` |
+| You have an agent review a design, the results of an investigation, a pull request, or a change of a pull request | `topics/agent-review.md` |
 | You write or rewrite the PR Explanation | `topics/pr-explanation.md` |
 | You are told of an event of a pull request: an update, a comment, a review, a merge, or a close | `topics/pr-event.md` |
 | You bring an existing pull request into the flow, until the overview and Behaviour are approved | `topics/existing-pr.md` |
@@ -269,14 +270,3 @@ Reviewing a document with undecided directions makes the reviewer and the writer
 Before writing a claim about how code, a command, or a tool behaves (e.g. "X does not read tfvars", "Y fails on a syntax error", "Z runs in each directory"), confirm it yourself by reading the code or actually running the command, and record what you ran and its output in details.md.
 If you cannot verify it, say so in the document instead of stating it as fact.
 Unverified claims make the reviewer verify and correct them, which adds review rounds, and a wrong premise can lead the human to a wrong decision.
-
-## Review Rules
-
-- Have a subagent with a fresh context do the review, and pass it only the documents (the pull request, for pull request reviews). Passing the writer's context drags the reviewer toward the writer's conclusions
-- Use the agent type `saki-reviewer` for that subagent if it's in the list of the agent types you can use. It has only the tools a review needs, so it starts with much fewer tokens. If it isn't in the list, use the usual subagent, without asking the human or telling them to install it
-- Have the reviewer report only comments that need fixing in light of the document's purpose and scope. Do not have it report matters of taste or nits
-- In reviews of Behaviour, also have it check that it follows "Writing the Overview" in steps/overview.md (premises are written, it is not written in terms of internal implementation)
-- Write out-of-scope comments in Follow-ups
-- Finish when no comments that need fixing remain. There is no upper limit on the number of rounds
-- If the same point goes back and forth, stop the loop and ask the human
-- If a comment's fix depends on an undecided blocking Open Question, do not write out every branch; stop the loop and ask the human (see "Blocking Open Questions")
