@@ -8,7 +8,7 @@ The new task is started later in its own session.
 
 This doesn't apply to sub tasks or to a task split off during design (see "Document Layout" in the core instructions).
 
-In the original task's session (for a child project, follow "Nested Projects" in topics/project.md instead of steps 1 to 3 below, and then steps 4 and 5):
+In the original task's session (for a child project, follow "Nested Projects" in topics/project.md instead of steps 1 and 2 below, and then steps 3 and 4):
 
 1. Decide the task id as "Task ID" in topics/create-task.md says, create task.yaml with `saki task create` (see "Writing task.yaml" in the core instructions), and generate the documents from the templates
     - Set `type` to `implementation`, or to `investigation` if deciding what to do needs investigation, whichever way the task is created
