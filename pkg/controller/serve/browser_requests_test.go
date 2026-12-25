@@ -204,7 +204,7 @@ func (e *requestEnv) openAt(t *testing.T, query string) *requestPage {
 	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", e.tasksDir, nil, nil, nil, serve.WithReloadInterval(0))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/parent", "/open", "/launch":
+		case "/parent", "/open", "/launch", "/explain":
 			f.ServeHTTP(w, r)
 		default:
 			h.ServeHTTP(w, r)

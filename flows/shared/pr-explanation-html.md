@@ -1,10 +1,12 @@
 # PR Explanation as HTML
 
-This file is shared by dev-flow and pr-review. "Task" and `<task id>` also mean a review of pr-review and its review id.
+This file is shared by pr-review and pr-explanation. "Task" and `<task id>` also mean a review of pr-review and its review id.
 
 Normally write the PR Explanation in Markdown (`tasks/<task id>/pr-explanation.md`). Use this HTML only for pull requests whose diff is too long to read comfortably in Markdown.
 
-Write the PR Explanation as a spec (JSON) and turn it into HTML with the script `saki skill show dev-flow shared/scripts/render-pr-explanation.py` prints.
+If the instructions that led you here decide another file, use its name with `.json` and `.html` for the files below too, so that the explanation of another pull request isn't overwritten.
+
+Write the PR Explanation as a spec (JSON) and turn it into HTML with the script `saki skill show pr-explanation shared/scripts/render-pr-explanation.py` prints.
 The HTML puts the code (diff) on the left and the explanation on the right. Each line range in the explanation gets a numbered chip (① L189-193), and the same range on the code side gets a badge with the same number and a vertical bar.
 
 ## Generating
@@ -14,7 +16,7 @@ Save the script to a temporary file outside the repository, so that it isn't lef
 ```sh
 git diff <base>...<head> > /tmp/pr.diff   # or: gh pr diff <number> > /tmp/pr.diff
 script=$(mktemp)
-saki skill show dev-flow shared/scripts/render-pr-explanation.py > "$script"
+saki skill show pr-explanation shared/scripts/render-pr-explanation.py > "$script"
 python3 -I "$script" \
   --spec tasks/<task id>/pr-explanation.json \
   --diff /tmp/pr.diff \

@@ -352,7 +352,7 @@ func (l *Launcher) findTaskPane(ctx context.Context, agents []herdr.Agent, t *ta
 	match := func(label string) bool { return label == task.TabLabel(t.Dir) }
 	if t.Type == task.TypePRReview {
 		want := reviewTabPrefix + ev.label()
-		match = func(label string) bool { return sameReviewTab(label, want) }
+		match = func(label string) bool { return samePRTab(reviewTabPrefix, label, want) }
 	}
 	return findLabeledTabPane(ctx, l.Herdr, agents, isUnknownClaude, match)
 }

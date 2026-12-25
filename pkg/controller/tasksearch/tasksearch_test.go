@@ -283,6 +283,29 @@ func TestSearch_matches(t *testing.T) {
 	}
 }
 
+// TestSearch_numberedExplanation checks that the PR Explanation named after its pull request is
+// searched with the weight of pr-explanation.md.
+func TestSearch_numberedExplanation(t *testing.T) {
+	t.Parallel()
+	tasksDir := filepath.Join(t.TempDir(), "tasks")
+	writeTask(t, tasksDir, "foo", taskYAML("foo", "desc", "draft", ""), map[string]string{
+		"pr-explanation-o-r-1.md": "needle\n",
+	}, time.Now())
+	out, _, err := search(t, &tasksearch.Input{TasksDir: tasksDir, Query: "needle"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Tasks) != 1 {
+		t.Fatalf("got %d tasks, want 1", len(out.Tasks))
+	}
+	if diff := cmp.Diff([]*tasksearch.Match{{File: "pr-explanation-o-r-1.md", Line: 1, Text: "needle"}}, out.Tasks[0].Matches); diff != "" {
+		t.Errorf("(-want +got):\n%s", diff)
+	}
+	if out.Tasks[0].Score != 1 {
+		t.Errorf("score: got %d, want 1", out.Tasks[0].Score)
+	}
+}
+
 func TestSearch_unreadableDocument(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {

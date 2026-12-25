@@ -43,6 +43,9 @@ type resumeTarget struct {
 	tabLabel string
 	reuseTab bool
 	repo     string
+	// blockedMessage is the message when Claude Code waits for input before the session is
+	// resumed. Empty means the usual one.
+	blockedMessage string
 }
 
 // taskResumeTarget returns the target to resume session, session of task.yaml of the task t.
@@ -80,7 +83,7 @@ func (l *Launcher) resumeSession(ctx context.Context, logger *slog.Logger, targe
 	// Marked before looking for a pane, so that a click while the session is being resumed,
 	// when herdr doesn't see Claude Code in its pane yet, doesn't forget the pane.
 	if !l.startResuming(target.session) {
-		return &focusResponse{Result: resumeAlreadyStarting, Message: "The " + target.kind + " of " + target.dir + " is already starting"}
+		return alreadyResuming(target)
 	}
 	defer l.endResuming(target.session)
 	if res := l.focusResumedPane(ctx, logger, target); res != nil {
@@ -101,8 +104,12 @@ func (l *Launcher) resumeSession(ctx context.Context, logger *slog.Logger, targe
 	return l.resumeInTab(ctx, logger, target)
 }
 
-// resumeInTab resumes the session of target, which no other request is resuming, in a new
-// tab.
+func alreadyResuming(target *resumeTarget) *focusResponse {
+	return &focusResponse{Result: resumeAlreadyStarting, Message: "The " + target.kind + " of " + target.dir + " is already starting"}
+}
+
+// resumeInTab resumes the session of target in a new tab. The caller has marked the session
+// with startResuming, so that no other request is resuming it.
 func (l *Launcher) resumeInTab(ctx context.Context, logger *slog.Logger, target *resumeTarget) *focusResponse {
 	session := target.session
 	record, err := claudesession.Find(l.ConfigDir, session)
@@ -128,6 +135,8 @@ func (l *Launcher) resumeInTab(ctx context.Context, logger *slog.Logger, target 
 		args:          []string{"--resume", session},
 		failurePrefix: "Failed to resume the session: ",
 		repo:          target.repo,
+
+		blockedMessage: target.blockedMessage,
 	}
 	paneID, res := l.openTab(ctx, logger, job)
 	if res != nil {

@@ -74,6 +74,16 @@ with the URL of a pull request focuses its tab "review <owner>/<repo>#<number>" 
 any), and otherwise starts a new Claude Code session for the task in a new herdr tab, which
 sets session of task.yaml to itself. To start over with a clean context, run /clear in the session's pane.
 
+The panel showing the documents of a task with pull requests on GitHub in pull_requests has the
+explain PR button, except for a review of pr-review. It asks the task's session to write the PR
+Explanation, a document explaining the code of the pull request, which the panel then lists.
+With two or more pull requests, choose one next to the button. The session is looked for and
+resumed as the open button does, and is told to run "saki skill show pr-explanation". A session
+waiting for input isn't asked: answer it, and click the button again. If the task has no
+session, or its session can't be resumed, a new session is started in a new herdr tab labeled
+"explain <owner>/<repo>#<number> <task id>", or the tab is focused if there is one already. The
+new session doesn't become the task's session. This needs saki serve to run in a herdr pane.
+
 The star button before a task's name bookmarks the task, and clicking it again removes the
 bookmark. The panel showing a task has the same button. The dropdown "Bookmarks" lists the
 bookmarked tasks, and choosing one opens it in the panel. bookmark:true in the search box

@@ -44,6 +44,9 @@ type docsResponse struct {
 	// HasParentSession tells that the task has a parent_session, so that the panel enables its
 	// parent button, as the parent button of the task's row.
 	HasParentSession bool `json:"has_parent_session"`
+	// PullRequests are the pull requests of the task whose PR Explanation the panel's button
+	// can request (see explainablePullRequests).
+	PullRequests []*taskPullRequest `json:"pull_requests,omitempty"`
 	// Status is the task's status, shown under its name.
 	Status string `json:"status,omitempty"`
 	// StatusDetail is the task's status_detail rendered as an HTML fragment, shown next to the
@@ -119,6 +122,7 @@ func serveDocs(w http.ResponseWriter, r *http.Request, logger *slog.Logger, b *b
 	}
 	res.Bookmarked = bookmarks.has(t.Dir)
 	res.HasParentSession = t.ParentSession != ""
+	res.PullRequests = panelPullRequests(t)
 	res.Name = t.Name
 	if res.Name == "" {
 		res.Name = t.Dir

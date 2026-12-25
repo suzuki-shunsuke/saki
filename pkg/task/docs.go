@@ -19,20 +19,37 @@ func documentNames() []string {
 	return []string{MainDocument, "details.md", "pr-explanation.md"}
 }
 
-// IsDocumentName reports whether name is one of the names Documents may return.
+// IsDocumentName reports whether name is one of the names of the documents every task may
+// have. The PR Explanations named after their pull requests aren't among them.
 func IsDocumentName(name string) bool {
 	return slices.Contains(documentNames(), name)
 }
 
+// numberedExplanations matches the PR Explanations of a task with two or more pull requests,
+// pr-explanation-<owner>-<repo>-<number>.md.
+const numberedExplanations = "pr-explanation-*.md"
+
 // Documents returns the file names of the task's documents which exist, in the order
-// they're shown: the main document, details.md, and pr-explanation.md. taskDir is the task's
-// directory.
+// they're shown: the main document, details.md, pr-explanation.md, and then the PR
+// Explanations named after their pull requests, in the order of their names. taskDir is the
+// task's directory.
 func Documents(taskDir string) []string {
 	names := documentNames()
 	files := make([]string, 0, len(names))
 	for _, name := range names {
 		if isFile(filepath.Join(taskDir, name)) {
 			files = append(files, name)
+		}
+	}
+	// The directory is read rather than globbed, because its path may have the characters of
+	// a pattern. The entries are sorted by their names.
+	entries, err := os.ReadDir(taskDir)
+	if err != nil {
+		return files
+	}
+	for _, e := range entries {
+		if ok, _ := path.Match(numberedExplanations, e.Name()); ok && isFile(filepath.Join(taskDir, e.Name())) {
+			files = append(files, e.Name())
 		}
 	}
 	return files
