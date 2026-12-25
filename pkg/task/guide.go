@@ -2,6 +2,12 @@ package task
 
 import "strings"
 
+// The flows, the skills whose instructions tasks are worked on with.
+const (
+	flowDevFlow  = "dev-flow"
+	flowPRReview = "pr-review"
+)
+
 // The files of dev-flow holding the steps of the stages, printed by
 // `saki skill show dev-flow <path>`.
 const (
@@ -14,18 +20,47 @@ const (
 	guideProject       = "topics/project.md"
 )
 
-// Guide returns the path of the file of dev-flow holding the steps of the stage that the type
-// and the status of a task tell. It returns "" when they don't tell the stage (draft, blocked,
-// and pending) and when the task isn't worked on with dev-flow (a review of pr-review and an
-// item). The core instructions of dev-flow have the same table.
-func Guide(typ, status string) string {
+// The files of pr-review holding the steps of the stages, printed by
+// `saki skill show pr-review <path>`.
+const (
+	guideReviewHandover = "steps/handover.md"
+	guideReviewCleanup  = "shared/cleanup.md"
+)
+
+// GuideFile is a file of a flow, printed by `saki skill show <Flow> <Path>`.
+type GuideFile struct {
+	Flow string
+	Path string
+}
+
+// Guide returns the file holding the steps of the stage that the type and the status of a task
+// tell. It returns the zero value when they don't tell the stage (such as draft, blocked, and
+// pending, and doing of a review) and when the task isn't worked on with a flow (an item). The
+// core instructions of dev-flow have the same table for its tasks.
+func Guide(typ, status string) GuideFile {
+	flow, path := flowDevFlow, ""
 	switch typ {
 	case TypeImplementation:
-		return implementationGuide(status)
+		path = implementationGuide(status)
 	case TypeInvestigation:
-		return investigationGuide(status)
+		path = investigationGuide(status)
 	case TypeProject:
-		return projectGuide(status)
+		path = projectGuide(status)
+	case TypePRReview:
+		flow, path = flowPRReview, reviewGuide(status)
+	}
+	if path == "" {
+		return GuideFile{}
+	}
+	return GuideFile{Flow: flow, Path: path}
+}
+
+func reviewGuide(status string) string {
+	switch status {
+	case statusInReview:
+		return guideReviewHandover
+	case statusDone, statusCancel:
+		return guideReviewCleanup
 	}
 	return ""
 }

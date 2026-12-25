@@ -36,7 +36,7 @@ const (
 // notifySection is the section of dev-flow and pr-review a notified session follows.
 const notifySection = "When Notified of a Pull Request Event"
 
-// notifyGuide is the file of dev-flow holding notifySection.
+// notifyGuide is the file of dev-flow and of pr-review holding notifySection.
 const notifyGuide = "topics/pr-event.md"
 
 // The events of a pull request.
@@ -320,11 +320,11 @@ func notifyPrompt(tasksDir string, ev *prEvent, tasks []*task.Task) string {
 func eventsPrompt(tasksDir string, events []*eventItem, tasks []*task.Task) string {
 	refs := make([]string, len(tasks))
 	for i, t := range tasks {
-		flow := "dev-flow " + notifyGuide
+		flow := "dev-flow"
 		if t.Type == task.TypePRReview {
 			flow = "pr-review"
 		}
-		refs[i] = filepath.ToSlash(filepath.Join(tasksDir, t.Dir)) + " (`saki skill show " + flow + "`)"
+		refs[i] = filepath.ToSlash(filepath.Join(tasksDir, t.Dir)) + " (`saki skill show " + flow + " " + notifyGuide + "`)"
 	}
 	return "saki serve: pull request event: " + eventsKey(events) +
 		`. For each of these tasks, follow "` + notifySection + `" in its flow: ` + strings.Join(refs, ", ")

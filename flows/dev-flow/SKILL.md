@@ -21,6 +21,7 @@ These core instructions are only what every task needs. The rest is in the files
 
 - When you start working on a task in a session (creating it, starting a draft, or resuming it), read `steps/start.md` first
 - Then read the file of the stage the task is at, and, as events and work come up, the files for them
+- The files in `shared/` are shared with pr-review. The files below tell when to read them, and they are printed in the same way, such as `saki skill show dev-flow shared/worktree.md`
 - Print one file per command. The output of several files can be too long for the Bash tool, and is cut off
 - You don't need to read a file again in the same session. Read it again if the conversation was summarized and its contents are no longer in your context
 - `saki task create` and `saki task set` print the file of the new stage when it changes. If you are following another file then, such as `topics/pr-event.md`, go on with it
@@ -86,7 +87,7 @@ tasks/
 - `task.yaml`: the task's metadata, created with `saki task create` (see "task.yaml")
 - `README.md`: the main document, which a human reads first, generated from `saki skill show dev-flow templates/design.md` (`saki skill show dev-flow templates/investigation.md` for investigation tasks, `saki skill show dev-flow templates/project.md` for projects). It has the same name in every task, so that it's clear which document to read first, and GitHub shows it when the task's directory is opened. It starts with a short description of the task and the Next Action (see "The Head of the Task Document"). A project's document has no Next Action (see "The Project Document" in topics/project.md). In this document, `README.md` means this file in the task's directory, not the README of a repository
 - `details.md`: records what was discussed with the agent during design and the decisions made in review. Keeping it as primary information matters, but it grows large, is hard for humans to get the point of, and wastes context if the agent reads it all every time, so keep it separate from `README.md`
-- `pr-explanation.md`: the PR Explanation (see "PR Explanation Format" in topics/pr-explanation.md). Not created for investigation tasks and projects
+- `pr-explanation.md`: the PR Explanation (see topics/pr-explanation.md). Not created for investigation tasks and projects
 
 ### The Head of the Task Document
 
@@ -187,7 +188,7 @@ issues:
   - https://github.com/aquaproj/aqua-registry/issues/64946
 pull_requests:
   - https://github.com/aquaproj/aqua-registry/pull/64947
-worktrees: # absolute paths of the git worktrees created for the task, removed when it's cleaned up (see "Recording the Worktree" in steps/implement.md)
+worktrees: # absolute paths of the git worktrees created for the task, removed when it's cleaned up (see "Recording the Worktree" in shared/worktree.md)
   - /src/github.com/aquaproj/aqua-registry+worktrees/aws-provider-v6
 ```
 

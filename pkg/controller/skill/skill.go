@@ -19,7 +19,12 @@ import (
 // skillFile is the file holding a skill's front matter and body.
 const skillFile = "SKILL.md"
 
-// Controller prints the skills in fsys, where each top-level directory is a skill.
+// sharedDir is the top-level directory holding the files the skills share. It isn't a skill:
+// its files are shown as files of every skill, by the paths starting with it.
+const sharedDir = "shared"
+
+// Controller prints the skills in fsys, where each top-level directory except sharedDir is a
+// skill.
 type Controller struct {
 	fsys fs.FS
 }
@@ -87,11 +92,20 @@ func (c *Controller) Show(w io.Writer, name, p string) error {
 	if !slices.Contains(files, p) {
 		return fmt.Errorf("the file %q isn't found in the skill %s. Available files: %s", p, name, strings.Join(files, ", "))
 	}
-	b, err := fs.ReadFile(c.fsys, path.Join(name, p))
+	file := path.Join(name, p)
+	if isShared(p) {
+		file = p
+	}
+	b, err := fs.ReadFile(c.fsys, file)
 	if err != nil {
 		return fmt.Errorf("read the file %s of the skill %s: %w", p, name, err)
 	}
 	return write(w, b)
+}
+
+// isShared reports whether the path p of a file of a skill is that of a shared file.
+func isShared(p string) bool {
+	return strings.HasPrefix(p, sharedDir+"/")
 }
 
 func write(w io.Writer, b []byte) error {
@@ -109,7 +123,7 @@ func (c *Controller) names() ([]string, error) {
 	}
 	names := make([]string, 0, len(entries))
 	for _, e := range entries {
-		if e.IsDir() {
+		if e.IsDir() && e.Name() != sharedDir {
 			names = append(names, e.Name())
 		}
 	}
@@ -117,7 +131,7 @@ func (c *Controller) names() ([]string, error) {
 }
 
 // files returns the paths of the files a skill holds besides SKILL.md, relative to the
-// skill's directory and sorted.
+// skill's directory, and those of the shared files, sorted.
 func (c *Controller) files(name string) ([]string, error) {
 	var files []string
 	err := fs.WalkDir(c.fsys, name, func(p string, d fs.DirEntry, err error) error {
@@ -136,6 +150,21 @@ func (c *Controller) files(name string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list the files of the skill %s: %w", name, err)
 	}
+	shared, err := fs.Glob(c.fsys, sharedDir)
+	if err != nil {
+		return nil, fmt.Errorf("find the shared files: %w", err)
+	}
+	for _, dir := range shared {
+		if err := fs.WalkDir(c.fsys, dir, func(p string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				files = append(files, p)
+			}
+			return err
+		}); err != nil {
+			return nil, fmt.Errorf("list the shared files: %w", err)
+		}
+	}
+	slices.Sort(files)
 	return files, nil
 }
 

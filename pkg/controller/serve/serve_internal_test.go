@@ -93,7 +93,7 @@ func TestSessionJob(t *testing.T) {
 
 func TestSessionJobReview(t *testing.T) {
 	t.Parallel()
-	const prefix = `Run "saki skill show pr-review" and follow the instructions. This pane is dedicated to this task. Don't open another pane. `
+	const prefix = `Run "saki skill show pr-review", then "saki skill show pr-review steps/start.md" in a separate command, and follow the instructions. This pane is dedicated to this task. Don't open another pane. `
 	const appendSession = " Set session of the task to this session's ID by running `saki task set-session --tasks-dir /repo/saki/tasks review_o_r_1`."
 	tests := []struct {
 		name string

@@ -155,7 +155,7 @@ func (c *Controller) Create(ctx context.Context, in *CreateInput, assignee func(
 		if t.Type != task.TypeProject {
 			// A project has no draft, so a project created to be started later in another
 			// session can't be told from one this session goes on to work on.
-			c.reportGuide(in.ID, "", task.Guide(t.Type, t.Status))
+			c.reportGuide(in.ID, task.GuideFile{}, task.Guide(t.Type, t.Status))
 		}
 		c.afterWrite(in.ID, nil, t)
 		return nil
@@ -408,13 +408,13 @@ func (c *Controller) SetSession(in *SetSessionInput) error {
 	})
 }
 
-// reportGuide tells the file of dev-flow holding the steps of the task's stage, when it
-// changed from old to path.
-func (c *Controller) reportGuide(id, old, path string) {
-	if path == "" || path == old {
+// reportGuide tells the file of the task's flow holding the steps of the task's stage, when it
+// changed from old to guide.
+func (c *Controller) reportGuide(id string, old, guide task.GuideFile) {
+	if guide.Path == "" || guide == old {
 		return
 	}
-	fmt.Fprintf(c.stdout, "If you work on %s in this session, its steps are now in %s of dev-flow. Unless you have read it, run: saki skill show dev-flow %s\n", id, path, path)
+	fmt.Fprintf(c.stdout, "If you work on %s in this session, its steps are now in %s of %s. Unless you have read it, run: saki skill show %s %s\n", id, guide.Path, guide.Flow, guide.Flow, guide.Path)
 }
 
 // set sets the scalar key of a task. precondition, if not nil, checks the task read holding

@@ -28,7 +28,7 @@ var agentNamePattern = regexp.MustCompile(`^(?:task|review|session|resume)-[0-9]
 // the text the specification gives.
 const (
 	launchPromptPrefix = `Run "saki skill show dev-flow", then "saki skill show dev-flow steps/start.md" in a separate command, and follow the instructions. This pane is dedicated to this task. Don't open another pane. Create a task:` + "\n"
-	reviewPromptPrefix = `Run "saki skill show pr-review" and follow the instructions. This pane is dedicated to this task. Don't open another pane. Review `
+	reviewPromptPrefix = `Run "saki skill show pr-review", then "saki skill show pr-review steps/start.md" in a separate command, and follow the instructions. This pane is dedicated to this task. Don't open another pane. Review `
 )
 
 func busy() error {
@@ -735,7 +735,7 @@ func TestOpenReviewWithoutSession(t *testing.T) {
 			if diff := cmp.Diff(wantCalls, f.calls); diff != "" {
 				t.Errorf("calls (-want +got):\n%s", diff)
 			}
-			if !strings.HasPrefix(f.prompted, `Run "saki skill show pr-review" and follow the instructions.`) {
+			if !strings.HasPrefix(f.prompted, `Run "saki skill show pr-review", then "saki skill show pr-review steps/start.md" in a separate command, and follow the instructions.`) {
 				t.Errorf("prompt = %q, want pr-review's", f.prompted)
 			}
 		})

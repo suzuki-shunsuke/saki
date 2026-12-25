@@ -112,7 +112,7 @@ func TestNotify(t *testing.T) { //nolint:funlen
 			text: " notify  " + notifyPR + "#issuecomment-5\n",
 			want: focusResult{Result: "notified", Message: "Notified the session of review_aquaproj_aqua_1"},
 			wantPrompts: func(d string) []string {
-				return []string{"w1:p3: " + notifyPrompt("comment", notifyPR+"#issuecomment-5", filepath.Join(d, "review_aquaproj_aqua_1")+" (`saki skill show pr-review`)")}
+				return []string{"w1:p3: " + notifyPrompt("comment", notifyPR+"#issuecomment-5", filepath.Join(d, "review_aquaproj_aqua_1")+" (`saki skill show pr-review topics/pr-event.md`)")}
 			},
 			wantFocused: []string{"w1:p3"},
 		},
@@ -135,7 +135,7 @@ func TestNotify(t *testing.T) { //nolint:funlen
 			wantPrompts: func(d string) []string {
 				return []string{
 					"w1:p1: " + notifyPrompt("review comment", notifyPR+"#discussion_r3", filepath.Join(d, "dev")+" (`saki skill show dev-flow topics/pr-event.md`)"),
-					"w1:p3: " + notifyPrompt("review comment", notifyPR+"#discussion_r3", filepath.Join(d, "review_aquaproj_aqua_1")+" (`saki skill show pr-review`)"),
+					"w1:p3: " + notifyPrompt("review comment", notifyPR+"#discussion_r3", filepath.Join(d, "review_aquaproj_aqua_1")+" (`saki skill show pr-review topics/pr-event.md`)"),
 				}
 			},
 			wantFocused: []string{"w1:p1"},
@@ -151,7 +151,7 @@ func TestNotify(t *testing.T) { //nolint:funlen
 			wantPrompts: func(d string) []string {
 				return []string{
 					"w1:p1: " + notifyPrompt("updated", notifyPR, filepath.Join(d, "dev")+" (`saki skill show dev-flow topics/pr-event.md`)"),
-					"w1:p3: " + notifyPrompt("updated", notifyPR, filepath.Join(d, "review_aquaproj_aqua_1")+" (`saki skill show pr-review`)"),
+					"w1:p3: " + notifyPrompt("updated", notifyPR, filepath.Join(d, "review_aquaproj_aqua_1")+" (`saki skill show pr-review topics/pr-event.md`)"),
 				}
 			},
 			wantFocused: []string{"w1:p3"},

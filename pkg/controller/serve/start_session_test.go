@@ -355,7 +355,7 @@ func TestOpenReviewWithoutURLWithoutSession(t *testing.T) {
 		if diff := cmp.Diff(wantCalls, f.calls); diff != "" {
 			t.Errorf("calls (-want +got):\n%s", diff)
 		}
-		if !strings.HasPrefix(f.prompted, `Run "saki skill show pr-review" and follow the instructions.`) {
+		if !strings.HasPrefix(f.prompted, `Run "saki skill show pr-review", then "saki skill show pr-review steps/start.md" in a separate command, and follow the instructions.`) {
 			t.Errorf("prompt = %q, want pr-review's", f.prompted)
 		}
 	})

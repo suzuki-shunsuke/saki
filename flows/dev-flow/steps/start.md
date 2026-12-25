@@ -14,7 +14,7 @@ If a human judges it necessary and explicitly invokes the skill, start the flow 
     - If a pull request already exists and you bring it into the flow, follow "When a Pull Request Already Exists" in topics/existing-pr.md instead: the task is created with another `status`
     - If the human asks to create a project, follow "Projects" in topics/project.md instead
 1. If there is one, determine the progress from task.yaml's `type` and `status`, the Next Action at the top of the task's `README.md`, which sections are filled in, and the decision log in details.md, and resume from the next step. A project and an item have no Next Action: use `status`, `status_detail`, and details.md instead. Name the herdr tab after the task (see "Naming the herdr Tab"). If this pane is dedicated to the task, record this session in its `session` unless it is already there (see "Recording the Session"): this also covers resuming the task after the human ran `/clear` in the pane
-    - If the work needs the task's worktree and it no longer exists (it was removed by "Cleaning Up a Finished Task" in steps/cleanup.md, for example when a cancelled task is resumed), create it again from the task's branch and record its path in `worktrees` of task.yaml (see "Recording the Worktree" in steps/implement.md)
+    - If the work needs the task's worktree and it no longer exists (it was removed by "Cleaning Up a Finished Task" in steps/cleanup.md, for example when a cancelled task is resumed), create it again from the task's branch and record its path in `worktrees` of task.yaml (see "Recording the Worktree" in shared/worktree.md)
 
 Work on each task in its own herdr pane.
 
