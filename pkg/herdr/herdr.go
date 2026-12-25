@@ -14,8 +14,10 @@ import (
 	"time"
 )
 
-// timeout limits each call of the herdr CLI New gives, except StartAgent.
-const timeout = 5 * time.Second
+// timeout limits each call of the herdr CLI New gives, except StartAgent. herdr answers in
+// far less, but only starting its process can take several seconds when the machine is busy,
+// such as while running many tests at once.
+const timeout = 30 * time.Second
 
 // startMargin is how much longer than herdr's own timeout the process of "agent start" may
 // run, so that herdr reports the timeout rather than the process being killed.
@@ -82,6 +84,25 @@ type Error struct {
 
 func (e *Error) Error() string {
 	return e.Message
+}
+
+// timeoutError is returned when herdr was killed because it didn't finish within the limit.
+type timeoutError struct {
+	// command is the subcommand of herdr, such as "agent prompt", without its arguments, which
+	// can hold the text of a prompt.
+	command string
+	limit   time.Duration
+	// stderr is what herdr wrote to the standard error before it was killed.
+	stderr string
+}
+
+func (e *timeoutError) Error() string {
+	// The limit of StartAgent is the time left, which has a fraction.
+	msg := fmt.Sprintf("herdr %s timed out after %s", e.command, e.limit.Round(100*time.Millisecond)) //nolint:mnd
+	if e.stderr != "" {
+		msg += ": " + e.stderr
+	}
+	return msg
 }
 
 // Client calls the herdr CLI.
@@ -247,16 +268,13 @@ var ErrInterrupted = errors.New("interrupted while closing the pane")
 // ClosePane closes the pane, and its tab when the tab has no other pane. The processes in the
 // pane are stopped, including this one when it runs in the pane.
 func (c *Client) ClosePane(ctx context.Context, paneID string) error {
-	tctx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
-	// The limit of run is longer than the timeout of tctx, so that tctx tells whether herdr was
-	// killed by the timeout.
-	_, err := c.run(tctx, 2*c.timeout, "pane", "close", paneID) //nolint:mnd
+	_, err := c.run(ctx, c.timeout, "pane", "close", paneID)
 	if err == nil {
 		return nil
 	}
+	// A timeout isn't an *exec.ExitError but a *timeoutError, so this is another signal.
 	var exitErr *exec.ExitError
-	killed := tctx.Err() == nil && errors.As(err, &exitErr) && exitErr.ExitCode() == -1
+	killed := errors.As(err, &exitErr) && exitErr.ExitCode() == -1
 	if ctx.Err() != nil || killed {
 		return fmt.Errorf("%w: %w", ErrInterrupted, err)
 	}
@@ -413,13 +431,15 @@ var (
 )
 
 // run runs herdr without a shell. When herdr fails, it reads the error herdr writes to the
-// standard error as JSON, and falls back to the output or the error of the command.
+// standard error as JSON, and falls back to the output or the error of the command. When herdr
+// didn't finish within limit, it returns a *timeoutError. args start with the two words of a
+// subcommand, such as "agent" and "list".
 func (c *Client) run(ctx context.Context, limit time.Duration, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, limit)
+	tctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	// The command is herdr, and it runs without a shell, so the arguments (pane IDs herdr
 	// returned, the directory of saki serve, and the text of a prompt) can't inject a command.
-	cmd := exec.CommandContext(ctx, c.command, args...) //nolint:gosec
+	cmd := exec.CommandContext(tctx, c.command, args...) //nolint:gosec
 	stdout := &bytes.Buffer{}
 	stderr := &bytes.Buffer{}
 	cmd.Stdout = stdout
@@ -428,7 +448,11 @@ func (c *Client) run(ctx context.Context, limit time.Duration, args ...string) (
 		if herdrErr := parseError(stderr.Bytes()); herdrErr != nil {
 			return nil, herdrErr
 		}
-		if s := strings.TrimSpace(stderr.String()); s != "" {
+		s := strings.TrimSpace(stderr.String())
+		if ctx.Err() == nil && errors.Is(tctx.Err(), context.DeadlineExceeded) {
+			return nil, &timeoutError{command: strings.Join(args[:2], " "), limit: limit, stderr: s}
+		}
+		if s != "" {
 			return nil, fmt.Errorf("%s: %w", s, err)
 		}
 		return nil, fmt.Errorf("run herdr: %w", err)
