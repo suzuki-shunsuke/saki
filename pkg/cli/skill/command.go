@@ -20,14 +20,7 @@ add them to permissions.allow in the settings of Claude Code (e.g. ~/.claude/set
     }
   }`
 
-// New creates the skill command. It writes to the command's output, which is stdout
-// unless a test sets it with SetOut.
-func New() *cobra.Command {
-	ctrl := skill.New(flows.FS)
-	cmd := &cobra.Command{
-		Use:   "skill",
-		Short: "Print the skills embedded in saki",
-		Long: `Print the skills embedded in saki.
+const longHelp = `Print the skills embedded in saki.
 
 saki embeds the skills dev-flow, pr-review, and slide. A coding agent reads a skill by
 running "saki skill show <name>" and follows it, so the skill always matches the installed
@@ -43,8 +36,27 @@ $ saki skill show dev-flow templates/design.md
 To start a skill by hand, e.g. by typing /dev-flow in Claude Code, install the thin skill,
 which only tells the agent to run "saki skill show":
 
-  gh skill install suzuki-shunsuke/saki dev-flow --agent claude-code --scope user`,
-		Args: cobra.NoArgs,
+  gh skill install suzuki-shunsuke/saki dev-flow --agent claude-code --scope user
+
+dev-flow has subagents review designs, investigation results, and pull requests. To make
+the reviews cheaper, save the definition of the agent saki-reviewer, which has only the tools
+Bash and Read, so that a review doesn't start by loading the list of skills and so on.
+Without it, dev-flow reviews with the usual subagent:
+
+  mkdir -p ~/.claude/agents
+  saki skill show dev-flow agents/saki-reviewer.md > ~/.claude/agents/saki-reviewer.md
+
+saki doesn't update the saved file. Save it again when an update of saki changes the definition.`
+
+// New creates the skill command. It writes to the command's output, which is stdout
+// unless a test sets it with SetOut.
+func New() *cobra.Command {
+	ctrl := skill.New(flows.FS)
+	cmd := &cobra.Command{
+		Use:   "skill",
+		Short: "Print the skills embedded in saki",
+		Long:  longHelp,
+		Args:  cobra.NoArgs,
 	}
 	cmd.AddCommand(
 		&cobra.Command{

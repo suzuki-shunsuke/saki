@@ -273,6 +273,7 @@ Unverified claims make the reviewer verify and correct them, which adds review r
 ## Review Rules
 
 - Have a subagent with a fresh context do the review, and pass it only the documents (the pull request, for pull request reviews). Passing the writer's context drags the reviewer toward the writer's conclusions
+- Use the agent type `saki-reviewer` for that subagent if it's in the list of the agent types you can use. It has only the tools a review needs, so it starts with much fewer tokens. If it isn't in the list, use the usual subagent, without asking the human or telling them to install it
 - Have the reviewer report only comments that need fixing in light of the document's purpose and scope. Do not have it report matters of taste or nits
 - In reviews of Behaviour, also have it check that it follows "Writing the Overview" in steps/overview.md (premises are written, it is not written in terms of internal implementation)
 - Write out-of-scope comments in Follow-ups
