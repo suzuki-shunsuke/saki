@@ -16,7 +16,7 @@ In the original task's session (for a child project, follow "Nested Projects" in
     - Record this session in the draft's `parent_session` with `saki task set-session --parent-session <task id>` (see "Recording the Session" in steps/start.md). Leave its `session` empty: it is the session the draft is started in later
     - Set `status` to `draft` (the default of `saki task create`): nobody works on it until it is started in its own session
     - Write the short description, `assignees`, and the other fields as "The Head of the Task Document" in the core instructions and "task.yaml" in the core instructions say
-1. Write only what is known in this session in the overview: Background / What / Why / Scope / Out of Scope, and for an investigation task the Questions and Done When in What. Leave a section empty rather than guess
+1. Write only what is known in this session in the overview: Background / What / Why / Scope / Out of Scope, and for an investigation task the Questions and Done When in What. Leave a section empty rather than guess. For an implementation task, follow "Writing the Overview" in steps/overview.md
     - In Background, write which task it came from
     - Write the open questions known in this session in Open Questions for an implementation task. An investigation task's template has no Open Questions, so write them as candidate Questions
     - Create details.md, and record how the task came about (which task and which Next Task or Follow-up it came from, what the human said or decided about it) and what you ran to verify the claims you wrote (see "Verify Before Writing" in the core instructions)

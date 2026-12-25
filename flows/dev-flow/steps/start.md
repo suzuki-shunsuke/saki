@@ -74,6 +74,8 @@ If `saki task add-session` is mentioned somewhere, it was removed: use `saki tas
 
 ## Starting a Draft
 
+This is for a draft created as "Drafting a Task for Later" in topics/draft.md says. For a sub task or a task split off during design, don't follow the steps below: set `status` to the value of the stage it starts from, judged from its documents and Next Action (see "Sub Tasks and Parent Tasks" in topics/sub-tasks.md), and read the file of that stage.
+
 In the draft task's session, `status` (`draft`) and the Next Action tell that step 1 starts from writing the overview, or the investigation's direction for an investigation task. Follow step 1 of Steps for an implementation task, and step 1 of "Investigation Tasks" in steps/investigation.md for an investigation task.
 
 1. Set `status` to `agent-overview`
