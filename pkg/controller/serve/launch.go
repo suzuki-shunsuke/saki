@@ -53,8 +53,6 @@ const (
 	// defaultLaunchRetryInterval is how long to wait before trying again while the new
 	// pane's shell isn't at its prompt yet.
 	defaultLaunchRetryInterval = 500 * time.Millisecond
-	// launchTabLabel is the label of the new tab.
-	launchTabLabel = "new task"
 	// dedicatedPane tells Claude Code that the new pane is the task's own, so that the flow,
 	// which otherwise opens a pane for each task, doesn't open another one.
 	dedicatedPane = "This pane is dedicated to this task. Don't open another pane."
@@ -73,9 +71,6 @@ const (
 	reviewPromptPrefix = prReviewPrompt + dedicatedPane + " Review "
 	// reviewTabPrefix starts the label of a review's tab, followed by <owner>/<repo>#<number>.
 	reviewTabPrefix = "review "
-	// sessionTabPrefix starts the label of the tab of a task's new session, followed by the
-	// task's directory name.
-	sessionTabPrefix = "task "
 )
 
 // outsideHerdrMessage is the message when saki serve can't create a tab outside herdr.
@@ -164,7 +159,7 @@ func taskJob(text string) (*launchJob, *focusResponse) {
 		return nil, &focusResponse{Result: launchTooLong, Message: "The task description is too long"}
 	}
 	return &launchJob{
-		tabLabel:    launchTabLabel,
+		tabLabel:    task.NewTaskTabLabel,
 		agentPrefix: "task",
 		prompt:      launchPromptPrefix + text,
 		started:     "Started Claude Code in a new tab",
@@ -200,7 +195,7 @@ func sessionJob(tasksDir, absTasksDir string, t *task.Task) *launchJob {
 		return reviewSessionJob(taskDir, absTasksDir, t)
 	}
 	return &launchJob{
-		tabLabel:    sessionTabPrefix + t.Dir,
+		tabLabel:    task.TabLabel(t.Dir),
 		agentPrefix: "session",
 		prompt: devFlowPrompt + dedicatedPane +
 			" Work on the task in " + taskDir + " in this new session." +
@@ -248,7 +243,7 @@ func sessionTab(t *task.Task) (string, bool, string) {
 				"https://github.com/" + owner + "/" + repo + "/pull/" + number
 		}
 	}
-	return sessionTabPrefix + t.Dir, false, ""
+	return task.TabLabel(t.Dir), false, ""
 }
 
 // taskRepo returns the name of the repository the task t is about, or "" when it has none.

@@ -32,6 +32,9 @@ directory is ./tasks, the directory saki serve reads, unless --tasks-dir is give
 absolute path with --tasks-dir when you have moved to another directory, such as a worktree.
 The commands fail when the tasks directory doesn't exist.
 
+set-pane names the tab of your herdr pane after the task, and moves the pane to the
+workspace of the task's repository. See 'saki task set-pane --help'.
+
 cleanup removes the worktrees of a finished task. See 'saki task cleanup --help'.
 
 search finds the tasks with a query and prints them as JSON. See 'saki task search --help'.
@@ -84,6 +87,7 @@ func New(getenv func(string) string, assignee Assignee) *cobra.Command {
 		newAdd(newCtrl),
 		newRemove(newCtrl),
 		newSetSession(newCtrl, getenv),
+		newSetPane(newCtrl, getenv),
 		newUpdateProject(newCtrl),
 		newCleanup(newCtrl, getenv),
 		newAddSession(),
@@ -279,6 +283,53 @@ Removed the worktree /src/saki+worktrees/foo (branch feat-foo, commit 0123abc...
 		},
 	}
 	cmd.Flags().BoolVar(&in.ClosePane, "close-pane", false, "close the herdr pane the command runs in. Only for an agent whose pane is dedicated to the task")
+	return cmd
+}
+
+func newSetPane(newCtrl func(*cobra.Command) *ctrl.Controller, getenv func(string) string) *cobra.Command {
+	in := &ctrl.SetPaneInput{}
+	cmd := &cobra.Command{
+		Use:   "set-pane <task id>",
+		Short: "Name the tab of your herdr pane after the task and move the pane to its repository's workspace",
+		Long: `Name the tab of your herdr pane after the task, and move the pane to the workspace of the
+task's repository.
+
+A coding agent following dev-flow runs it in the pane dedicated to the task. A session started
+from the new task form of saki serve is in a tab named "new task", in the workspace of saki
+serve, because neither the task id nor the repository is known when it starts. This gives it
+the name and the workspace saki serve gives the tabs of a task's other sessions.
+
+1. A tab named "new task" is renamed to "task <task id>"
+2. The pane is moved to a new tab, with the same name, of the workspace of the repository
+
+Nothing is changed when the tab has any other name than "new task" and "task <task id>", so
+that a name a human gave isn't overwritten. After renaming a task, give the old task id with
+--old-id: a tab named "task <old task id>" is renamed too.
+
+The pane is the one in HERDR_PANE_ID, which herdr sets in each pane. Nothing is changed
+outside herdr. The repository is the first of repositories in task.yaml, when it is
+https://github.com/<owner>/<repo>. Without one, the pane isn't moved: run the command again
+once the repository is written.
+
+The workspace is the first herdr workspace whose name is the name of the repository, ignoring
+the case of ASCII letters. When there is none, one is created with the name of the repository,
+holding only the pane. The new tab is brought to the front only when the pane was in front.
+
+It fails when task.yaml can't be read, when herdr fails, and when herdr doesn't move the pane,
+e.g. because its tab is zoomed. The tab stays renamed when only moving fails.
+
+$ saki task set-pane foo
+Renamed the tab from "new task" to "task foo"
+Moved the pane to the workspace saki`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			in.ID = args[0]
+			in.HasOldID = cmd.Flags().Changed("old-id")
+			in.PaneID = getenv("HERDR_PANE_ID")
+			return newCtrl(cmd).SetPane(cmd.Context(), in, herdr.New())
+		},
+	}
+	cmd.Flags().StringVar(&in.OldID, "old-id", "", "the task id before the task was renamed")
 	return cmd
 }
 

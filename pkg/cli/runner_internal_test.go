@@ -26,8 +26,6 @@ const program = "saki"
 type received struct {
 	Serve    *serve.Args
 	Assignee bool
-	// HerdrMove is the task directory given to "saki herdr move".
-	HerdrMove string
 }
 
 // execute runs the real command tree with args and env, with the actions replaced
@@ -42,10 +40,6 @@ func execute(t *testing.T, args []string, env map[string]string) (*received, str
 		},
 		assignee: func(_ context.Context, _ io.Writer) error {
 			got.Assignee = true
-			return nil
-		},
-		herdrMove: func(_ context.Context, _ io.Writer, taskDir string) error {
-			got.HerdrMove = taskDir
 			return nil
 		},
 		taskAssignee: func(context.Context) (string, error) {
@@ -156,11 +150,6 @@ func TestNewCommand_flags(t *testing.T) { //nolint:funlen
 			exp:  &received{Assignee: true},
 		},
 		{
-			name: "herdr move",
-			args: []string{"herdr", "move", "tasks/foo"},
-			exp:  &received{HerdrMove: "tasks/foo"},
-		},
-		{
 			name: "global flags before the subcommand",
 			args: []string{"--log-level", "error", "serve"},
 			exp: &received{Serve: &serve.Args{
@@ -208,8 +197,6 @@ func TestNewCommand_errors(t *testing.T) {
 		{name: "invalid environment variable", args: []string{"serve"}, env: map[string]string{"SAKI_PORT": "abc"}},
 		{name: "h alias", args: []string{"h", "serve"}},
 		{name: "assignee with an argument", args: []string{"assignee", "foo"}},
-		{name: "herdr move without a task", args: []string{"herdr", "move"}},
-		{name: "herdr move with two tasks", args: []string{"herdr", "move", "tasks/foo", "tasks/bar"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -252,7 +239,7 @@ func TestNewCommand_version(t *testing.T) {
 
 func TestNewCommand_help(t *testing.T) {
 	t.Parallel()
-	for _, args := range [][]string{nil, {"--help"}, {"help", "serve"}, {"serve", "-h"}, {"assignee", "--help"}, {"herdr", "move", "--help"}} {
+	for _, args := range [][]string{nil, {"--help"}, {"help", "serve"}, {"serve", "-h"}, {"assignee", "--help"}, {"task", "set-pane", "--help"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			t.Parallel()
 			got, out, err := execute(t, args, nil)
@@ -427,6 +414,43 @@ func TestNewCommand_taskSetSessionParent(t *testing.T) {
 	}
 	if got.ParentSession != "s1" || got.Session != "" {
 		t.Errorf("session %q, parent_session %q", got.Session, got.ParentSession)
+	}
+}
+
+// TestNewCommand_herdrMove checks that the removed herdr move tells the command to use.
+func TestNewCommand_herdrMove(t *testing.T) {
+	t.Parallel()
+	_, _, err := execute(t, []string{"herdr", "move", "tasks/foo"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "saki task set-pane <task id>") {
+		t.Fatalf("herdr move's error doesn't tell the command to use: %v", err)
+	}
+}
+
+func TestNewCommand_taskSetPane(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		args    []string
+		wantErr bool
+	}{
+		{name: "outside herdr", args: []string{"foo"}},
+		{name: "old id outside herdr", args: []string{"foo", "--old-id", "bar"}},
+		{name: "no task", wantErr: true},
+		{name: "path", args: []string{"tasks/foo"}, wantErr: true},
+		{name: "empty old id", args: []string{"foo", "--old-id", ""}, wantErr: true},
+		{name: "same old id", args: []string{"foo", "--old-id", "foo"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			_, out, err := execute(t, append([]string{"task", "set-pane"}, tt.args...), nil)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if !tt.wantErr && !strings.HasPrefix(out, "Nothing was changed") {
+				t.Errorf("output = %q", out)
+			}
+		})
 	}
 }
 

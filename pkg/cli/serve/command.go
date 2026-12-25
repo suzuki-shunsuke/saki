@@ -143,7 +143,7 @@ review of pr-review, the repository of its pull request). The workspace is the f
 whose name is the repository's name, ignoring the case of ASCII letters, and is created when
 there is none, starting in the directory of the session. Other tabs, such as the tab of the
 new task form, are created in the workspace of saki serve's pane. A session started from the
-new task form moves itself to the repository's workspace with "saki herdr move" once its
+new task form moves itself to the repository's workspace with "saki task set-pane" once its
 task's repository is known.
 
 ` + skill.PermissionHelp + `
