@@ -10,10 +10,12 @@ import (
 )
 
 // TestDevFlow_agents checks that the definitions of the agents of dev-flow can be saved as they
-// are as agents of Claude Code, and that the instructions on reviews tell to use them.
+// are as agents of Claude Code, and that the instructions on reviews of dev-flow
+// and pr-review tell to use them.
 func TestDevFlow_agents(t *testing.T) {
 	t.Parallel()
 	docs := flowDocs(t, devFlow)
+	prReviewSteps := flowDocs(t, prReview)["steps/review.md"]
 	n := 0
 	for p, s := range docs {
 		if !strings.HasPrefix(p, "agents/") {
@@ -24,6 +26,9 @@ func TestDevFlow_agents(t *testing.T) {
 		checkAgent(t, p, name, s)
 		if !strings.Contains(docs["topics/agent-review.md"], "`"+name+"`") {
 			t.Errorf("topics/agent-review.md doesn't tell to use %s", name)
+		}
+		if !strings.Contains(prReviewSteps, "`"+name+"`") {
+			t.Errorf("steps/review.md of pr-review doesn't tell to use %s", name)
 		}
 	}
 	if n == 0 {
