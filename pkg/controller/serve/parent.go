@@ -71,9 +71,9 @@ func openParent(ctx context.Context, logger *slog.Logger, h Herdr, l *Launcher, 
 
 // openParentAlone opens parent_session of the task t, which no task has as its session. It
 // focuses the Claude Code pane herdr knows runs the session, or the pane l resumed the session
-// in before, and otherwise l resumes the session in a new tab labeled "parent <task id>";
-// without l, it's reported as not found. Unlike the open button, no pane whose session herdr
-// doesn't know is focused, because no tab tells which pane runs the session.
+// in before, or a Claude Code pane in the tab labeled "parent <task id>", and otherwise l
+// resumes the session in that tab, which is created when there is none; without l, it's reported
+// as not found. The task's own tab isn't looked for, because the session isn't the task's.
 func openParentAlone(ctx context.Context, logger *slog.Logger, h Herdr, l *Launcher, t *task.Task) *focusResponse {
 	parent := t.ParentSession
 	agents, err := h.ListAgents(ctx)
@@ -98,7 +98,9 @@ func openParentAlone(ctx context.Context, logger *slog.Logger, h Herdr, l *Launc
 	}
 	// As with the open button, resuming goes on even if the browser goes away, because
 	// stopping halfway would leave a tab without Claude Code.
-	res := l.resumeSession(context.WithoutCancel(ctx), logger, target, nil)
+	res := l.resumeSession(context.WithoutCancel(ctx), logger, target, func() *focusResponse {
+		return focusLabeledTab(ctx, logger, h, agents, target.tabLabel)
+	})
 	if res.Result != launchError {
 		logger.Info("resume the parent session of the task", "task", t.Dir, "result", res.Result, "message", res.Message)
 	}

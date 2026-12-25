@@ -46,6 +46,9 @@ type resumeTarget struct {
 	// blockedMessage is the message when Claude Code waits for input before the session is
 	// resumed. Empty means the usual one.
 	blockedMessage string
+	// besideOther is true when the session is resumed in its tab even if Claude Code runs
+	// another session there, because the session itself is needed.
+	besideOther bool
 }
 
 // taskResumeTarget returns the target to resume session, session of task.yaml of the task t.
@@ -66,7 +69,7 @@ func (r *resumeTarget) subject() string {
 	return "the " + r.kind + " of " + r.dir
 }
 
-// resume starts Claude Code resuming the session in a new tab, because no pane of the task
+// resume starts Claude Code resuming the session in the task's tab, because no pane of the task
 // t's sessions was found. Before that, it focuses the pane it resumed the session in before,
 // or a pane in the task's tab (see focusTaskTab). session is session of task.yaml, and
 // agents are the agents herdr listed.
@@ -76,7 +79,7 @@ func (l *Launcher) resume(ctx context.Context, logger *slog.Logger, t *task.Task
 	})
 }
 
-// resumeSession starts Claude Code resuming the session of target in a new tab, because no
+// resumeSession starts Claude Code resuming the session of target in its tab, because no
 // pane of the session was found. Before that, it focuses the pane it resumed the session in
 // before, or the pane focusTab focuses, unless focusTab is nil or returns nil.
 func (l *Launcher) resumeSession(ctx context.Context, logger *slog.Logger, target *resumeTarget, focusTab func() *focusResponse) *focusResponse {
@@ -109,10 +112,11 @@ func alreadyResuming(target *resumeTarget) *focusResponse {
 	return &focusResponse{Result: resumeAlreadyStarting, Message: "The " + target.kind + " of " + target.dir + " is already starting"}
 }
 
-// resumeInTab resumes the session of target in a new tab. The caller has marked the session
-// with startResuming, so that no other request is resuming it. It also returns the pane of the
-// tab it created, or "" when it created none: resumedPanes may lose the pane meanwhile, when an
-// event is notified before herdr sees Claude Code there (see liveResumedPane).
+// resumeInTab resumes the session of target in its tab, which is created when there is none.
+// The caller has marked the session with startResuming, so that no other request is resuming
+// it. It also returns the pane it resumed the session in, or "" when it didn't: resumedPanes
+// may lose the pane meanwhile, when an event is notified before herdr sees Claude Code there
+// (see liveResumedPane).
 func (l *Launcher) resumeInTab(ctx context.Context, logger *slog.Logger, target *resumeTarget) (string, *focusResponse) {
 	session := target.session
 	record, err := claudesession.Find(l.ConfigDir, session)
@@ -131,15 +135,35 @@ func (l *Launcher) resumeInTab(ctx context.Context, logger *slog.Logger, target 
 		return "", &focusResponse{Result: resumeNoDir, Message: "The directories of " + target.subject() + " no longer exist"}
 	}
 	job := &launchJob{
-		tabLabel:      target.tabLabel,
-		reuseTab:      target.reuseTab,
-		agentPrefix:   "resume",
-		cwd:           dir,
-		args:          []string{"--resume", session},
-		failurePrefix: "Failed to resume the session: ",
-		repo:          target.repo,
-
+		tabLabel:       target.tabLabel,
+		reuseTab:       target.reuseTab,
+		useExistingTab: !target.reuseTab,
+		session:        session,
+		agentPrefix:    "resume",
+		cwd:            dir,
+		args:           []string{"--resume", session},
+		failurePrefix:  "Failed to resume the session: ",
+		repo:           target.repo,
 		blockedMessage: target.blockedMessage,
+		besideOther:    target.besideOther,
+	}
+	if fallback {
+		msg := "Resumed " + target.subject() + " in " + dir + ", because " + last + " no longer exists"
+		return l.resumeJob(ctx, logger, job, &focusResponse{Result: resumeResumedFallback, Message: msg})
+	}
+	job.started = "Resumed " + target.subject() + inNewTab
+	job.startedExisting = "Resumed " + target.subject() + inExistingTab
+	return l.resumeJob(ctx, logger, job, nil)
+}
+
+// resumeJob resumes the session of the job, and returns its pane and success, or a response
+// with the job's message when it's nil. The pane is "" when the session wasn't resumed.
+func (l *Launcher) resumeJob(ctx context.Context, logger *slog.Logger, job *launchJob, success *focusResponse) (string, *focusResponse) {
+	if job.useExistingTab {
+		if !l.markStartingTab(job.tabLabel) {
+			return "", alreadyStartingTab(job.tabLabel)
+		}
+		defer l.endStartingTab(job.tabLabel)
 	}
 	paneID, res := l.openTab(ctx, logger, job)
 	if res != nil {
@@ -148,17 +172,16 @@ func (l *Launcher) resumeInTab(ctx context.Context, logger *slog.Logger, target 
 	// Remembered before starting, so that a click while Claude Code waits at a dialog, when
 	// herdr hasn't recorded the session yet, focuses this tab rather than starting the
 	// session again, whatever the start returns.
-	l.rememberPane(session, paneID)
-	if err := l.start(ctx, l.agentName(job.agentPrefix), paneID, job.args); err != nil {
+	l.rememberPane(job.session, paneID)
+	err := l.start(ctx, l.agentName(job.agentPrefix), paneID, job.args)
+	l.focusStarted(ctx, logger, job, paneID, err)
+	if err != nil {
 		return paneID, l.failure(logger, job, err)
 	}
-	if fallback {
-		return paneID, &focusResponse{
-			Result:  resumeResumedFallback,
-			Message: "Resumed " + target.subject() + " in " + dir + ", because " + last + " no longer exists",
-		}
+	if success != nil {
+		return paneID, success
 	}
-	return paneID, &focusResponse{Result: resumeResumed, Message: "Resumed " + target.subject() + " in a new tab"}
+	return paneID, &focusResponse{Result: resumeResumed, Message: job.startedMessage()}
 }
 
 func (l *Launcher) resumedPaneFailure(logger *slog.Logger, err error) *focusResponse {

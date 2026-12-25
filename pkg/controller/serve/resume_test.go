@@ -108,6 +108,7 @@ func TestResume(t *testing.T) {
 	// A tab in saki serve's workspace, in the directory the session was last working in;
 	// the start is tried again while the shell isn't ready, and no prompt is sent.
 	wantCalls := []string{
+		"tab list", "tab list",
 		"pane get w1:p1",
 		"tab create w1 /work/last task one",
 		"agent start w1:p9",
@@ -142,41 +143,46 @@ func resumeCases() []resumeCase {
 			dirs:  []string{"/work/first", "/work/mid"},
 			pane:  "w1:p1",
 			want:  focusResult{Result: "resumed_fallback", Message: "Resumed the session of one in /work/first, because /work/last no longer exists"},
-			calls: []string{"pane get w1:p1", "tab create w1 /work/first task one", "agent start w1:p9"},
+			calls: []string{"tab list", "tab list", "pane get w1:p1", "tab create w1 /work/first task one", "agent start w1:p9"},
 		},
 		{
-			name: "no directory",
-			task: "one",
-			dirs: []string{"/work/mid"},
-			pane: "w1:p1",
-			want: focusResult{Result: "no_dir", Message: "The directories of the session of one no longer exist. Run 'saki task set-session --tasks-dir <tasks> --clear one' to start a new session with the open button"},
+			name:  "no directory",
+			task:  "one",
+			dirs:  []string{"/work/mid"},
+			pane:  "w1:p1",
+			want:  focusResult{Result: "no_dir", Message: "The directories of the session of one no longer exist. Run 'saki task set-session --tasks-dir <tasks> --clear one' to start a new session with the open button"},
+			calls: []string{"tab list"},
 		},
 		{
-			name: "no working directory in the record",
-			task: "nocwd",
-			dirs: []string{"/work/first", "/work/last"},
-			pane: "w1:p1",
-			want: focusResult{Result: "no_dir", Message: "The directories of the session of nocwd no longer exist. Run 'saki task set-session --tasks-dir <tasks> --clear nocwd' to start a new session with the open button"},
+			name:  "no working directory in the record",
+			task:  "nocwd",
+			dirs:  []string{"/work/first", "/work/last"},
+			pane:  "w1:p1",
+			want:  focusResult{Result: "no_dir", Message: "The directories of the session of nocwd no longer exist. Run 'saki task set-session --tasks-dir <tasks> --clear nocwd' to start a new session with the open button"},
+			calls: []string{"tab list"},
 		},
 		{
-			name: "no record",
-			task: "norecord",
-			dirs: []string{"/work/first", "/work/last"},
-			pane: "w1:p1",
-			want: focusResult{Result: "no_record", Message: "No record of the session " + noRecordSession + " of norecord. Run 'saki task set-session --tasks-dir <tasks> --clear norecord' to start a new session with the open button"},
+			name:  "no record",
+			task:  "norecord",
+			dirs:  []string{"/work/first", "/work/last"},
+			pane:  "w1:p1",
+			want:  focusResult{Result: "no_record", Message: "No record of the session " + noRecordSession + " of norecord. Run 'saki task set-session --tasks-dir <tasks> --clear norecord' to start a new session with the open button"},
+			calls: []string{"tab list"},
 		},
 		{
-			name: "invalid session ID",
-			task: "invalid",
-			dirs: []string{"/work/first", "/work/last"},
-			pane: "w1:p1",
-			want: focusResult{Result: "invalid_session", Message: "The session ID of invalid is invalid: x; rm -rf ~. Run 'saki task set-session --tasks-dir <tasks> --clear invalid' to start a new session with the open button"},
+			name:  "invalid session ID",
+			task:  "invalid",
+			dirs:  []string{"/work/first", "/work/last"},
+			pane:  "w1:p1",
+			want:  focusResult{Result: "invalid_session", Message: "The session ID of invalid is invalid: x; rm -rf ~. Run 'saki task set-session --tasks-dir <tasks> --clear invalid' to start a new session with the open button"},
+			calls: []string{"tab list"},
 		},
 		{
-			name: "outside herdr",
-			task: "one",
-			dirs: []string{"/work/first", "/work/last"},
-			want: focusResult{Result: "outside_herdr", Message: "saki serve isn't running in a herdr pane"},
+			name:  "outside herdr",
+			task:  "one",
+			dirs:  []string{"/work/first", "/work/last"},
+			want:  focusResult{Result: "outside_herdr", Message: "saki serve isn't running in a herdr pane"},
+			calls: []string{"tab list"},
 		},
 	}
 }
@@ -241,7 +247,7 @@ func TestResumeFailure(t *testing.T) {
 	}
 }
 
-func TestResumeFocusesResumedPane(t *testing.T) {
+func TestResumeFocusesResumedPane(t *testing.T) { //nolint:funlen // one table of cases
 	t.Parallel()
 	tests := []struct {
 		name string
@@ -249,6 +255,8 @@ func TestResumeFocusesResumedPane(t *testing.T) {
 		// means the pane was closed.
 		agent       *herdr.Agent
 		wantFocused bool
+		// wantOther is true when the pane is focused as that of another session.
+		wantOther bool
 	}{
 		{
 			// Claude Code waits at a dialog, and herdr hasn't recorded the session yet.
@@ -270,8 +278,9 @@ func TestResumeFocusesResumedPane(t *testing.T) {
 		},
 		{
 			// Claude Code was started again in the pane, or cleared.
-			name:  "another session",
-			agent: &herdr.Agent{PaneID: "w1:p9", Kind: "claude", SessionID: "other"},
+			name:      "another session",
+			agent:     &herdr.Agent{PaneID: "w1:p9", Kind: "claude", SessionID: "other"},
+			wantOther: true,
 		},
 	}
 	for _, tt := range tests {
@@ -286,15 +295,30 @@ func TestResumeFocusesResumedPane(t *testing.T) {
 			f.mu.Lock()
 			if tt.agent != nil {
 				f.paneAgents = map[string]*herdr.Agent{"w1:p9": tt.agent}
+				f.panes[0].Agent = tt.agent.Kind
+				f.panes[0].SessionID = tt.agent.SessionID
+			} else {
+				f.tabs = nil
+				f.panes = nil
 			}
 			f.calls = nil
 			f.mu.Unlock()
 			got := postFocusTask(t, h, "one")
+			if tt.wantOther {
+				want := focusResult{Result: "focused", Message: "Focused the pane in the tab task one, which runs another session"}
+				if diff := cmp.Diff(want, got); diff != "" {
+					t.Errorf("response (-want +got):\n%s", diff)
+				}
+				if diff := cmp.Diff([]string{"w1:p9"}, f.focused); diff != "" {
+					t.Errorf("focused (-want +got):\n%s", diff)
+				}
+				return
+			}
 			if tt.wantFocused {
 				checkFocusedResumedPane(t, f, got)
 				return
 			}
-			checkResumedAgain(t, f, got)
+			checkResumedAgain(t, f, got, tt.agent != nil)
 		})
 	}
 }
@@ -383,18 +407,26 @@ func checkFocusedResumedPane(t *testing.T, f *fakeHerdr, got focusResult) {
 }
 
 // checkResumedAgain checks that the resumed pane was forgotten, and the session was resumed
-// in a new tab again.
-func checkResumedAgain(t *testing.T, f *fakeHerdr, got focusResult) {
+// again: in the shell left in its tab if there is one, and otherwise in a new tab.
+func checkResumedAgain(t *testing.T, f *fakeHerdr, got focusResult, left bool) {
 	t.Helper()
 	if got.Result != "resumed" {
 		t.Errorf("response = %+v, want resumed", got)
 	}
-	wantCalls := []string{"pane agent w1:p9", "pane get w1:p1", "tab create w1 /work/last task one", "agent start w1:p9"}
+	wantCalls := []string{"pane agent w1:p9", "tab list", "tab list", "pane get w1:p1", "tab create w1 /work/last task one", "agent start w1:p9"}
+	var wantFocused []string
+	if left {
+		wantCalls = []string{
+			"pane agent w1:p9", "tab list", "tab list", "pane list", "pane process-info w1:p9",
+			"tab focus w1:tN", "pane clear w1:p9", "pane run w1:p9 cd -- /work/last", "agent start w1:p9",
+		}
+		wantFocused = []string{"w1:p9"}
+	}
 	if diff := cmp.Diff(wantCalls, f.calls); diff != "" {
 		t.Errorf("calls (-want +got):\n%s", diff)
 	}
-	if len(f.focused) != 0 {
-		t.Errorf("focused = %v, want none", f.focused)
+	if diff := cmp.Diff(wantFocused, f.focused); diff != "" {
+		t.Errorf("focused (-want +got):\n%s", diff)
 	}
 }
 

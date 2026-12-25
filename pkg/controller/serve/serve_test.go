@@ -120,7 +120,7 @@ parent_session: def
 		`<td data-col="parent_session"><div>def</div></td>`,
 		// The parent button of a task with parent_session is enabled; beta, without one, has it
 		// disabled.
-		`title="Open the Claude Code session that created this task (parent_session in task.yaml): focus its herdr pane, or resume it in a new herdr tab if it has no pane">parent</button>`,
+		`title="Open the Claude Code session that created this task (parent_session in task.yaml): focus its herdr pane, or resume it in its herdr tab, created if there is none, if it has no pane">parent</button>`,
 		`title="This task has no parent_session" disabled>parent</button>`,
 		// updated_at is in the local time zone, by the minute.
 		`<td data-col="updated_at"><div>2026-11-25 09:30</div></td>`,

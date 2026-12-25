@@ -15,19 +15,35 @@ import (
 )
 
 // Herdr finds and focuses the panes of coding agents and the tabs, and starts Claude Code in
-// a new tab.
+// a new or existing tab.
 // *herdr.Client implements it.
 type Herdr interface {
 	ListAgents(ctx context.Context) ([]herdr.Agent, error)
 	Focus(ctx context.Context, paneID string) error
 	PaneWorkspace(ctx context.Context, paneID string) (string, error)
-	CreateTab(ctx context.Context, workspaceID, cwd, label string) (string, error)
 	StartAgent(ctx context.Context, name, paneID string, wait time.Duration, args ...string) error
 	PaneAgent(ctx context.Context, paneID string) (*herdr.Agent, error)
 	Prompt(ctx context.Context, target, text string) error
+	Tabs
+	Workspaces
+	Panes
+}
+
+// Tabs finds, focuses, and creates tabs.
+type Tabs interface {
 	ListTabs(ctx context.Context) ([]herdr.Tab, error)
 	FocusTab(ctx context.Context, tabID string) error
-	Workspaces
+	CreateTab(ctx context.Context, workspaceID, cwd, label string) (string, error)
+}
+
+// Panes finds the panes of an existing tab and prepares one of them to start Claude Code in.
+type Panes interface {
+	ListPanes(ctx context.Context) ([]herdr.Pane, error)
+	GetPane(ctx context.Context, paneID string) (*herdr.Pane, error)
+	AtPrompt(ctx context.Context, paneID string) (bool, error)
+	ClearInput(ctx context.Context, paneID string) error
+	RunInPane(ctx context.Context, paneID, command string) error
+	SplitPane(ctx context.Context, paneID, cwd string) (string, error)
 }
 
 // Workspaces finds and creates the workspace of a repository, where the tabs of the sessions
@@ -95,7 +111,7 @@ func openSessionWithHint(ctx context.Context, logger *slog.Logger, h Herdr, l *L
 // parent_session isn't opened: the parent button opens it (see openParent). It focuses the
 // herdr pane of the session. When the session has no pane, it focuses the pane l resumed the
 // session in before, or a pane in the task's tab (see focusTaskTab), and otherwise l resumes
-// the session in a new tab; without l, only the task's tab is looked for, and it's reported
+// the session in the task's tab, which is created when there is none; without l, only the task's tab is looked for, and it's reported
 // as not found. When the task has no session, l focuses a Claude Code pane in the task's tab
 // or starts a new session (see openWithoutSession); without l, it's reported as no session.
 func openSession(ctx context.Context, logger *slog.Logger, h Herdr, l *Launcher, tasksDir string, t *task.Task) *focusResponse {
@@ -158,21 +174,37 @@ func findTask(tasksDir, dir string) *task.Task {
 }
 
 // focusTaskTab focuses a Claude Code pane in the tab saki gives the task's sessions, "task
-// <task id>", when herdr doesn't know the session of the pane. It finds the pane of a
-// session started by the open button without herdr's Claude Code integration, which tells
-// herdr the session of each pane. A pane whose session herdr knows runs another session, so
-// it isn't focused. A review of pr-review with the URL of a pull request in pull_requests
-// isn't looked for: its tab is that of the review of the pull request (see sessionTab). It
-// returns nil when no pane is found, without listing the tabs when no Claude Code pane has
-// an unknown session. agents are the agents herdr listed.
+// <task id>" (see focusLabeledTab). A review of pr-review with the URL of a pull request in
+// pull_requests isn't looked for: its tab is that of the review of the pull request (see
+// sessionTab). It returns nil when no pane is found. agents are the agents herdr listed.
 func focusTaskTab(ctx context.Context, logger *slog.Logger, h Herdr, agents []herdr.Agent, t *task.Task) *focusResponse {
 	label, reuse, _ := sessionTab(t)
 	if reuse {
 		return nil
 	}
-	paneID, err := findLabeledTabPane(ctx, h, agents, isUnknownClaude, func(l string) bool { return l == label })
+	return focusLabeledTab(ctx, logger, h, agents, label)
+}
+
+// focusLabeledTab focuses a Claude Code pane in a tab labeled label, when no pane of the
+// session to open was found. A pane whose session herdr doesn't know is preferred, because it
+// may run the session: it is a session started by the open button without herdr's Claude Code
+// integration, which tells herdr the session of each pane. Otherwise a pane running another
+// session is focused, such as that after /clear, because the tab was made for the task. It
+// returns nil when no pane is found, without listing the tabs when no Claude Code runs. agents
+// are the agents herdr listed.
+func focusLabeledTab(ctx context.Context, logger *slog.Logger, h Herdr, agents []herdr.Agent, label string) *focusResponse {
+	if !slices.ContainsFunc(agents, isClaude) {
+		return nil
+	}
+	tabs, err := h.ListTabs(ctx)
 	if err != nil {
 		return herdrFailure(logger, err)
+	}
+	tabIDs := labeledTabIDs(tabs, func(l string) bool { return l == label })
+	paneID := findTabPane(agents, isUnknownClaude, tabIDs)
+	other := paneID == ""
+	if other {
+		paneID = findTabPane(agents, isClaude, tabIDs)
 	}
 	if paneID == "" {
 		return nil
@@ -180,7 +212,17 @@ func focusTaskTab(ctx context.Context, logger *slog.Logger, h Herdr, agents []he
 	if err := h.Focus(ctx, paneID); err != nil {
 		return herdrFailure(logger, err)
 	}
-	return &focusResponse{Result: focusFocused, Message: "Focused the pane in the tab " + label}
+	return focusedTabPane(label, other)
+}
+
+// focusedTabPane is the response when a Claude Code pane in the tab labeled label was focused.
+// other is true when it runs another session than the one to open.
+func focusedTabPane(label string, other bool) *focusResponse {
+	msg := "Focused the pane in the tab " + label
+	if other {
+		msg += ", which runs another session"
+	}
+	return &focusResponse{Result: focusFocused, Message: msg}
 }
 
 // findLabeledTabPane returns the first pane that accept accepts in a tab whose label match
@@ -194,13 +236,18 @@ func findLabeledTabPane(ctx context.Context, h Herdr, agents []herdr.Agent, acce
 	if err != nil {
 		return "", err //nolint:wrapcheck
 	}
+	return findTabPane(agents, accept, labeledTabIDs(tabs, match)), nil
+}
+
+// labeledTabIDs returns the IDs of the tabs whose label match accepts.
+func labeledTabIDs(tabs []herdr.Tab, match func(label string) bool) map[string]struct{} {
 	tabIDs := map[string]struct{}{}
 	for _, tab := range tabs {
 		if match(tab.Label) {
 			tabIDs[tab.TabID] = struct{}{}
 		}
 	}
-	return findTabPane(agents, accept, tabIDs), nil
+	return tabIDs
 }
 
 // isClaude reports whether the agent is Claude Code.

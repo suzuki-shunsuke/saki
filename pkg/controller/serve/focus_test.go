@@ -67,6 +67,19 @@ type fakeHerdr struct {
 	// startRelease, if not nil, holds StartAgent until it's closed, after the call is recorded.
 	startRelease chan struct{}
 
+	// panes are the panes ListPanes returns. CreateTab adds the pane it creates, w1:p9.
+	panes    []herdr.Pane
+	panesErr error
+	// busyPanes are the panes whose shell runs a command, and atPromptErr, if not nil, is
+	// returned by AtPrompt.
+	busyPanes   []string
+	atPromptErr error
+	clearErr    error
+	runErr      error
+	splitErr    error
+	// cdFails makes cd in a pane leave its directory as it is.
+	cdFails bool
+
 	// workspaces are the workspaces ListWorkspaces returns. CreateWorkspace adds the workspace
 	// it creates, as workspace wN with tab wN:t1 and pane wN:p1, N counting from 2.
 	workspaces         []herdr.Workspace
@@ -135,6 +148,7 @@ func (f *fakeHerdr) CreateTab(_ context.Context, workspaceID, cwd, label string)
 	defer f.mu.Unlock()
 	if f.createErr == nil {
 		f.tabs = append(f.tabs, herdr.Tab{TabID: "w1:tN", Label: label, WorkspaceID: workspaceID})
+		f.panes = append(f.panes, herdr.Pane{PaneID: "w1:p9", TabID: "w1:tN", WorkspaceID: workspaceID, Dir: cwd})
 	}
 	return "w1:p9", f.createErr
 }
@@ -152,6 +166,52 @@ func (f *fakeHerdr) ListTabs(context.Context) ([]herdr.Tab, error) {
 func (f *fakeHerdr) FocusTab(_ context.Context, tabID string) error {
 	f.record("tab focus " + tabID)
 	return f.focusTabErr
+}
+
+func (f *fakeHerdr) ListPanes(context.Context) ([]herdr.Pane, error) {
+	f.record("pane list")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.panes), f.panesErr
+}
+
+// GetPane isn't recorded, because how many times it's called depends on the time.
+func (f *fakeHerdr) GetPane(_ context.Context, paneID string) (*herdr.Pane, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, p := range f.panes {
+		if p.PaneID == paneID {
+			return &p, nil
+		}
+	}
+	return nil, &herdr.Error{Code: herdr.CodePaneNotFound, Message: "pane " + paneID + " not found"}
+}
+
+func (f *fakeHerdr) AtPrompt(_ context.Context, paneID string) (bool, error) {
+	f.record("pane process-info " + paneID)
+	return !slices.Contains(f.busyPanes, paneID), f.atPromptErr
+}
+
+func (f *fakeHerdr) ClearInput(_ context.Context, paneID string) error {
+	f.record("pane clear " + paneID)
+	return f.clearErr
+}
+
+func (f *fakeHerdr) RunInPane(_ context.Context, paneID, command string) error {
+	f.record("pane run " + paneID + " " + command)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := range f.panes {
+		if f.panes[i].PaneID == paneID && !f.cdFails {
+			f.panes[i].Dir = strings.Trim(strings.TrimPrefix(command, "cd -- "), "'")
+		}
+	}
+	return f.runErr
+}
+
+func (f *fakeHerdr) SplitPane(_ context.Context, paneID, cwd string) (string, error) {
+	f.record("pane split " + paneID + " " + cwd)
+	return "w1:p20", f.splitErr
 }
 
 func (f *fakeHerdr) StartAgent(_ context.Context, name, paneID string, _ time.Duration, args ...string) error {

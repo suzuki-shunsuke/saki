@@ -275,6 +275,60 @@ esac`)
 	}
 }
 
+func TestClientPaneCommands(t *testing.T) {
+	t.Parallel()
+	c := fakeHerdr(t, `case "$*" in
+"pane list")
+  echo '{"result":{"panes":[{"pane_id":"w1:p1","tab_id":"w1:t1","workspace_id":"w1","cwd":"/a","foreground_cwd":"/b","agent":"claude","agent_session":{"value":"s1"}},{"pane_id":"w1:p2","tab_id":"w1:t1","workspace_id":"w1","cwd":"/a","agent_status":"unknown"}]}}' ;;
+"pane process-info --pane w1:p1") echo '{"result":{"process_info":{"shell_pid":10,"foreground_process_group_id":11}}}' ;;
+"pane process-info --pane w1:p2") echo '{"result":{"process_info":{"shell_pid":10,"foreground_process_group_id":10}}}' ;;
+"pane process-info --pane w1:p3") echo '{"result":{"process_info":{}}}' ;;
+*) exit 9 ;;
+esac`)
+	ctx := t.Context()
+	panes, err := c.ListPanes(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Pane{
+		{PaneID: "w1:p1", TabID: "w1:t1", WorkspaceID: "w1", Dir: "/b", Agent: "claude", SessionID: "s1"},
+		{PaneID: "w1:p2", TabID: "w1:t1", WorkspaceID: "w1", Dir: "/a"},
+	}
+	if diff := cmp.Diff(want, panes); diff != "" {
+		t.Errorf("ListPanes() (-want +got):\n%s", diff)
+	}
+	// A command in the foreground, the shell in the foreground, and an unknown process.
+	for pane, want := range map[string]bool{"w1:p1": false, "w1:p2": true, "w1:p3": false} {
+		if got, err := c.AtPrompt(ctx, pane); err != nil || got != want {
+			t.Errorf("AtPrompt(%s) = %v, %v, want %v", pane, got, err, want)
+		}
+	}
+}
+
+func TestClientTypeInPane(t *testing.T) {
+	t.Parallel()
+	c := fakeHerdr(t, `case "$*" in
+"pane send-keys w1:p2 ctrl+c") ;;
+"pane run w1:p2 cd -- '/a b'") [ "$#" = 4 ] || exit 9 ;;
+"pane split w1:p2 --direction right --cwd /a b --focus") echo '{"result":{"pane":{"pane_id":"w1:p4"}}}' ;;
+"pane split w1:p3 --direction right --cwd /a b --focus") echo '{"result":{}}' ;;
+*) exit 9 ;;
+esac`)
+	ctx := t.Context()
+	if err := c.ClearInput(ctx, "w1:p2"); err != nil {
+		t.Errorf("ClearInput() = %v", err)
+	}
+	if err := c.RunInPane(ctx, "w1:p2", "cd -- '/a b'"); err != nil {
+		t.Errorf("RunInPane() = %v", err)
+	}
+	if got, err := c.SplitPane(ctx, "w1:p2", "/a b"); err != nil || got != "w1:p4" {
+		t.Errorf("SplitPane() = %q, %v", got, err)
+	}
+	if _, err := c.SplitPane(ctx, "w1:p3", "/a b"); !errors.Is(err, errNoSplitPane) {
+		t.Errorf("SplitPane() without a pane = %v, want errNoSplitPane", err)
+	}
+}
+
 func TestHasCode(t *testing.T) {
 	t.Parallel()
 	err := fmt.Errorf("wrapped: %w", &Error{Code: CodePaneBusy, Message: "busy"})
@@ -356,7 +410,7 @@ echo '{"result":{"pane":{"agent":"claude","focused":true,"pane_id":"w5:pCY","tab
 	if err != nil {
 		t.Fatal(err)
 	}
-	if diff := cmp.Diff(&Pane{PaneID: "w5:pCY", TabID: "w5:t8N", WorkspaceID: "w5", Focused: true}, p); diff != "" {
+	if diff := cmp.Diff(&Pane{PaneID: "w5:pCY", TabID: "w5:t8N", WorkspaceID: "w5", Focused: true, Agent: "claude"}, p); diff != "" {
 		t.Errorf("GetPane() (-want +got):\n%s", diff)
 	}
 }

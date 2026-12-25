@@ -37,7 +37,7 @@ func TestOpenInRepoWorkspace(t *testing.T) {
 			workspaces: []herdr.Workspace{
 				{WorkspaceID: "w1", Label: "aqua"}, {WorkspaceID: "w3", Label: "AR2"}, {WorkspaceID: "w4", Label: "ar2"},
 			},
-			wantCalls: []string{"workspace list", "tab create w3 /repo/saki task foo", "agent start w1:p9", "agent prompt"},
+			wantCalls: []string{"tab list", "workspace list", "tab create w3 /repo/saki task foo", "agent start w1:p9", "agent prompt"},
 		},
 		{
 			// The workspace is created in saki serve's directory, and its first tab is the
@@ -45,19 +45,19 @@ func TestOpenInRepoWorkspace(t *testing.T) {
 			name:       "no workspace",
 			task:       "name: foo\nrepositories:\n  - https://github.com/aquaproj/ar2.git/\n",
 			workspaces: []herdr.Workspace{{WorkspaceID: "w1", Label: "ar2-old"}},
-			wantCalls:  []string{"workspace list", "workspace create /repo/saki ar2", "tab rename w3:t1 task foo", "agent start w3:p1", "agent prompt"},
+			wantCalls:  []string{"tab list", "workspace list", "workspace create /repo/saki ar2", "tab rename w3:t1 task foo", "agent start w3:p1", "agent prompt"},
 		},
 		{
 			// A task without a repository gets its tab in saki serve's workspace, as before.
 			name:      "no repository",
 			task:      "name: foo\nrepositories: []\n",
-			wantCalls: []string{"pane get w1:p1", "tab create w1 /repo/saki task foo", "agent start w1:p9", "agent prompt"},
+			wantCalls: []string{"tab list", "pane get w1:p1", "tab create w1 /repo/saki task foo", "agent start w1:p9", "agent prompt"},
 		},
 		{
 			// The first of repositories is used only when it's the URL of a GitHub repository.
 			name:      "not a GitHub repository",
 			task:      "name: foo\nrepositories:\n  - https://gitlab.com/aquaproj/ar2\n  - https://github.com/aquaproj/aqua\n",
-			wantCalls: []string{"pane get w1:p1", "tab create w1 /repo/saki task foo", "agent start w1:p9", "agent prompt"},
+			wantCalls: []string{"tab list", "pane get w1:p1", "tab create w1 /repo/saki task foo", "agent start w1:p9", "agent prompt"},
 		},
 	}
 	for _, tt := range tests {
@@ -92,26 +92,26 @@ func TestOpenInRepoWorkspaceFailure(t *testing.T) {
 			name:      "list: not running",
 			herdr:     &fakeHerdr{listWorkspacesErr: notRunning},
 			want:      focusResult{Result: "unavailable", Message: "herdr isn't running"},
-			wantCalls: []string{"workspace list"},
+			wantCalls: []string{"tab list", "workspace list"},
 		},
 		{
 			name:      "list fails",
 			herdr:     &fakeHerdr{listWorkspacesErr: errors.New("boom")},
 			want:      focusResult{Result: "error", Message: "Failed to start Claude Code: boom"},
-			wantCalls: []string{"workspace list"},
+			wantCalls: []string{"tab list", "workspace list"},
 		},
 		{
 			name:      "create fails",
 			herdr:     &fakeHerdr{createWorkspaceErr: errors.New("boom")},
 			want:      focusResult{Result: "error", Message: "Failed to start Claude Code: boom"},
-			wantCalls: []string{"workspace list", "workspace create /repo/saki ar2"},
+			wantCalls: []string{"tab list", "workspace list", "workspace create /repo/saki ar2"},
 		},
 		{
 			// The workspace and its tab are left, as a tab is when starting fails.
 			name:      "rename fails",
 			herdr:     &fakeHerdr{renameErr: errors.New("boom")},
 			want:      focusResult{Result: "error", Message: "Failed to start Claude Code: boom"},
-			wantCalls: []string{"workspace list", "workspace create /repo/saki ar2", "tab rename w2:t1 task foo"},
+			wantCalls: []string{"tab list", "workspace list", "workspace create /repo/saki ar2", "tab rename w2:t1 task foo"},
 		},
 	}
 	for _, tt := range tests {

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -61,7 +62,7 @@ func newTabCalls(more ...string) []string {
 func TestExplain(t *testing.T) { //nolint:funlen // one table of cases
 	t.Parallel()
 	running := []herdr.Agent{{PaneID: "w1:p5", Kind: "claude", SessionID: resumeSession}}
-	resumeCalls := []string{"pane get w1:p1", "tab create w1 /work/last task one", "agent start w1:p9"}
+	resumeCalls := []string{"tab list", "pane get w1:p1", "tab create w1 /work/last task one", "agent start w1:p9"}
 	blocked := &herdr.Error{Code: herdr.CodeAgentBlocked, Message: "agent is blocked"}
 	notReady := &herdr.Error{Code: herdr.CodeAgentNotReady, Message: "agent isn't ready"}
 	tests := []struct {
@@ -111,7 +112,33 @@ func TestExplain(t *testing.T) { //nolint:funlen // one table of cases
 		},
 		{
 			name: "the closed session is resumed", yaml: explainTask(resumeSession), herdr: &fakeHerdr{agents: noPaneAgents()},
-			want: focusResult{Result: "requested", Message: explainResumed}, calls: append(resumeCalls[:3:3], "agent prompt"), focused: []string{"w1:p9"}, pane: "w1:p9",
+			want: focusResult{Result: "requested", Message: explainResumed}, calls: append(slices.Clone(resumeCalls), "agent prompt"), focused: []string{"w1:p9"}, pane: "w1:p9",
+		},
+		{
+			// Claude Code after /clear runs another session in the task's tab until it's recorded:
+			// it isn't asked, and the session is resumed beside it.
+			name: "another session in the task's tab", yaml: explainTask(resumeSession),
+			herdr: &fakeHerdr{
+				agents: []herdr.Agent{{PaneID: "w1:p2", Kind: "claude", SessionID: "other", TabID: "w1:t2"}},
+				tabs:   []herdr.Tab{{TabID: "w1:t2", Label: "task one"}},
+				panes:  []herdr.Pane{{PaneID: "w1:p2", TabID: "w1:t2", Agent: "claude", SessionID: "other"}},
+			},
+			want:    focusResult{Result: "requested", Message: strings.Replace(explainResumed, "a new tab", "its existing tab", 1)},
+			calls:   []string{"tab list", "pane list", "tab focus w1:t2", "pane split w1:p2 /work/last", "agent start w1:p20", "agent prompt"},
+			focused: []string{"w1:p20", "w1:p20"}, pane: "w1:p20",
+		},
+		{
+			// Claude Code started in the tab after herdr's agents were listed, and may run the
+			// session, so the session isn't resumed twice.
+			name: "Claude Code started late in the task's tab", yaml: explainTask(resumeSession),
+			herdr: &fakeHerdr{
+				agents: noPaneAgents(),
+				tabs:   []herdr.Tab{{TabID: "w1:t2", Label: "task one"}},
+				panes:  []herdr.Pane{{PaneID: "w1:p2", TabID: "w1:t2", Agent: "claude"}},
+			},
+			want:    focusResult{Result: "focused", Message: "Focused the pane in the tab task one. It wasn't asked to write the PR Explanation: click the button again"},
+			calls:   []string{"tab list", "pane list"},
+			focused: []string{"w1:p2"},
 		},
 		{
 			name: "resuming stops at a dialog", yaml: explainTask(resumeSession), herdr: &fakeHerdr{agents: noPaneAgents(), startErrs: []error{notReady}},

@@ -156,8 +156,8 @@ func updatedAt(t *task.Task) []item {
 // show up without a reload. version is the version of saki, shown in the page header.
 // initialFailures are the failures of the read at startup, which NewHandler warns about so
 // that the first request doesn't repeat the warnings. When a task's open button is clicked,
-// h focuses the herdr pane of the task's session, l resumes the session in a new tab when
-// no pane is found, and l starts a new session when the task has none. When a task's parent
+// h focuses the herdr pane of the task's session, l resumes the session in the task's
+// tab, created when there is none, when no pane is found, and l starts a new session when the task has none. When a task's parent
 // button is clicked, the session in its parent_session is opened likewise (see openParent).
 // l starts Claude Code in a new tab to create a task, and asks a session for the PR
 // Explanation of a task's pull request (see Launcher.explain). The page shows a task's documents in

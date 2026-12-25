@@ -160,9 +160,17 @@ func (l *Launcher) resumeAndExplain(ctx context.Context, logger *slog.Logger, t 
 	target := taskResumeTarget(t, t.Session)
 	target.blockedMessage = "Claude Code is waiting for input in the resumed session of " + t.Dir +
 		", so it wasn't asked to write the PR Explanation. Answer it and click the button again"
+	// Claude Code in the task's tab may run another session, such as that after /clear until it's
+	// recorded. It isn't asked, because it may be working on something else.
+	target.besideOther = true
 	paneID, res := l.resumeInTab(ctx, logger, target)
 	if cannotResume(res.Result) {
 		return nil
+	}
+	if res.Result == focusFocused {
+		// Claude Code which may run the session started in the tab after the pane was looked for.
+		res.Message += ". It wasn't asked to write the PR Explanation: click the button again"
+		return res
 	}
 	if res.Result != resumeResumed && res.Result != resumeResumedFallback {
 		return res

@@ -79,12 +79,14 @@ func TestSessionJob(t *testing.T) {
 	// session is given the absolute path, so that it works after the session has moved.
 	got := sessionJob(task.DefaultDir, "/repo/saki/tasks", &task.Task{Dir: "one", Type: "implementation", PullRequests: []string{"https://github.com/o/r/pull/1"}})
 	want := &launchJob{
-		tabLabel:    "task one",
-		agentPrefix: "session",
+		tabLabel:       "task one",
+		useExistingTab: true,
+		agentPrefix:    "session",
 		prompt: `Run "saki skill show dev-flow", then "saki skill show dev-flow steps/start.md" in a separate command, and follow the instructions. This pane is dedicated to this task. Don't open another pane. ` +
 			"Work on the task in tasks/one in this new session. " +
 			"Set session of the task to this session's ID by running `saki task set-session --tasks-dir /repo/saki/tasks one`.",
-		started: "Started a new Claude Code session for one in a new tab",
+		started:         "Started a new Claude Code session for one in a new tab",
+		startedExisting: "Started a new Claude Code session for one in its existing tab",
 	}
 	if diff := cmp.Diff(want, got, cmp.AllowUnexported(launchJob{})); diff != "" {
 		t.Errorf("job (-want +got):\n%s", diff)
@@ -106,34 +108,38 @@ func TestSessionJobReview(t *testing.T) {
 			name: "pull request",
 			prs:  []string{"https://github.com/O/R/pull/1/files#diff"},
 			want: &launchJob{
-				tabLabel:    "review O/R#1",
-				reuseTab:    true,
-				agentPrefix: "session",
-				prompt:      prefix + "Resume the review of https://github.com/O/R/pull/1 in tasks/review_o_r_1 in this new session." + appendSession,
-				started:     "Started a new Claude Code session for review_o_r_1 in a new tab",
-				repo:        "R",
+				tabLabel:        "review O/R#1",
+				reuseTab:        true,
+				agentPrefix:     "session",
+				prompt:          prefix + "Resume the review of https://github.com/O/R/pull/1 in tasks/review_o_r_1 in this new session." + appendSession,
+				started:         "Started a new Claude Code session for review_o_r_1 in a new tab",
+				startedExisting: "Started a new Claude Code session for review_o_r_1 in its existing tab",
+				repo:            "R",
 			},
 		},
 		{
 			name: "the first URL of a pull request",
 			prs:  []string{"https://github.com/o/r/issues/2", "https://github.com/o/r/pull/3", "https://github.com/o/r/pull/4"},
 			want: &launchJob{
-				tabLabel:    "review o/r#3",
-				reuseTab:    true,
-				agentPrefix: "session",
-				prompt:      prefix + "Resume the review of https://github.com/o/r/pull/3 in tasks/review_o_r_1 in this new session." + appendSession,
-				started:     "Started a new Claude Code session for review_o_r_1 in a new tab",
-				repo:        "r",
+				tabLabel:        "review o/r#3",
+				reuseTab:        true,
+				agentPrefix:     "session",
+				prompt:          prefix + "Resume the review of https://github.com/o/r/pull/3 in tasks/review_o_r_1 in this new session." + appendSession,
+				started:         "Started a new Claude Code session for review_o_r_1 in a new tab",
+				startedExisting: "Started a new Claude Code session for review_o_r_1 in its existing tab",
+				repo:            "r",
 			},
 		},
 		{
 			name: "no pull request",
 			prs:  []string{"https://example.com/o/r/pull/1"},
 			want: &launchJob{
-				tabLabel:    "task review_o_r_1",
-				agentPrefix: "session",
-				prompt:      prefix + "Resume the review in tasks/review_o_r_1 in this new session." + appendSession,
-				started:     "Started a new Claude Code session for review_o_r_1 in a new tab",
+				tabLabel:        "task review_o_r_1",
+				useExistingTab:  true,
+				agentPrefix:     "session",
+				prompt:          prefix + "Resume the review in tasks/review_o_r_1 in this new session." + appendSession,
+				started:         "Started a new Claude Code session for review_o_r_1 in a new tab",
+				startedExisting: "Started a new Claude Code session for review_o_r_1 in its existing tab",
 			},
 		},
 	}

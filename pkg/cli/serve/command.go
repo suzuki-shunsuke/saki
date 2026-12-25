@@ -63,23 +63,31 @@ session of task.yaml. parent_session, the session that created the task for anot
 isn't opened: the parent button opens it. This needs herdr's Claude Code integration (herdr
 integration install claude), which tells herdr the session of each pane. If the session has
 no pane, it focuses the pane where saki serve resumed the session before, or else a Claude
-Code pane whose session herdr doesn't know in the tab labeled "task <task id>", the label
-saki gives the tab of a task's session (except a review of pr-review with the URL of a pull
-request in pull_requests, whose tab is "review <owner>/<repo>#<number>"). Otherwise it resumes
-the session (claude --resume) in a new herdr tab, in the directory the session was last
-working in. If the session can't be resumed, 'saki task set-session --clear <task id>'
+Code pane in the tab labeled "task <task id>", the label saki gives the tab of a task's
+session (except a review of pr-review with the URL of a pull request in pull_requests, whose
+tab is "review <owner>/<repo>#<number>"), even if it runs another session, such as that after
+/clear. Otherwise it resumes the session (claude --resume) in that tab, in the directory the
+session was last working in. If the session can't be resumed, 'saki task set-session --clear <task id>'
 empties session. If the task has no session, it focuses a Claude Code pane in the task's tab
 "task <task id>", such as that of a session started by an earlier click (a review of pr-review
 with the URL of a pull request focuses its tab "review <owner>/<repo>#<number>" instead, if
-any), and otherwise starts a new Claude Code session for the task in a new herdr tab, which
-sets session of task.yaml to itself. To start over with a clean context, run /clear in the session's pane.
+any), and otherwise starts a new Claude Code session for the task in that tab, which sets
+session of task.yaml to itself. To start over with a clean context, run /clear in the
+session's pane.
+
+A task's tab is created only when there is none, so that no two tabs have the same name. In a
+tab without Claude Code, Claude Code is started in a pane whose shell waits at its prompt: the
+input left at the prompt is discarded, and the directory of the shell is changed. If there is
+no such pane, because an editor runs there for example, the tab is split.
 
 The panel showing the documents of a task with pull requests on GitHub in pull_requests has the
 explain PR button, except for a review of pr-review. It asks the task's session to write the PR
 Explanation, a document explaining the code of the pull request, which the panel then lists.
 With two or more pull requests, choose one next to the button. The session is looked for and
-resumed as the open button does, and is told to run "saki skill show pr-explanation". A session
-waiting for input isn't asked: answer it, and click the button again. If the task has no
+resumed as the open button does, except that it's resumed in another pane of the task's tab
+when Claude Code runs another session there, and is told to run "saki skill show
+pr-explanation". A session waiting for input isn't asked: answer it, and click the button
+again. If the task has no
 session, or its session can't be resumed, a new session is started in a new herdr tab labeled
 "explain <owner>/<repo>#<number> <task id>", or the tab is focused if there is one already. The
 new session doesn't become the task's session. This needs saki serve to run in a herdr pane.
@@ -108,7 +116,8 @@ task, to look back at how the task came about. It is disabled when the task has 
 another task has the session as its session, it does what that task's open button does. If
 only the task itself has it, it does what the task's open button does. Otherwise it focuses
 the herdr pane where Claude Code runs the session, or the pane where saki serve resumed it
-before, and else resumes it in a new herdr tab labeled "parent <task id>". Without herdr's
+before, or a Claude Code pane in the tab labeled "parent <task id>", and else resumes it in
+that tab, which is created or used as a task's tab is. Without herdr's
 Claude Code integration, herdr doesn't know the session of a pane, so a session still running
 in a pane isn't found and is resumed again. The parent button never starts a new session.
 

@@ -800,6 +800,8 @@ func TestPoller_resumedPaneFailure(t *testing.T) {
 	writeTask(t, e.tasksDir, "dev", "name: dev\nstatus: doing\nsession: "+resumeSession+"\npull_requests:\n  - "+pollPR+"\n")
 	l := newResumeLauncher(t, e.herdr, "/work/first", "/work/last")
 	e.poller.Launcher = l
+	// No tab of dev exists, so the session is resumed rather than a pane in the tab focused.
+	e.herdr.tabs = nil
 	// Resume the session in w1:p9, where it stops at a dialog: herdr doesn't know its session.
 	e.herdr.startErrs = []error{&herdr.Error{Code: herdr.CodeAgentNotReady, Message: "not ready"}}
 	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", e.tasksDir, nil, e.herdr, l)
