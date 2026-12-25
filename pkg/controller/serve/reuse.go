@@ -19,7 +19,8 @@ const defaultDirTimeout = 5 * time.Second
 // make another tab with the same name. When Claude Code runs in one of them, it's focused and
 // the response is returned. Otherwise the pane to start Claude Code in is returned: a pane
 // whose shell waits at its prompt, or else a new pane splitting the tab, so that what runs in
-// its panes is left alone. It returns "" and nil when there is no such tab.
+// its panes is left alone. A job with besideOther gets such a pane even if Claude Code runs
+// another session in the tab. It returns "" and nil when there is no such tab.
 //
 // The panes are listed here, though the caller looked for Claude Code before: it may have
 // started since then, while the caller was waiting for l.mu.
@@ -31,7 +32,8 @@ func (l *Launcher) openExistingTab(ctx context.Context, logger *slog.Logger, job
 	if len(panes) == 0 {
 		return "", nil
 	}
-	if p := claudePane(panes, job.session); p != nil {
+	p := claudePane(panes, job.session)
+	if p != nil && (!job.besideOther || !isOtherSession(p.SessionID, job.session)) {
 		if err := l.Herdr.Focus(ctx, p.PaneID); err != nil {
 			return "", herdrFailure(logger, err)
 		}
@@ -97,7 +99,8 @@ func isOtherSession(paneSession, session string) bool {
 }
 
 // takePane returns the pane to start Claude Code in, in the job's directory, and brings its
-// tab to the front. None of panes, which are those of the tabs of the job, runs Claude Code.
+// tab to the front. panes are those of the tabs of the job. The ones running an agent aren't
+// taken.
 func (l *Launcher) takePane(ctx context.Context, job *launchJob, panes []herdr.Pane) (string, error) {
 	idle, err := l.idlePane(ctx, panes)
 	if err != nil {

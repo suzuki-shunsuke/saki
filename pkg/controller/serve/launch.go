@@ -147,12 +147,23 @@ type launchJob struct {
 	// reuseTab is true when a tab already labeled tabLabel is focused instead of creating
 	// another one.
 	reuseTab bool
+	// tabPrefix starts tabLabel, and is followed by <owner>/<repo>#<number>. It's used to
+	// look for the tab to reuse. Empty means reviewTabPrefix.
+	tabPrefix string
+	// existingMessage is the message when the tab was reused. Empty means that of a review.
+	existingMessage string
+	// blockedMessage is the message when Claude Code waits for input before it's ready. Empty
+	// means the usual one.
+	blockedMessage string
 	// useExistingTab is true when the label is the task's own, so that a tab already labeled
 	// tabLabel is used instead of creating another one: Claude Code there is focused, and
 	// otherwise Claude Code is started there (see openExistingTab).
 	useExistingTab bool
 	// existingTab is set to true when the job got a pane of a tab which already existed.
 	existingTab bool
+	// besideOther is true when the session is resumed in the tab even if Claude Code runs
+	// another session there, instead of focusing that one.
+	besideOther bool
 	// session is the session to resume, or empty for a new one.
 	session     string
 	agentPrefix string
@@ -171,6 +182,14 @@ type launchJob struct {
 	// repo is the name of the repository the session is about, which names the workspace the
 	// tab is created in. Empty means saki serve's workspace.
 	repo string
+}
+
+// tabKind tells whether the job's tab was created for it, in the messages.
+func (j *launchJob) tabKind() string {
+	if j.existingTab {
+		return "existing"
+	}
+	return "new"
 }
 
 // startedMessage returns the message of a success.
@@ -363,18 +382,8 @@ func (l *Launcher) openTab(ctx context.Context, logger *slog.Logger, job *launch
 		// waiting here finds it. Starting Claude Code takes longer and is left outside.
 		l.mu.Lock()
 		defer l.mu.Unlock()
-		tabs, err := l.Herdr.ListTabs(ctx)
-		if err != nil {
-			return "", tabFailure(logger, "Failed to list the herdr tabs: ", err)
-		}
-		if i := slices.IndexFunc(tabs, func(t herdr.Tab) bool { return sameReviewTab(t.Label, job.tabLabel) }); i >= 0 {
-			if err := l.Herdr.FocusTab(ctx, tabs[i].TabID); err != nil {
-				return "", tabFailure(logger, "Failed to focus the tab: ", err)
-			}
-			return "", &focusResponse{
-				Result:  launchFocusedExisting,
-				Message: "A tab is already reviewing " + strings.TrimPrefix(tabs[i].Label, reviewTabPrefix) + ": focused it",
-			}
+		if res := l.focusExistingTab(ctx, logger, job); res != nil {
+			return "", res
 		}
 	}
 	if job.useExistingTab {
@@ -398,6 +407,31 @@ func (l *Launcher) jobDir(job *launchJob) string {
 		return l.Dir
 	}
 	return job.cwd
+}
+
+// focusExistingTab focuses the tab already labeled as the job's, and returns the response, or
+// nil when there is none.
+func (l *Launcher) focusExistingTab(ctx context.Context, logger *slog.Logger, job *launchJob) *focusResponse {
+	tabs, err := l.Herdr.ListTabs(ctx)
+	if err != nil {
+		return tabFailure(logger, "Failed to list the herdr tabs: ", err)
+	}
+	prefix := job.tabPrefix
+	if prefix == "" {
+		prefix = reviewTabPrefix
+	}
+	i := slices.IndexFunc(tabs, func(t herdr.Tab) bool { return samePRTab(prefix, t.Label, job.tabLabel) })
+	if i < 0 {
+		return nil
+	}
+	if err := l.Herdr.FocusTab(ctx, tabs[i].TabID); err != nil {
+		return tabFailure(logger, "Failed to focus the tab: ", err)
+	}
+	message := job.existingMessage
+	if message == "" {
+		message = "A tab is already reviewing " + strings.TrimPrefix(tabs[i].Label, reviewTabPrefix) + ": focused it"
+	}
+	return &focusResponse{Result: launchFocusedExisting, Message: message}
 }
 
 // createTab creates the job's tab and returns its pane. A job about a repository gets its tab
@@ -436,19 +470,20 @@ func (l *Launcher) createTab(ctx context.Context, job *launchJob) (string, error
 	return paneID, nil
 }
 
-// sameReviewTab reports whether label is the label of want's review: "review " and the
-// number are the same, and the owner and the repository are the same ignoring ASCII case,
-// as GitHub does. strings.EqualFold isn't used: its Unicode case folding would match the
+// samePRTab reports whether label is the label want of a tab about a pull request,
+// "<prefix><owner>/<repo>#<number>", which may be followed by a task id: the prefix and what
+// follows the repository are the same, and the owner and the repository are the same ignoring
+// ASCII case, as GitHub does. strings.EqualFold isn't used: its Unicode case folding would match the
 // Kelvin sign with "k".
-func sameReviewTab(label, want string) bool {
-	if len(label) != len(want) || !strings.HasPrefix(label, reviewTabPrefix) {
+func samePRTab(prefix, label, want string) bool {
+	if len(label) != len(want) || !strings.HasPrefix(label, prefix) {
 		return false
 	}
 	i := strings.LastIndexByte(want, '#')
 	if i < 0 || label[i:] != want[i:] {
 		return false
 	}
-	for j := len(reviewTabPrefix); j < i; j++ {
+	for j := len(prefix); j < i; j++ {
 		if lowerASCII(label[j]) != lowerASCII(want[j]) {
 			return false
 		}
@@ -507,11 +542,11 @@ func (l *Launcher) failure(logger *slog.Logger, job *launchJob, err error) *focu
 	case herdr.IsNotRunning(err):
 		return &focusResponse{Result: launchUnavailable, Message: herdrNotRunningMessage}
 	case isBlocked(err):
-		where := "new"
-		if job.existingTab {
-			where = "existing"
+		message := job.blockedMessage
+		if message == "" {
+			message = "Claude Code is waiting for input in the " + job.tabKind() + " tab"
 		}
-		return &focusResponse{Result: launchBlocked, Message: "Claude Code is waiting for input in the " + where + " tab"}
+		return &focusResponse{Result: launchBlocked, Message: message}
 	}
 	prefix := job.failurePrefix
 	if prefix == "" {

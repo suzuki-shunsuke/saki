@@ -338,12 +338,29 @@ body.panel-resizing, body.panel-resizing * {
   font-size: 1.2em;
   line-height: 1;
 }
-#doc-select {
-  display: block;
+#doc-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+#doc-select, #doc-explain {
   max-width: 100%;
   margin-top: 8px;
 }
-#doc-select[hidden] {
+#doc-explain {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.8em;
+}
+#doc-explain-button, #doc-explain-pr {
+  font-size: inherit;
+}
+#doc-explain-pr {
+  min-width: 0;
+}
+#doc-select[hidden], #doc-explain[hidden], #doc-explain-pr[hidden] {
   display: none;
 }
 #doc-status {
@@ -509,7 +526,10 @@ body.panel-resizing #doc-body iframe {
 <div id="doc-head">
 <div id="doc-title"><button type="button" id="doc-bookmark" class="bookmark-button" aria-pressed="false" title="Bookmark this task, or remove its bookmark" hidden>☆</button><button type="button" id="doc-parent" class="doc-session-button" title="Open the Claude Code session that created this task (parent_session in task.yaml): focus its herdr pane, or resume it in its herdr tab, created if there is none, if it has no pane" hidden>parent</button><button type="button" id="doc-open" class="doc-session-button" title="Open the Claude Code session of this task (session in task.yaml): focus its herdr pane, resume it in the task's herdr tab, created if there is none, if it has no pane, or start a new session if the task has none" hidden>open</button><span id="doc-name"></span><button type="button" id="doc-close" title="Close the panel (Esc)" aria-label="Close the panel">×</button></div>
 <div id="doc-task-status" hidden><span id="doc-task-status-value" title="status in task.yaml"></span><div id="doc-task-status-detail" title="status_detail in task.yaml"></div></div>
+<div id="doc-controls">
 <select id="doc-select" aria-label="Document" autocomplete="off" hidden></select>
+<span id="doc-explain" hidden><button type="button" id="doc-explain-button" title="Ask the Claude Code session of this task to write the PR Explanation, a document explaining the code of the pull request: resume the session if it isn't running, or start a new one if the task has none">explain PR</button><select id="doc-explain-pr" aria-label="Pull request to explain" autocomplete="off" hidden></select></span>
+</div>
 <div id="doc-status" role="status" aria-live="polite" hidden></div>
 </div>
 <div id="doc-body"></div>
@@ -1866,6 +1886,69 @@ const sessionButtons = [
     }
   };
 
+  // The explain PR button asks for the PR Explanation of a pull request of the task shown,
+  // chosen with the selectbox next to it when the task has two or more. explain.task is the
+  // task, or null when they're hidden, and explain.chosen tells that the human chose the pull
+  // request: until then, the last one is chosen, even when one is added. As the session
+  // buttons do, the button waiting for its result stays disabled even if the panel shows
+  // another task meanwhile.
+  const explainEl = document.getElementById("doc-explain");
+  const explainButton = document.getElementById("doc-explain-button");
+  const explainSelect = document.getElementById("doc-explain-pr");
+  const explainLabel = explainButton.textContent;
+  const explain = { task: null, urls: [], chosen: false };
+
+  // showExplain shows the button for the pull requests of the task found, or hides it when
+  // there is none. An unchanged selectbox isn't filled again, so that it stays open.
+  const showExplain = (task, prs) => {
+    if (prs.length === 0) {
+      explainEl.hidden = true;
+      explain.task = null;
+      explain.urls = [];
+      explain.chosen = false;
+      return;
+    }
+    const urls = prs.map((pr) => pr.url);
+    if (explain.task !== task || explain.urls.join("\n") !== urls.join("\n")) {
+      const keep = explain.task === task && explain.chosen && urls.includes(explainSelect.value);
+      const value = keep ? explainSelect.value : urls[urls.length - 1];
+      explainSelect.replaceChildren(...prs.map((pr) => {
+        const o = document.createElement("option");
+        o.value = pr.url;
+        o.textContent = pr.label;
+        return o;
+      }));
+      explainSelect.value = value;
+      explain.task = task;
+      explain.urls = urls;
+      explain.chosen = keep;
+    }
+    explainSelect.hidden = prs.length === 1;
+    explainEl.hidden = false;
+  };
+
+  explainSelect.addEventListener("change", () => {
+    explain.chosen = true;
+  });
+
+  explainButton.addEventListener("click", async () => {
+    if (explainButton.disabled || explain.task === null) {
+      return;
+    }
+    explainButton.disabled = true;
+    explainButton.textContent = "Requesting...";
+    try {
+      const res = await postJSON("/explain", { task: explain.task, pull_request: explainSelect.value });
+      const result = await readResult(res, ["requested", "started", "focused_existing"], "Failed to request: ");
+      showToast(result.text, result.succeeded);
+    } catch (err) {
+      showToast(`Failed to request: ${err}`, false);
+    } finally {
+      explainButton.disabled = false;
+      explainButton.textContent = explainLabel;
+    }
+  });
+
   // showTaskStatus shows the status of the task found and its status_detail, detail being the
   // HTML saki serve rendered, or hides them when both are empty.
   let taskStatusDetail = "";
@@ -1886,10 +1969,12 @@ const sessionButtons = [
     if (body === null) {
       showBookmark(task, null);
       showTaskStatus("", "");
+      showExplain(task, []);
       sessionTask = null;
     } else {
       showBookmark(task, body.bookmarks === true ? body.bookmarked === true : null);
       showTaskStatus(body.status ?? "", body.status_detail ?? "");
+      showExplain(task, body.pull_requests ?? []);
       sessionTask = { task, hasParentSession: body.has_parent_session === true };
     }
     updateSessionButtons();

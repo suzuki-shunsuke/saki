@@ -159,7 +159,8 @@ func updatedAt(t *task.Task) []item {
 // h focuses the herdr pane of the task's session, l resumes the session in a new tab when
 // no pane is found, and l starts a new session when the task has none. When a task's parent
 // button is clicked, the session in its parent_session is opened likewise (see openParent).
-// l starts Claude Code in a new tab to create a task. The page shows a task's documents in
+// l starts Claude Code in a new tab to create a task, and asks a session for the PR
+// Explanation of a task's pull request (see Launcher.explain). The page shows a task's documents in
 // its panel, got from GET /tasks/{dir}/docs/{file...}.
 func NewHandler(logger *slog.Logger, version, tasksDir string, initialFailures []*task.Failure, h Herdr, l *Launcher, opts ...HandlerOption) http.Handler {
 	cfg := &handlerConfig{reloadInterval: DefaultReloadInterval}
@@ -202,6 +203,9 @@ func NewHandler(logger *slog.Logger, version, tasksDir string, initialFailures [
 	})
 	mux.HandleFunc("POST /due-date", func(w http.ResponseWriter, r *http.Request) {
 		serveDueDate(w, r, logger, tasksDir, cfg.cacheDir)
+	})
+	mux.HandleFunc("POST /explain", func(w http.ResponseWriter, r *http.Request) {
+		serveExplain(w, r, logger, l, tasksDir)
 	})
 	mux.HandleFunc("POST /parent", func(w http.ResponseWriter, r *http.Request) {
 		serveParent(w, r, logger, h, l, tasksDir)

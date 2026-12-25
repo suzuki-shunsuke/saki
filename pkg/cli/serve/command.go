@@ -80,6 +80,18 @@ tab without Claude Code, Claude Code is started in a pane whose shell waits at i
 input left at the prompt is discarded, and the directory of the shell is changed. If there is
 no such pane, because an editor runs there for example, the tab is split.
 
+The panel showing the documents of a task with pull requests on GitHub in pull_requests has the
+explain PR button, except for a review of pr-review. It asks the task's session to write the PR
+Explanation, a document explaining the code of the pull request, which the panel then lists.
+With two or more pull requests, choose one next to the button. The session is looked for and
+resumed as the open button does, except that it's resumed in another pane of the task's tab
+when Claude Code runs another session there, and is told to run "saki skill show
+pr-explanation". A session waiting for input isn't asked: answer it, and click the button
+again. If the task has no
+session, or its session can't be resumed, a new session is started in a new herdr tab labeled
+"explain <owner>/<repo>#<number> <task id>", or the tab is focused if there is one already. The
+new session doesn't become the task's session. This needs saki serve to run in a herdr pane.
+
 The star button before a task's name bookmarks the task, and clicking it again removes the
 bookmark. The panel showing a task has the same button. The dropdown "Bookmarks" lists the
 bookmarked tasks, and choosing one opens it in the panel. bookmark:true in the search box

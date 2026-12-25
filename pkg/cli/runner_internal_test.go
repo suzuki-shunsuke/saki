@@ -264,7 +264,7 @@ func TestNewCommand_skill(t *testing.T) {
 		want    string
 		wantErr bool
 	}{
-		{name: "list", args: []string{"skill", "list"}, want: "dev-flow   Design"},
+		{name: "list", args: []string{"skill", "list"}, want: "dev-flow        Design"},
 		{name: "show", args: []string{"skill", "show", "dev-flow"}, want: "## Principles"},
 		{name: "show a file", args: []string{"skill", "show", "pr-review", "templates/review.md"}, want: "## Background"},
 		{name: "show without a name", args: []string{"skill", "show"}, wantErr: true},

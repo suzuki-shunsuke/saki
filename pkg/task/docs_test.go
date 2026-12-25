@@ -17,6 +17,11 @@ func TestDocuments(t *testing.T) {
 		want  []string
 	}{
 		{name: "every document", files: []string{"foo.md", "README.md", "details.md", "pr-explanation.md", "notes.md"}, want: []string{"README.md", "details.md", "pr-explanation.md"}},
+		{
+			name:  "PR Explanations named after their pull requests",
+			files: []string{"pr-explanation-o-r-2.md", "pr-explanation-o-r-1.md", "pr-explanation.md", "README.md", "pr-explanation-o-r-1.html", "my-pr-explanation-o-r-1.md"},
+			want:  []string{"README.md", "pr-explanation.md", "pr-explanation-o-r-1.md", "pr-explanation-o-r-2.md"},
+		},
 		{name: "no README.md", files: []string{"foo.md", "review.md", "details.md"}, want: []string{"details.md"}},
 		{name: "none", want: []string{}},
 	}

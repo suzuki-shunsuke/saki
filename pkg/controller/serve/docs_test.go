@@ -47,9 +47,17 @@ func docsTasksDir(t *testing.T) string {
 	writeDoc(t, dir, "review", "review.md~", "# backup\n")
 	writeTask(t, dir, "empty", "name: Empty\n")
 	writeTask(t, dir, "status", "status: pending\nstatus_detail: 'wait for [old](../old/old.md) <b>x</b>'\n")
+	const prs = "pull_requests:\n  - https://github.com/o/r/pull/1\n  - https://github.com/O/R/pull/1/files\n  - https://example.com/x\n  - https://github.com/o/r/pull/2#issuecomment-1\n"
+	writeTask(t, dir, "prs", "name: prs\n"+prs)
+	writeTask(t, dir, "review_prs", "name: review_prs\ntype: pr-review\n"+prs)
 	writeTask(t, dir, "broken", "name: [\n")
 	writeDoc(t, dir, "broken", "broken.md", "# Broken\n")
 	return dir
+}
+
+type docsPR struct {
+	Label string `json:"label"`
+	URL   string `json:"url"`
 }
 
 type docsBody struct {
@@ -58,6 +66,7 @@ type docsBody struct {
 	Name             string   `json:"name"`
 	Docs             []string `json:"docs"`
 	HasParentSession bool     `json:"has_parent_session"`
+	PullRequests     []docsPR `json:"pull_requests"`
 	Status           string   `json:"status"`
 	StatusDetail     string   `json:"status_detail"`
 	Message          string   `json:"message"`
@@ -91,6 +100,10 @@ func TestServeDocs(t *testing.T) {
 			Name: "status", Docs: []string{}, Status: "pending",
 			StatusDetail: `<p>wait for <a href="/?doc=old.md&amp;task=old" data-task="old" data-doc="old.md">old</a> &lt;b&gt;x&lt;/b&gt;</p>` + "\n",
 		}},
+		{name: "the pull requests on GitHub, each once", dir: "prs", status: http.StatusOK, want: &docsBody{Name: "prs", Docs: []string{}, PullRequests: []docsPR{
+			{Label: "o/r#1", URL: "https://github.com/o/r/pull/1"}, {Label: "o/r#2", URL: "https://github.com/o/r/pull/2"},
+		}}},
+		{name: "no pull request for a review of pr-review", dir: "review_prs", status: http.StatusOK, want: &docsBody{Name: "review_prs", Docs: []string{}}},
 		{name: "unknown task", dir: "unknown", status: http.StatusNotFound, want: &docsBody{Docs: []string{}, Message: "unknown isn't found"}},
 		{name: "a path isn't a task", dir: "..%2Ffull", status: http.StatusNotFound, want: &docsBody{Docs: []string{}, Message: "../full isn't found"}},
 	}
