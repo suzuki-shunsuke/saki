@@ -102,6 +102,118 @@ func TestClientError(t *testing.T) {
 	}
 }
 
+func TestNewTimeout(t *testing.T) {
+	t.Parallel()
+	if got := New().timeout; got != 30*time.Second {
+		t.Errorf("timeout = %s, want 30s", got)
+	}
+}
+
+func TestClientTimeout(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		call func(c *Client) error
+		want string
+	}{
+		{
+			name: "the text of a prompt isn't shown",
+			call: func(c *Client) error { return c.Prompt(t.Context(), "task-x", "the text") },
+			want: "herdr agent prompt timed out after 100ms",
+		},
+		{
+			name: "output",
+			call: func(c *Client) error {
+				_, err := c.GetPane(t.Context(), "w1:p1")
+				return err
+			},
+			want: "herdr pane get timed out after 100ms",
+		},
+		{
+			// The wait cancels startMargin out, so that the Client's timeout is the limit.
+			name: "start",
+			call: func(c *Client) error { return c.StartAgent(t.Context(), "task-x", "w1:p1", -startMargin) },
+			want: "herdr agent start timed out after 100ms",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			c := fakeHerdr(t, "exec sleep 60")
+			c.timeout = 100 * time.Millisecond
+			err := tt.call(c)
+			if err == nil {
+				t.Fatal("no error")
+			}
+			if err.Error() != tt.want {
+				t.Errorf("error = %q, want %q", err.Error(), tt.want)
+			}
+		})
+	}
+}
+
+func TestTimeoutError(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		err  *timeoutError
+		want string
+	}{
+		{
+			name: "no stderr",
+			err:  &timeoutError{command: "agent prompt", limit: 30 * time.Second},
+			want: "herdr agent prompt timed out after 30s",
+		},
+		{
+			name: "stderr",
+			err:  &timeoutError{command: "agent prompt", limit: 30 * time.Second, stderr: "a warning"},
+			want: "herdr agent prompt timed out after 30s: a warning",
+		},
+		{
+			name: "fraction",
+			err:  &timeoutError{command: "agent start", limit: 64871234567 * time.Nanosecond},
+			want: "herdr agent start timed out after 1m4.9s",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := tt.err.Error(); got != tt.want {
+				t.Errorf("Error() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// The end of the caller's context isn't reported as the limit of the call.
+func TestClientCallerContext(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		cancel bool
+	}{
+		{name: "cancelled", cancel: true},
+		{name: "expired"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+			defer cancel()
+			if tt.cancel {
+				cancel()
+			}
+			err := fakeHerdr(t, "exec sleep 60").Focus(ctx, "w1:p1")
+			if err == nil {
+				t.Fatal("no error")
+			}
+			if _, ok := errors.AsType[*timeoutError](err); ok {
+				t.Errorf("Focus() = %v, want an error other than the timeout", err)
+			}
+		})
+	}
+}
+
 func TestClientMissingCommand(t *testing.T) {
 	t.Parallel()
 	c := &Client{command: filepath.Join(t.TempDir(), "no-herdr"), timeout: fakeTimeout}
@@ -263,9 +375,10 @@ func TestClientClosePane(t *testing.T) {
 		ctx         context.Context //nolint:containedctx
 		timeout     time.Duration
 		interrupted bool
+		wantMsg     string
 	}{
 		{name: "herdr's error", script: `echo '{"error":{"code":"pane_not_found","message":"not found"}}' >&2; exit 1`, ctx: t.Context(), timeout: fakeTimeout},
-		{name: "the timeout", script: "exec sleep 60", ctx: t.Context(), timeout: 100 * time.Millisecond},
+		{name: "the timeout", script: "exec sleep 60", ctx: t.Context(), timeout: 100 * time.Millisecond, wantMsg: "herdr pane close timed out after 100ms"},
 		{name: "herdr is killed", script: "kill -HUP $$; exec sleep 60", ctx: t.Context(), timeout: fakeTimeout, interrupted: true},
 		{name: "the context is cancelled", script: "exit 0", ctx: cancelled, timeout: fakeTimeout, interrupted: true},
 	}
@@ -280,6 +393,9 @@ func TestClientClosePane(t *testing.T) {
 			}
 			if got := errors.Is(err, ErrInterrupted); got != tt.interrupted {
 				t.Errorf("interrupted = %v, want %v: %v", got, tt.interrupted, err)
+			}
+			if tt.wantMsg != "" && err.Error() != tt.wantMsg {
+				t.Errorf("error = %q, want %q", err.Error(), tt.wantMsg)
 			}
 		})
 	}
