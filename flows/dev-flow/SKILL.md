@@ -64,10 +64,10 @@ These core instructions are only what every task needs. The rest is in the files
 ## Local Supplements
 
 Organizations and projects may add their own rules to this flow (e.g. the language of documents, pull request conventions).
-Before starting, check for them and read them if they exist.
+Before starting, check for them and read them if they exist. They usually don't exist, so check in ways that succeed either way: a failed command looks like a bug to the human watching the session.
 
-- A skill named `dev-flow-local`
-- `.claude/dev-flow.md` in the repository. It usually doesn't exist, so read it only if it does, with a command that succeeds either way: `if [ -f <path> ]; then cat <path>; fi`. A failed command looks like a bug to the human watching the session
+- A skill named `dev-flow-local`. Look for it in the list of the skills available to you, not with a command, and don't invoke it if it isn't there
+- `.claude/dev-flow.md` in the repository: `if [ -f <path> ]; then cat <path>; fi`
 
 Where a supplement conflicts with this skill, follow the supplement.
 
