@@ -4,7 +4,7 @@
 
 ## Status
 
-<!-- The Checklist: what to do to reach the Goal. saki generates the table between the two markers below from the task.yaml of the children. Don't write between them by hand. See "Projects". -->
+<!-- The Checklist: what to do to reach the Goal. saki generates the table between the two markers below from the task.yaml of the children. Don't write between them by hand. See "Projects" in topics/project.md of dev-flow. -->
 
 <!-- saki:checklist:start -->
 <!-- saki:checklist:end -->

@@ -61,16 +61,28 @@ var Types = []string{TypeImplementation, TypeInvestigation, TypePRReview, TypePr
 // for the human (an approval, a decision, a merge, or an answer to a question).
 var taskStatuses = []string{ //nolint:gochecknoglobals
 	StatusDraft,
-	"agent-overview", "human-overview",
-	"agent-design", "human-design",
-	statusAgentImpl, "human-impl", "human-pr",
-	"human-close",
+	statusAgentOverview, statusHumanOverview,
+	statusAgentDesign, statusHumanDesign,
+	statusAgentImpl, statusHumanImpl, statusHumanPR,
+	statusHumanClose,
 	statusBlocked, statusPending, statusCancel, statusDone,
 }
 
 // StatusDraft is the status of an implementation or investigation task, or a review of
 // pr-review, not started in a session yet.
 const StatusDraft = "draft"
+
+// The values of status of implementation and investigation tasks, telling the stage and whose
+// turn it is.
+const (
+	statusAgentOverview = "agent-overview"
+	statusHumanOverview = "human-overview"
+	statusAgentDesign   = "agent-design"
+	statusHumanDesign   = "human-design"
+	statusHumanImpl     = "human-impl"
+	statusHumanPR       = "human-pr"
+	statusHumanClose    = "human-close"
+)
 
 // statusAgentImpl is the status of an implementation or investigation task while the agent
 // implements or investigates, and of a parent task while its sub tasks progress.

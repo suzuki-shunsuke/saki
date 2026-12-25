@@ -27,7 +27,7 @@ var agentNamePattern = regexp.MustCompile(`^(?:task|review|session|resume)-[0-9]
 // The prompts are spelled out rather than taken from the package, so that the test pins
 // the text the specification gives.
 const (
-	launchPromptPrefix = `Run "saki skill show dev-flow" and follow the instructions. This pane is dedicated to this task. Don't open another pane. Create a task:` + "\n"
+	launchPromptPrefix = `Run "saki skill show dev-flow", then "saki skill show dev-flow steps/start.md" in a separate command, and follow the instructions. This pane is dedicated to this task. Don't open another pane. Create a task:` + "\n"
 	reviewPromptPrefix = `Run "saki skill show pr-review" and follow the instructions. This pane is dedicated to this task. Don't open another pane. Review `
 )
 
@@ -597,7 +597,7 @@ func TestOpenStartsNewSession(t *testing.T) {
 				t.Errorf("calls (-want +got):\n%s", diff)
 			}
 			taskDir := filepath.ToSlash(filepath.Join(dir, tt.task))
-			wantPrompt := `Run "saki skill show dev-flow" and follow the instructions. This pane is dedicated to this task. Don't open another pane. ` +
+			wantPrompt := `Run "saki skill show dev-flow", then "saki skill show dev-flow steps/start.md" in a separate command, and follow the instructions. This pane is dedicated to this task. Don't open another pane. ` +
 				"Work on the task in " + taskDir + " in this new session. " +
 				"Set session of the task to this session's ID by running `saki task set-session --tasks-dir " + filepath.ToSlash(dir) + " " + tt.task + "`."
 			if f.prompted != wantPrompt {

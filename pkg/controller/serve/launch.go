@@ -58,9 +58,13 @@ const (
 	// dedicatedPane tells Claude Code that the new pane is the task's own, so that the flow,
 	// which otherwise opens a pane for each task, doesn't open another one.
 	dedicatedPane = "This pane is dedicated to this task. Don't open another pane."
+	// devFlowPrompt starts the prompt of a session working on a task with dev-flow. The files
+	// are read in separate commands, because their total can exceed the size of the output
+	// that Claude Code returns at once.
+	devFlowPrompt = `Run "saki skill show dev-flow", then "saki skill show dev-flow steps/start.md" in a separate command, and follow the instructions. `
 	// launchPromptPrefix is put before the description, so that Claude Code creates a task
 	// with the dev-flow flow embedded in saki. No skill needs to be installed.
-	launchPromptPrefix = `Run "saki skill show dev-flow" and follow the instructions. ` + dedicatedPane + " Create a task:\n"
+	launchPromptPrefix = devFlowPrompt + dedicatedPane + " Create a task:\n"
 	// reviewPromptPrefix is put before the URL of a pull request, so that Claude Code
 	// reviews it with the pr-review flow embedded in saki.
 	reviewPromptPrefix = `Run "saki skill show pr-review" and follow the instructions. ` + dedicatedPane + " Review "
@@ -195,7 +199,7 @@ func sessionJob(tasksDir, absTasksDir string, t *task.Task) *launchJob {
 	return &launchJob{
 		tabLabel:    sessionTabPrefix + t.Dir,
 		agentPrefix: "session",
-		prompt: `Run "saki skill show dev-flow" and follow the instructions. ` + dedicatedPane +
+		prompt: devFlowPrompt + dedicatedPane +
 			" Work on the task in " + taskDir + " in this new session." +
 			appendSessionPrompt(absTasksDir, t.Dir),
 		started: startedSessionMessage(t.Dir),

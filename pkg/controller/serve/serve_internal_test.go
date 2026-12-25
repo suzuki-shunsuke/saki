@@ -81,7 +81,7 @@ func TestSessionJob(t *testing.T) {
 	want := &launchJob{
 		tabLabel:    "task one",
 		agentPrefix: "session",
-		prompt: `Run "saki skill show dev-flow" and follow the instructions. This pane is dedicated to this task. Don't open another pane. ` +
+		prompt: `Run "saki skill show dev-flow", then "saki skill show dev-flow steps/start.md" in a separate command, and follow the instructions. This pane is dedicated to this task. Don't open another pane. ` +
 			"Work on the task in tasks/one in this new session. " +
 			"Set session of the task to this session's ID by running `saki task set-session --tasks-dir /repo/saki/tasks one`.",
 		started: "Started a new Claude Code session for one in a new tab",

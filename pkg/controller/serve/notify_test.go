@@ -102,7 +102,7 @@ func TestNotify(t *testing.T) { //nolint:funlen
 			text: "notify " + notifyPR,
 			want: focusResult{Result: "notified", Message: "Notified the session of dev"},
 			wantPrompts: func(d string) []string {
-				return []string{"w1:p1: " + notifyPrompt("updated", notifyPR, filepath.Join(d, "dev")+" (`saki skill show dev-flow`)")}
+				return []string{"w1:p1: " + notifyPrompt("updated", notifyPR, filepath.Join(d, "dev")+" (`saki skill show dev-flow topics/pr-event.md`)")}
 			},
 			wantFocused: []string{"w1:p1"},
 		},
@@ -123,7 +123,7 @@ func TestNotify(t *testing.T) { //nolint:funlen
 			want: focusResult{Result: "notified", Message: "Notified the session of parent\nNotified the session of sub"},
 			wantPrompts: func(d string) []string {
 				return []string{"w1:p1: " + notifyPrompt("review", notifyPR+"#pullrequestreview-7",
-					filepath.Join(d, "parent")+" (`saki skill show dev-flow`), "+filepath.Join(d, "sub")+" (`saki skill show dev-flow`)")}
+					filepath.Join(d, "parent")+" (`saki skill show dev-flow topics/pr-event.md`), "+filepath.Join(d, "sub")+" (`saki skill show dev-flow topics/pr-event.md`)")}
 			},
 			wantFocused: []string{"w1:p1"},
 		},
@@ -134,7 +134,7 @@ func TestNotify(t *testing.T) { //nolint:funlen
 			want: focusResult{Result: "partially_notified", Message: "Notified the session of dev\nNotified the session of review_aquaproj_aqua_1\nThe session of stopped isn't running"},
 			wantPrompts: func(d string) []string {
 				return []string{
-					"w1:p1: " + notifyPrompt("review comment", notifyPR+"#discussion_r3", filepath.Join(d, "dev")+" (`saki skill show dev-flow`)"),
+					"w1:p1: " + notifyPrompt("review comment", notifyPR+"#discussion_r3", filepath.Join(d, "dev")+" (`saki skill show dev-flow topics/pr-event.md`)"),
 					"w1:p3: " + notifyPrompt("review comment", notifyPR+"#discussion_r3", filepath.Join(d, "review_aquaproj_aqua_1")+" (`saki skill show pr-review`)"),
 				}
 			},
@@ -150,7 +150,7 @@ func TestNotify(t *testing.T) { //nolint:funlen
 			want: focusResult{Result: "partially_notified", Message: "The session of dev is waiting for input, so it wasn't notified\nNotified the session of review_aquaproj_aqua_1"},
 			wantPrompts: func(d string) []string {
 				return []string{
-					"w1:p1: " + notifyPrompt("updated", notifyPR, filepath.Join(d, "dev")+" (`saki skill show dev-flow`)"),
+					"w1:p1: " + notifyPrompt("updated", notifyPR, filepath.Join(d, "dev")+" (`saki skill show dev-flow topics/pr-event.md`)"),
 					"w1:p3: " + notifyPrompt("updated", notifyPR, filepath.Join(d, "review_aquaproj_aqua_1")+" (`saki skill show pr-review`)"),
 				}
 			},
@@ -163,7 +163,7 @@ func TestNotify(t *testing.T) { //nolint:funlen
 			text: "notify " + notifyPR,
 			want: focusResult{Result: "partially_notified", Message: "Notified the session of dev\nThe session of draft isn't running"},
 			wantPrompts: func(d string) []string {
-				return []string{"w1:p1: " + notifyPrompt("updated", notifyPR, filepath.Join(d, "dev")+" (`saki skill show dev-flow`)")}
+				return []string{"w1:p1: " + notifyPrompt("updated", notifyPR, filepath.Join(d, "dev")+" (`saki skill show dev-flow topics/pr-event.md`)")}
 			},
 			wantFocused: []string{"w1:p1"},
 		},
@@ -176,7 +176,7 @@ func TestNotify(t *testing.T) { //nolint:funlen
 			},
 			want: focusResult{Result: "not_notified", Message: "The session of dev isn't running\nThe session of stopped isn't running"},
 			wantPrompts: func(d string) []string {
-				return []string{"w1:p1: " + notifyPrompt("updated", notifyPR, filepath.Join(d, "dev")+" (`saki skill show dev-flow`)")}
+				return []string{"w1:p1: " + notifyPrompt("updated", notifyPR, filepath.Join(d, "dev")+" (`saki skill show dev-flow topics/pr-event.md`)")}
 			},
 		},
 		{
@@ -188,7 +188,7 @@ func TestNotify(t *testing.T) { //nolint:funlen
 			},
 			want: focusResult{Result: "not_notified", Message: "Failed to notify the session of dev: broken pipe"},
 			wantPrompts: func(d string) []string {
-				return []string{"w1:p1: " + notifyPrompt("updated", notifyPR, filepath.Join(d, "dev")+" (`saki skill show dev-flow`)")}
+				return []string{"w1:p1: " + notifyPrompt("updated", notifyPR, filepath.Join(d, "dev")+" (`saki skill show dev-flow topics/pr-event.md`)")}
 			},
 		},
 		{
@@ -200,7 +200,7 @@ func TestNotify(t *testing.T) { //nolint:funlen
 			},
 			want: focusResult{Result: "notified", Message: "Notified the session of dev\nFailed to focus the notified session: pane closed"},
 			wantPrompts: func(d string) []string {
-				return []string{"w1:p1: " + notifyPrompt("updated", notifyPR, filepath.Join(d, "dev")+" (`saki skill show dev-flow`)")}
+				return []string{"w1:p1: " + notifyPrompt("updated", notifyPR, filepath.Join(d, "dev")+" (`saki skill show dev-flow topics/pr-event.md`)")}
 			},
 			wantFocused: []string{"w1:p1"},
 		},

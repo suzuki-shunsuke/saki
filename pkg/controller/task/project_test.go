@@ -132,6 +132,7 @@ func TestController_Set_updatesProjects(t *testing.T) {
 		t.Errorf("status of top = %q", got)
 	}
 	wantOut := "set status of a to \"agent-impl\"\n" +
+		strings.ReplaceAll(guideLine("steps/implement.md"), "foo", "a") +
 		"updated the checklist of child\n" +
 		"set status of child to \"in-progress\"\n" +
 		"updated the checklist of top\n"

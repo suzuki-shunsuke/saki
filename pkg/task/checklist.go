@@ -64,9 +64,9 @@ func toRowStatus(status string) rowStatus {
 	switch status {
 	case StatusDraft, ProjectNotStarted:
 		return rowStatus{value: ProjectNotStarted}
-	case "agent-overview", "agent-design", statusAgentImpl, ProjectInProgress:
+	case statusAgentOverview, statusAgentDesign, statusAgentImpl, ProjectInProgress:
 		return rowStatus{value: ProjectInProgress}
-	case "human-overview", "human-design", "human-impl", "human-pr", "human-close", statusPending, ProjectWaiting:
+	case statusHumanOverview, statusHumanDesign, statusHumanImpl, statusHumanPR, statusHumanClose, statusPending, ProjectWaiting:
 		return rowStatus{value: ProjectWaiting}
 	case statusBlocked:
 		return rowStatus{value: ProjectBlocked}
