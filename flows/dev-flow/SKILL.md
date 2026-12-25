@@ -67,7 +67,7 @@ Organizations and projects may add their own rules to this flow (e.g. the langua
 Before starting, check for them and read them if they exist.
 
 - A skill named `dev-flow-local`
-- `.claude/dev-flow.md` in the repository
+- `.claude/dev-flow.md` in the repository. It usually doesn't exist, so read it only if it does, with a command that succeeds either way: `if [ -f <path> ]; then cat <path>; fi`. A failed command looks like a bug to the human watching the session
 
 Where a supplement conflicts with this skill, follow the supplement.
 
@@ -221,7 +221,7 @@ For a row of a project's Checklist (a task whose `parent` is a project), always 
 
 Create and update task.yaml only with `saki task`. Don't write it with sed, an editor, or a heredoc: a value such as a description with `: ` can break the YAML, and then `saki serve` silently drops the task from its list. sed also differs between GNU and BSD. `saki task` writes every value as valid YAML, rewrites only the lines of the key it changes, and writes nothing when nothing changes. Read task.yaml as you like (e.g. with `cat` or `yq`).
 
-A task is given by its task id, without `tasks/`. The tasks directory is `./tasks`: when you have moved to another directory, such as a worktree, give its absolute path with `--tasks-dir`. Run `saki task <command> --help` for the details.
+A task is given by its task id, without `tasks/`. The tasks directory is `./tasks`: when you have moved to another directory, such as a worktree, give its absolute path with `--tasks-dir`. A `cd` in one command can stay in effect in the next ones, so give it whenever you have run `cd`. Run `saki task <command> --help` for the details.
 
 | What | Command |
 |------|---------|
