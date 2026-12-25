@@ -36,7 +36,7 @@ saki task search https://github.com/suzuki-shunsuke/saki/pull/53
 
 - The query has the syntax of `saki serve`'s search box: words (all must match), and `<key>:<values>` / `-<key>:<values>` for `type`, `status`, `assignee`, `parent`, `tag`, `repo`, `issue`, and `pr`. A value ending with `*` matches by prefix (e.g. `status:human-*`). `parent:<id>` matches the children of `<id>` and `<id>` itself, and `parent:*` the tasks with a parent. `saki task search` prints at most 20 tasks unless `--limit` is given: give `--limit 0` to list every child. `-word` doesn't exclude a word. Run `saki task search --help` for the details
 - Each task in the output has `path` and `documents`, and `matches`, the lines of the documents containing a word. Read `matches` first, and read the documents of the tasks that look related
-- Give the tasks directory's absolute path with `--tasks-dir` when you have moved to another directory, such as a worktree
+- Give the tasks directory's absolute path with `--tasks-dir` when you have moved to another directory, such as a worktree. A `cd` in one command can stay in effect in the next ones, and the command fails in a directory without `tasks`
 
 ## Next
 
