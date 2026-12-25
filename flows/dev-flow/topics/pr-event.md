@@ -17,13 +17,13 @@ In every case, record in details.md the event, the `status` when it came, and wh
         - First compare the pull request's current head with the head the PR Explanation describes (`head:` in pr-explanation.md), or with the worktree's head when there is no PR Explanation yet. If they are the same, don't change `status`; tell the human there is no new commit, and stop
         - In step 3 at `agent-impl`: bring the new commits into the worktree (e.g. `git pull`) and go on. The agent review and the PR Explanation that follow are done against the new head
         - In step 3 at `human-impl`: keep `human-impl` until the human answers. Bring the new commits into the worktree and record them in details.md. Once the answer comes and `status` is back to `agent-impl`, go on against the new head
-        - In step 4: set `status` to `agent-impl`. Check the diff from the head the PR Explanation describes to the new head, have an agent review the diff under the same rules as step 3, rewrite the PR Explanation against the new head, and set `status` back to `human-pr`. If a question to the human was open in step 4, do the same, and keep the question as the Next Action
+        - In step 4: set `status` to `agent-impl`. Check the diff from the head the PR Explanation describes to the new head, have an agent review the diff under the same rules as step 3 (see topics/agent-review.md), rewrite the PR Explanation against the new head, and set `status` back to `human-pr`. If a question to the human was open in step 4, do the same, and keep the question as the Next Action
     - `comment`, `review`, `review comment`
         - Read the comment or the review of the URL with `gh`
         - Handle it as the review comments of step 3: fix it if it is within Scope, write it in Follow-ups if it is out of scope, and ask the human if an approved section needs to change. Record in details.md whether it was accepted and why
         - In step 3 at `human-impl`: keep `human-impl` until the human answers. Record the comment or the review in details.md without handling it yet, and tell the human if it bears on the question. Once the answer comes and `status` is back to `agent-impl`, handle the recorded ones as above
         - Post replies or comments to GitHub only when the human tells you to
-        - In step 4, to change the code, set `status` to `agent-impl` as for `updated`, have an agent review the change under the same rules as step 3, rewrite the PR Explanation, and set `status` back to `human-pr`
+        - In step 4, to change the code, set `status` to `agent-impl` as for `updated`, have an agent review the change under the same rules as step 3 (see topics/agent-review.md), rewrite the PR Explanation, and set `status` back to `human-pr`
 - Any other `status` (`done`, `cancel`, `pending`, `human-close`, and so on): do nothing; tell the human the event came, and ask whether to go on. If the human tells you to redo a closed pull request at `human-close`, set `agent-impl`
 
 Update the Next Action along with `status` (see "The Head of the Task Document" in the core instructions).
