@@ -21,12 +21,14 @@ Without a language set there, write in the language of the task's README.md, or 
 
 ## 2. Decide the Task and the File
 
-1. If the request tells the task's directory, or you are working on a task with the pull request in `pull_requests`, that is the task: don't search
+Never write for a review (`type: pr-review` in task.yaml), even if you are working on it or the request tells its directory: pr-review writes and updates its PR Explanation by its own rules. In the session of the review, follow `saki skill show pr-review steps/write.md` instead of this skill. Elsewhere, tell the human to ask in the session of the review, and stop.
+
+1. If the request tells the directory of a task other than a review, or you are working on such a task with the pull request in `pull_requests`, that is the task: don't search
 1. Otherwise, if the tasks directory exists (`if [ -d tasks ]; then ...; fi`), search it with `saki task search --limit 0 'pr:<owner>/<repo>#<number>'`. If you know the tasks directory but have moved to another directory, such as a worktree, give its absolute path with `--tasks-dir`
-    - Leave out the reviews (`type: pr-review`): pr-review writes and updates their PR Explanations by its own rules
+    - Leave out the reviews
     - One task is left: write for it
     - Two or more are left: ask the human which one
-    - Only reviews matched: don't write. Tell the human to ask for the update in the session of the review, and stop
+    - Only reviews matched: don't write, and tell the human as above
 1. If there is no task, or no tasks directory, ask the human where to write. Don't create a task
 
 In the task's directory, decide the file in this order:

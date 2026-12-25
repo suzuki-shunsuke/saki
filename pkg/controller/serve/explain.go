@@ -160,14 +160,14 @@ func (l *Launcher) resumeAndExplain(ctx context.Context, logger *slog.Logger, t 
 	target := taskResumeTarget(t, t.Session)
 	target.blockedMessage = "Claude Code is waiting for input in the resumed session of " + t.Dir +
 		", so it wasn't asked to write the PR Explanation. Answer it and click the button again"
-	res := l.resumeInTab(ctx, logger, target)
+	paneID, res := l.resumeInTab(ctx, logger, target)
 	if cannotResume(res.Result) {
 		return nil
 	}
 	if res.Result != resumeResumed && res.Result != resumeResumedFallback {
 		return res
 	}
-	asked := l.requestExplanation(ctx, logger, t, pr, l.resumedPane(t.Session), prompt)
+	asked := l.requestExplanation(ctx, logger, t, pr, paneID, prompt)
 	if asked.Result == explainRequested {
 		// Claude Code may show a dialog herdr doesn't recognize when it resumes a session, and
 		// the prompt is lost there.

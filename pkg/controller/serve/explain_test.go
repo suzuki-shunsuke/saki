@@ -36,9 +36,9 @@ func explainPrompt(tasksDir, dir string) string {
 		`. Run "saki skill show pr-explanation" and follow the instructions.`
 }
 
-func postExplain(t *testing.T, h http.Handler, dir, pr string) focusResult {
+func postExplain(t *testing.T, h http.Handler, pr string) focusResult {
 	t.Helper()
-	body, err := json.Marshal(map[string]string{"task": dir, "pull_request": pr})
+	body, err := json.Marshal(map[string]string{"task": "one", "pull_request": pr})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +188,7 @@ func TestExplain(t *testing.T) { //nolint:funlen // one table of cases
 				pr = explainPR
 			}
 			h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, tt.herdr, l)
-			if diff := cmp.Diff(tt.want, postExplain(t, h, "one", pr)); diff != "" {
+			if diff := cmp.Diff(tt.want, postExplain(t, h, pr)); diff != "" {
 				t.Errorf("response (-want +got):\n%s", diff)
 			}
 			if diff := cmp.Diff(tt.calls, tt.herdr.calls); diff != "" {
@@ -227,7 +227,7 @@ func TestExplainUnknownTask(t *testing.T) {
 	t.Parallel()
 	f := &fakeHerdr{}
 	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", emptyTasksDir(t), nil, f, newLauncher(f))
-	if diff := cmp.Diff(focusResult{Result: "unknown_task", Message: "one isn't found"}, postExplain(t, h, "one", explainPR)); diff != "" {
+	if diff := cmp.Diff(focusResult{Result: "unknown_task", Message: "one isn't found"}, postExplain(t, h, explainPR)); diff != "" {
 		t.Errorf("(-want +got):\n%s", diff)
 	}
 }
@@ -260,7 +260,7 @@ func TestExplainWhileOpening(t *testing.T) {
 				done <- postFocusTask(t, h, "one")
 			}()
 			waitCall(t, f, "agent start w1:p9")
-			if diff := cmp.Diff(focusResult{Result: "already_starting", Message: tt.want}, postExplain(t, h, "one", explainPR)); diff != "" {
+			if diff := cmp.Diff(focusResult{Result: "already_starting", Message: tt.want}, postExplain(t, h, explainPR)); diff != "" {
 				t.Errorf("explain (-want +got):\n%s", diff)
 			}
 			for _, call := range []string{"agent prompt", "pane agent"} {
@@ -273,6 +273,34 @@ func TestExplainWhileOpening(t *testing.T) {
 				t.Errorf("open = %+v, want %s", first, tt.opened)
 			}
 		})
+	}
+}
+
+// TestExplainNotifiedWhileResuming notifies the task's session of an event while the request
+// is resuming it: herdr doesn't see Claude Code in its pane yet, so the pane is forgotten, but
+// the request is still sent to it.
+func TestExplainNotifiedWhileResuming(t *testing.T) {
+	t.Parallel()
+	dir := emptyTasksDir(t)
+	writeTask(t, dir, "one", explainTask(resumeSession))
+	release := make(chan struct{})
+	f := &fakeHerdr{agents: noPaneAgents(), startRelease: release, paneAgents: map[string]*herdr.Agent{"w1:p9": {PaneID: "w1:p9"}}}
+	l := newResumeLauncher(t, f, "/work/first", "/work/last")
+	h := serve.NewHandler(slog.New(slog.DiscardHandler), "", dir, nil, f, l)
+	done := make(chan focusResult)
+	go func() {
+		done <- postExplain(t, h, explainPR)
+	}()
+	waitCall(t, f, "agent start w1:p9")
+	if got := postNotify(t, l, dir, "notify "+explainPR); got.Result != "not_notified" {
+		t.Errorf("notify = %+v, want not_notified", got)
+	}
+	close(release)
+	if diff := cmp.Diff(focusResult{Result: "requested", Message: explainResumed}, <-done); diff != "" {
+		t.Errorf("explain (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff([]string{"w1:p9: " + explainPrompt(dir, "one")}, f.prompts); diff != "" {
+		t.Errorf("prompts (-want +got):\n%s", diff)
 	}
 }
 

@@ -101,7 +101,8 @@ func (l *Launcher) resumeSession(ctx context.Context, logger *slog.Logger, targe
 		// The ID is typed into a shell by herdr, so only a UUID is passed.
 		return &focusResponse{Result: resumeInvalidSession, Message: "The " + target.kind + " ID of " + target.dir + " is invalid: " + target.session}
 	}
-	return l.resumeInTab(ctx, logger, target)
+	_, res := l.resumeInTab(ctx, logger, target)
+	return res
 }
 
 func alreadyResuming(target *resumeTarget) *focusResponse {
@@ -109,23 +110,25 @@ func alreadyResuming(target *resumeTarget) *focusResponse {
 }
 
 // resumeInTab resumes the session of target in a new tab. The caller has marked the session
-// with startResuming, so that no other request is resuming it.
-func (l *Launcher) resumeInTab(ctx context.Context, logger *slog.Logger, target *resumeTarget) *focusResponse {
+// with startResuming, so that no other request is resuming it. It also returns the pane of the
+// tab it created, or "" when it created none: resumedPanes may lose the pane meanwhile, when an
+// event is notified before herdr sees Claude Code there (see liveResumedPane).
+func (l *Launcher) resumeInTab(ctx context.Context, logger *slog.Logger, target *resumeTarget) (string, *focusResponse) {
 	session := target.session
 	record, err := claudesession.Find(l.ConfigDir, session)
 	if err != nil {
 		if errors.Is(err, claudesession.ErrNotFound) {
-			return &focusResponse{Result: resumeNoRecord, Message: "No record of the " + target.kind + " " + session + " of " + target.dir}
+			return "", &focusResponse{Result: resumeNoRecord, Message: "No record of the " + target.kind + " " + session + " of " + target.dir}
 		}
-		return l.resumeError(logger, err)
+		return "", l.resumeError(logger, err)
 	}
 	first, last, err := claudesession.Dirs(record)
 	if err != nil {
-		return l.resumeError(logger, err)
+		return "", l.resumeError(logger, err)
 	}
 	dir, fallback := l.resumeDir(first, last)
 	if dir == "" {
-		return &focusResponse{Result: resumeNoDir, Message: "The directories of " + target.subject() + " no longer exist"}
+		return "", &focusResponse{Result: resumeNoDir, Message: "The directories of " + target.subject() + " no longer exist"}
 	}
 	job := &launchJob{
 		tabLabel:      target.tabLabel,
@@ -140,22 +143,22 @@ func (l *Launcher) resumeInTab(ctx context.Context, logger *slog.Logger, target 
 	}
 	paneID, res := l.openTab(ctx, logger, job)
 	if res != nil {
-		return res
+		return "", res
 	}
 	// Remembered before starting, so that a click while Claude Code waits at a dialog, when
 	// herdr hasn't recorded the session yet, focuses this tab rather than starting the
 	// session again, whatever the start returns.
 	l.rememberPane(session, paneID)
 	if err := l.start(ctx, l.agentName(job.agentPrefix), paneID, job.args); err != nil {
-		return l.failure(logger, job, err)
+		return paneID, l.failure(logger, job, err)
 	}
 	if fallback {
-		return &focusResponse{
+		return paneID, &focusResponse{
 			Result:  resumeResumedFallback,
 			Message: "Resumed " + target.subject() + " in " + dir + ", because " + last + " no longer exists",
 		}
 	}
-	return &focusResponse{Result: resumeResumed, Message: "Resumed " + target.subject() + " in a new tab"}
+	return paneID, &focusResponse{Result: resumeResumed, Message: "Resumed " + target.subject() + " in a new tab"}
 }
 
 func (l *Launcher) resumedPaneFailure(logger *slog.Logger, err error) *focusResponse {
