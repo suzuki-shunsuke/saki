@@ -165,8 +165,8 @@ func testCleanup(t *testing.T, tt *cleanupTest) {
 	if !strings.Contains(f.stdout.String(), tt.wantStdout) {
 		t.Errorf("stdout = %q, want %q", f.stdout.String(), tt.wantStdout)
 	}
-	if tt.refuse != "" && !strings.Contains(f.stderr.String(), "contains modified or untracked files") {
-		t.Errorf("stderr doesn't have git's reason: %q", f.stderr.String())
+	if tt.refuse != "" && !strings.Contains(f.stderr.String(), "(branch feat, commit c1): contains modified or untracked files") {
+		t.Errorf("stderr doesn't have the commit and git's reason: %q", f.stderr.String())
 	}
 }
 

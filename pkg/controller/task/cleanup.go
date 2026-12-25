@@ -164,7 +164,9 @@ func (c *Controller) removeWorktree(ctx context.Context, path string, g Git) (st
 		desc = fmt.Sprintf(" (%s, commit %s)", branch, head.Commit)
 	}
 	if err := g.RemoveWorktree(ctx, path); err != nil {
-		return "", fmt.Errorf("git worktree remove: %w", err)
+		// git may fail after removing a part of the worktree, and then the commit can't be read
+		// any more.
+		return "", fmt.Errorf("git worktree remove%s: %w", desc, err)
 	}
 	return "Removed the worktree " + path + desc, nil
 }
