@@ -49,7 +49,7 @@ These core instructions are only what every task needs. The rest is in the files
 | You start working on a task in a session: creating it, starting a draft, or resuming it | `steps/start.md` |
 | You create a task, including a sub task and a draft | `topics/create-task.md` |
 | You create a task in another task's session, to be started later | `topics/draft.md` |
-| You write or revise an overview at another stage, such as for a draft or an existing pull request | `steps/overview.md` |
+| You write or revise an overview at another stage, such as for a draft or an existing pull request | `steps/overview.md`, or `steps/investigation.md` for an investigation task |
 | The overview was approved, and you check its premise | `topics/premise-check.md` |
 | You write or rewrite the PR Explanation | `topics/pr-explanation.md` |
 | You are told of an event of a pull request: an update, a comment, a review, a merge, or a close | `topics/pr-event.md` |
