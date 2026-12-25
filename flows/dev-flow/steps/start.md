@@ -30,7 +30,7 @@ Determine the progress from task.yaml's `type`, `status`, and `status_detail`, w
     - The events of the pull requests recorded in details.md, including comments not handled yet, and its section `Agent Reviews`
     - Whether pr-explanation.md exists, and its `head:`
     - Whether the task has sub tasks (`saki task search --limit 0 parent:<task id>`)
-- When `status` is `agent-design` or `human-design`, tell from details.md and `pull_requests` whether an existing pull request is being brought into the flow and its overview isn't approved yet. If so, follow `topics/existing-pr.md`. `pull_requests` alone doesn't tell it: it isn't empty either when a task is designed again from `human-close`
+- When `status` is `agent-design` or `human-design`, or doesn't tell the stage, tell from details.md and `pull_requests` whether an existing pull request is being brought into the flow and its overview isn't approved yet. If so, follow `topics/existing-pr.md`. `pull_requests` alone doesn't tell it: it isn't empty either when a task is designed again from `human-close`
 - If the document was made from an older template, follow "Documents Made from an Older Template" in the core instructions. Its Next Action, if any, tells the progress too
 
 ## Setting the herdr Pane

@@ -18,4 +18,4 @@ This applies to every task you create: a new task, a sub task, an investigation 
 - Choose an id that no directory in tasks/ already uses
 - Keep it short and make it tell what the task is
 - Follow the naming of the existing tasks in tasks/ (e.g. a prefix with the product name, the separator)
-- When you ask the human to approve the overview, show the task id with it, so that the human can ask for another id there. That is the approval in step 1 of Steps, in step 1 of investigation tasks, and in step 2 of "When a Pull Request Already Exists" in topics/existing-pr.md
+- When you ask the human to approve the overview, show the task id with it, so that the human can ask for another id there. That is the approval in step 1 of Steps, in step 1 of investigation tasks, and in step 3 of "When a Pull Request Already Exists" in topics/existing-pr.md
