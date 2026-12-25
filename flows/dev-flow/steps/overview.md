@@ -12,20 +12,10 @@ This is a part of the instructions of dev-flow. "The core instructions" means wh
 
 ## Writing the Overview
 
-The overview lets a reader judge the problem and direction without reading code.
+Read `shared/overview.md` first: it has the rules on how to write each section. The rules below are those of dev-flow, in addition to that file.
 
-Before writing it, look for related tasks with `saki task search` (see "Finding Related Tasks"), and write in Background what they decided or rejected.
-
-- Background: write what the reader needs to know as a premise. What the related features or commands do (e.g. what `aqua vacuum` is, what `--init` is for), the history so far, and so on. Make sure the human never wonders "what was this again?"
-- What / Why: write in terms of behaviour as seen by users. Do not write about internal implementation such as function or type names. If needed, write those in Implementation Plan or details.md
-  - When the change itself is about internal implementation, such as refactoring, it may talk about internal implementation. Even then, make sure the reader can grasp the premises from Background
-- For changes that alter behaviour, write Before / After in What, showing what changes and how by contrast (e.g. the current result and the result after the change when running the same command)
-- Where possible, write the current problem in Why as bug reproduction steps to make it easy to picture
-  - How To Reproduce: steps (example configuration files and commands)
-  - Expected Behaviour: the expected behaviour
-  - Actual Behaviour: the actual behaviour
-  - This may be omitted for changes it does not fit, such as new features or improvements
-- Write Scope / Out of Scope / Open Questions in terms of behaviour as much as possible too
+- Before writing the overview, look for related tasks with `saki task search` (see "Finding Related Tasks"), and write in Background what they decided or rejected
+- Write Open Questions in terms of behaviour as much as possible too
 - Write the direction, not the specification. Leave edge cases, exact conditions, and error handling details to Behaviour in step 2: record them in details.md or as non-blocking Open Questions instead of growing What into a specification
 - Verify claims about behaviour before writing them (see "Verify Before Writing" in the core instructions)
 

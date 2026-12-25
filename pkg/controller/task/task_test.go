@@ -165,6 +165,12 @@ func guideLine(path string) string {
 		" of dev-flow. Unless you have read it, run: saki skill show dev-flow " + path + "\n"
 }
 
+// reviewGuideLine is the line telling the file of pr-review.
+func reviewGuideLine(path string) string {
+	return "If you work on foo in this session, its steps are now in " + path +
+		" of pr-review. Unless you have read it, run: saki skill show pr-review " + path + "\n"
+}
+
 func TestController_Create_guide(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -211,6 +217,40 @@ func TestController_Set_guide(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t, strings.Replace(baseYAML, "status: draft", "status: "+tt.from, 1))
+			if err := f.ctrl.Set(&ctrl.SetInput{ID: "foo", Key: "status", Value: tt.to}); err != nil {
+				t.Fatal(err)
+			}
+			_, got, _ := strings.Cut(f.stdout.String(), "\n")
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("stdout after the first line (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestController_Set_reviewGuide(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		from, to, want string
+	}{
+		{from: "draft", to: "doing"},
+		{from: "doing", to: "in-review", want: reviewGuideLine("steps/handover.md")},
+		{from: "in-review", to: "doing"},
+		{from: "in-review", to: "in-review"},
+		{from: "in-review", to: "pending"},
+		{from: "in-review", to: "done", want: reviewGuideLine("shared/cleanup.md")},
+		{from: "doing", to: "cancel", want: reviewGuideLine("shared/cleanup.md")},
+		{from: "done", to: "cancel"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.from+" to "+tt.to, func(t *testing.T) {
+			t.Parallel()
+			yaml := strings.Replace(baseYAML, "status: draft", "status: "+tt.from, 1)
+			yaml = strings.Replace(yaml, "type: implementation", "type: pr-review", 1)
+			f := newFixture(t, yaml)
+			if got := readTask(t, f.path).Type; got != "pr-review" {
+				t.Fatalf("type = %q, want pr-review", got)
+			}
 			if err := f.ctrl.Set(&ctrl.SetInput{ID: "foo", Key: "status", Value: tt.to}); err != nil {
 				t.Fatal(err)
 			}

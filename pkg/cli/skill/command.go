@@ -61,10 +61,12 @@ which only tells the agent to run "saki skill show":
 			Long: `Print a skill or a file of a skill.
 
 Without <path>, it prints the body of the skill. With <path>, it prints the file of the
-skill that the body refers to, such as templates/design.md.
+skill that the body refers to, such as templates/design.md. The files in shared/ are shared
+by the skills, and are the same whichever skill you give.
 
 $ saki skill show dev-flow
-$ saki skill show dev-flow templates/design.md`,
+$ saki skill show dev-flow templates/design.md
+$ saki skill show pr-review shared/cleanup.md`,
 			Args: cobra.RangeArgs(1, 2), //nolint:mnd
 			RunE: func(cmd *cobra.Command, args []string) error {
 				p := ""

@@ -65,9 +65,12 @@ const (
 	// launchPromptPrefix is put before the description, so that Claude Code creates a task
 	// with the dev-flow flow embedded in saki. No skill needs to be installed.
 	launchPromptPrefix = devFlowPrompt + dedicatedPane + " Create a task:\n"
+	// prReviewPrompt starts the prompt of a session working on a review with pr-review. The
+	// files are read in separate commands, as those of dev-flow are.
+	prReviewPrompt = `Run "saki skill show pr-review", then "saki skill show pr-review steps/start.md" in a separate command, and follow the instructions. `
 	// reviewPromptPrefix is put before the URL of a pull request, so that Claude Code
 	// reviews it with the pr-review flow embedded in saki.
-	reviewPromptPrefix = `Run "saki skill show pr-review" and follow the instructions. ` + dedicatedPane + " Review "
+	reviewPromptPrefix = prReviewPrompt + dedicatedPane + " Review "
 	// reviewTabPrefix starts the label of a review's tab, followed by <owner>/<repo>#<number>.
 	reviewTabPrefix = "review "
 	// sessionTabPrefix starts the label of the tab of a task's new session, followed by the
@@ -225,7 +228,7 @@ func reviewSessionJob(taskDir, absTasksDir string, t *task.Task) *launchJob {
 	if prURL != "" {
 		resume = " Resume the review of " + prURL + " in " + taskDir + " in this new session."
 	}
-	job.prompt = `Run "saki skill show pr-review" and follow the instructions. ` + dedicatedPane + resume + appendSessionPrompt(absTasksDir, t.Dir)
+	job.prompt = prReviewPrompt + dedicatedPane + resume + appendSessionPrompt(absTasksDir, t.Dir)
 	return job
 }
 
