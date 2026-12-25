@@ -30,7 +30,7 @@ These core instructions are only what every review needs. The rest is in the fil
 | Steps 1-3: collecting information, writing the overview and specification, and writing the PR Explanation. Also when you revise the explanations in README.md or pr-explanation.md later, such as for a finding, a question of the human, or an update of the pull request | `steps/write.md` |
 | Step 4: having agents review. Also when you write or revise Review Findings | `steps/review.md` |
 | Steps 5-6: handing over to the human and posting comments | `steps/handover.md` |
-| You are told of an event of a pull request (an update, a comment, a review, a merge, or a close), or find that the pull request was updated | `topics/pr-event.md` |
+| You are told of an event of a pull request (an update, a comment, a review, a merge, or a close), or `steps/start.md` tells you to follow "When the Pull Request Is Updated" | `topics/pr-event.md` |
 | You create a worktree for the review | `shared/worktree.md` |
 | A review is finished, and you clean it up | `shared/cleanup.md` |
 

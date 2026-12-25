@@ -135,7 +135,7 @@ func TestFlows_shared(t *testing.T) {
 			if m := partRef.FindString(s); m != "" {
 				t.Errorf("%s refers to %s, which is a file of a flow", p, m)
 			}
-			if !referred(docs, p) {
+			if !ledTo(docs, p) {
 				t.Errorf("no file of %s leads to %s", flow, p)
 			}
 		}
@@ -145,10 +145,15 @@ func TestFlows_shared(t *testing.T) {
 	}
 }
 
-// referred reports whether a document other than target refers to target.
-func referred(docs map[string]string, target string) bool {
+// ledTo reports whether a file of the flow leads to the shared file target. A reference from
+// another shared file doesn't count, because both flows have it even if the flow itself doesn't
+// lead to target. Only the HTML guide is led to by the shared file on the PR Explanation.
+func ledTo(docs map[string]string, target string) bool {
+	if target == "shared/pr-explanation-html.md" {
+		return strings.Contains(docs["shared/pr-explanation.md"], target)
+	}
 	for p, s := range docs {
-		if p != target && strings.Contains(s, target) {
+		if !strings.HasPrefix(p, shared) && strings.Contains(s, target) {
 			return true
 		}
 	}

@@ -24,4 +24,4 @@ Work on each review in its own herdr pane. Decide this first: only the session i
 
 ## Next
 
-Read the file of the step to start or resume from: `steps/write.md` for steps 1-3, `steps/review.md` for step 4, `steps/handover.md` for steps 5 and 6, and `topics/pr-event.md` if the pull request was updated.
+Read the file of the step to start or resume from: `steps/write.md` for steps 1-3, `steps/review.md` for step 4, `steps/handover.md` for steps 5 and 6, and `topics/pr-event.md` if the list above says to follow "When the Pull Request Is Updated".

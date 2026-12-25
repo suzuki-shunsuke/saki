@@ -21,7 +21,7 @@ These core instructions are only what every task needs. The rest is in the files
 
 - When you start working on a task in a session (creating it, starting a draft, or resuming it), read `steps/start.md` first
 - Then read the file of the stage the task is at, and, as events and work come up, the files for them
-- The files in `shared/` are shared with pr-review. The files below tell when to read them, and they are printed in the same way, such as `saki skill show dev-flow shared/cleanup.md`
+- The files in `shared/` are shared with pr-review. The files below tell when to read them, and they are printed in the same way, such as `saki skill show dev-flow shared/worktree.md`
 - Print one file per command. The output of several files can be too long for the Bash tool, and is cut off
 - You don't need to read a file again in the same session. Read it again if the conversation was summarized and its contents are no longer in your context
 - `saki task create` and `saki task set` print the file of the new stage when it changes. If you are following another file then, such as `topics/pr-event.md`, go on with it

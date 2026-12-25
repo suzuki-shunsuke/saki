@@ -3,6 +3,7 @@
 This file is shared by dev-flow and pr-review. "Task" and `<task id>` also mean a review of pr-review and its review id.
 
 When a task is finished, remove its worktrees and close the herdr pane the session runs in, so that finished tasks don't pile up as panes and tabs in herdr and as worktrees on disk.
+If your flow has its own file on cleaning up, read it first: its rules apply in addition to these.
 
 ## When to Clean Up
 
