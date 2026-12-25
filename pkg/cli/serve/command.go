@@ -123,8 +123,8 @@ restarts. Not told are the events of the user of gh's token (commits whose autho
 committer is the user, comments, and reviews), comments of bots (such as the results of CI),
 and other changes, such as labels. A pull request merged or closed is told as "merged" or
 "closed" after its other events, whoever merged or closed it. The events of a session
-waiting at a dialog are sent again in the next round; those of a session not running are
-dropped.
+waiting at a dialog, and those whose session can't be looked for as herdr fails, are sent
+again in the next round; those of a session not running are dropped.
 
 saki serve also creates the task of a review requested from you. Every
 --review-request-poll-interval (5 minutes by default; 0 turns it off), it searches GitHub with
