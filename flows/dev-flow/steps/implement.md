@@ -13,8 +13,8 @@ Create a dedicated git worktree for implementation, and record its path in `work
 
 At this stage, follow these rules.
 
-- If the approved Background / What / Why / Scope / Out of Scope / Behaviour needs to change, do not decide on your own; ask the human, update the documents, then proceed
-- If a problem with the implementation approach is found, fix the Implementation Plan before implementing
+- If the approved What / Why / Out of Scope / Background / User-Facing Changes / Internal Details needs to change, or one of them needs to be added, do not decide on your own; ask the human, update the documents, then proceed
+- If a problem with the implementation approach is found, fix Code Changes before implementing
 - Do not include out-of-scope comments or improvements in the pull request; write them in Follow-ups. Do not create issues
 - For each review comment, record in details.md whether it was accepted or rejected and why
 

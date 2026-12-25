@@ -311,6 +311,28 @@ body.panel-resizing, body.panel-resizing * {
   font-weight: bold;
   overflow-wrap: anywhere;
 }
+/* The status of the task and its status_detail, a rendered Markdown fragment. */
+#doc-task-status {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 0.9em;
+}
+#doc-task-status[hidden] {
+  display: none;
+}
+#doc-task-status-value {
+  flex: none;
+  font-weight: bold;
+}
+#doc-task-status-detail {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#doc-task-status-detail > * {
+  margin: 0;
+}
 #doc-close {
   margin-left: auto;
   font-size: 1.2em;
@@ -486,6 +508,7 @@ body.panel-resizing #doc-body iframe {
 <div id="doc-resizer" title="Drag to resize the panel"></div>
 <div id="doc-head">
 <div id="doc-title"><button type="button" id="doc-bookmark" class="bookmark-button" aria-pressed="false" title="Bookmark this task, or remove its bookmark" hidden>☆</button><button type="button" id="doc-parent" class="doc-session-button" title="Open the Claude Code session that created this task (parent_session in task.yaml): focus its herdr pane, or resume it in a new herdr tab if it has no pane" hidden>parent</button><button type="button" id="doc-open" class="doc-session-button" title="Open the Claude Code session of this task (session in task.yaml): focus its herdr pane, resume it in a new herdr tab if it has no pane, or start a new session if the task has none" hidden>open</button><span id="doc-name"></span><button type="button" id="doc-close" title="Close the panel (Esc)" aria-label="Close the panel">×</button></div>
+<div id="doc-task-status" hidden><span id="doc-task-status-value" title="status in task.yaml"></span><div id="doc-task-status-detail" title="status_detail in task.yaml"></div></div>
 <select id="doc-select" aria-label="Document" autocomplete="off" hidden></select>
 <div id="doc-status" role="status" aria-live="polite" hidden></div>
 </div>
@@ -1262,6 +1285,9 @@ const sessionButtons = [
   const main = document.getElementById("main");
   const panel = document.getElementById("doc-panel");
   const nameEl = document.getElementById("doc-name");
+  const taskStatusEl = document.getElementById("doc-task-status");
+  const taskStatusValueEl = document.getElementById("doc-task-status-value");
+  const taskStatusDetailEl = document.getElementById("doc-task-status-detail");
   const docSelect = document.getElementById("doc-select");
   const statusEl = document.getElementById("doc-status");
   const bodyEl = document.getElementById("doc-body");
@@ -1840,14 +1866,30 @@ const sessionButtons = [
     }
   };
 
+  // showTaskStatus shows the status of the task found and its status_detail, detail being the
+  // HTML saki serve rendered, or hides them when both are empty.
+  let taskStatusDetail = "";
+  const showTaskStatus = (status, detail) => {
+    taskStatusValueEl.textContent = status;
+    // An unchanged detail isn't replaced, so that the focus on its link stays.
+    if (detail !== taskStatusDetail) {
+      taskStatusDetailEl.innerHTML = detail;
+      taskStatusDetail = detail;
+    }
+    taskStatusEl.hidden = status === "" && detail === "";
+  };
+
   // showTitleButtons shows the buttons of the panel's title for the task found, body being the
-  // response of its documents, or hides them (body null).
+  // response of its documents, or hides them (body null). The status of the task is shown and
+  // hidden with them.
   const showTitleButtons = (task, body) => {
     if (body === null) {
       showBookmark(task, null);
+      showTaskStatus("", "");
       sessionTask = null;
     } else {
       showBookmark(task, body.bookmarks === true ? body.bookmarked === true : null);
+      showTaskStatus(body.status ?? "", body.status_detail ?? "");
       sessionTask = { task, hasParentSession: body.has_parent_session === true };
     }
     updateSessionButtons();
@@ -2298,9 +2340,9 @@ const sessionButtons = [
 
   docSelect.addEventListener("change", () => selectDoc(docSelect.value));
 
-  // A link to a document opens it in the panel. A click with a modifier key or another
+  // A link to a document, in the document shown or in the status detail, opens it in the panel. A click with a modifier key or another
   // button is left to the browser, which opens the link's URL, the task list showing it.
-  bodyEl.addEventListener("click", (e) => {
+  const openLink = (e) => {
     const a = e.target.closest("a[data-task]");
     if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
       return;
@@ -2313,7 +2355,9 @@ const sessionButtons = [
       return;
     }
     open(a.dataset.task, a.dataset.doc);
-  });
+  };
+  bodyEl.addEventListener("click", openLink);
+  taskStatusDetailEl.addEventListener("click", openLink);
 
   closeButton.addEventListener("click", () => close());
 

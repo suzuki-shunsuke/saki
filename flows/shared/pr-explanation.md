@@ -20,7 +20,7 @@ The following is an example for a change to code written in Go.
 
 How to write:
 
-- Only refer to Behaviour in the task's `README.md` for the specification; do not duplicate it. Focus on explaining the code
+- Only refer to the specification in the task's `README.md`; do not duplicate it. Focus on explaining the code
 - Point to code locations with GitHub links pinned to a commit SHA (`https://github.com/<owner>/<repo>/blob/<commit SHA>/<path>#L<start>-L<end>`), so the links do not drift when the pull request is updated
 - Attach the corresponding code snippet to each item of the explanation
 
@@ -78,6 +78,5 @@ Write the PR Explanation in Markdown in `tasks/<task id>/pr-explanation.md`. Ord
 
 - Limit snippets to the range needed for the explanation. Do not paste whole files or whole hunks
 - Use `diff` to show changes, and a code block in the relevant language to show new code or surrounding context
-- In the PR Explanation section of the task's `README.md`, write only the TL;DR and a link to `pr-explanation.md`; do not write the same content twice
 
 For pull requests whose diff is too long to read comfortably in Markdown, you may generate HTML with the code on the left and the explanation on the right. See `saki skill show dev-flow shared/pr-explanation-html.md` for the steps.

@@ -2,10 +2,6 @@
 
 <a short description of the task, the same text as description in task.yaml>
 
-## Next Action
-
-<what to do next>
-
 ## Background
 
 

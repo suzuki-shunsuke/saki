@@ -30,6 +30,12 @@ The overview is of the problem the pull request tries to solve and its direction
 
 - Do not copy the pull request's description as is. Fill in premises the description does not state (what the related features do, the history) so that someone without the context can read it
 - Explicitly note places where the description and the implementation disagree, as disagreements
+- For changes that alter behaviour, write Before / After in What, showing what changes and how by contrast (e.g. the current result and the result after the change when running the same command)
+- Where possible, write the current problem in Why as bug reproduction steps to make it easy to picture
+  - How To Reproduce: steps (example configuration files and commands)
+  - Expected Behaviour: the expected behaviour
+  - Actual Behaviour: the actual behaviour
+  - This may be omitted for changes it does not fit, such as new features or improvements
 - In Scope, write what the pull request actually changes; in Out of Scope, write what the pull request intentionally does not change (if the description or issue says so)
 - If the pull request includes changes outside its purpose (incidental refactoring, changes to unrelated files, etc.), write them in "Out-of-Scope Changes"
 - Mark anything written from a guess with `(guess)` and write the evidence in details.md. Write anything you cannot confirm in Questions for Author

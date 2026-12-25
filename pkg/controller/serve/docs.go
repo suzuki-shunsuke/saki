@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/suzuki-shunsuke/saki/pkg/task"
 )
@@ -43,6 +44,11 @@ type docsResponse struct {
 	// HasParentSession tells that the task has a parent_session, so that the panel enables its
 	// parent button, as the parent button of the task's row.
 	HasParentSession bool `json:"has_parent_session"`
+	// Status is the task's status, shown under its name.
+	Status string `json:"status,omitempty"`
+	// StatusDetail is the task's status_detail rendered as an HTML fragment, shown next to the
+	// status. It's Markdown as in the Checklist of a project, where it may have links.
+	StatusDetail string `json:"status_detail,omitempty"`
 	// Message tells why the documents can't be shown, set unless the response is 200.
 	Message string `json:"message,omitempty"`
 }
@@ -118,7 +124,25 @@ func serveDocs(w http.ResponseWriter, r *http.Request, logger *slog.Logger, b *b
 		res.Name = t.Dir
 	}
 	res.Docs = task.AllDocuments(filepath.Join(tasksDir, t.Dir))
+	res.Status = t.Status
+	res.StatusDetail = renderStatusDetail(logger, tasksDir, t, res.Docs)
 	writeJSON(w, logger, http.StatusOK, res)
+}
+
+// renderStatusDetail renders the status_detail of the task t, whose documents are docs. A link
+// is relative to the task's main document, as one in the Checklist of a project is. It returns
+// "" when it can't be rendered, so that the documents are still shown.
+func renderStatusDetail(logger *slog.Logger, tasksDir string, t *task.Task, docs []string) string {
+	if strings.TrimSpace(t.StatusDetail) == "" {
+		return ""
+	}
+	current := &documentPath{dir: t.Dir, file: task.MainDocument}
+	body, err := renderMarkdown(current, []byte(t.StatusDetail), documentFinder(tasksDir, t.Dir, docs), nil)
+	if err != nil {
+		logger.Error("render the status_detail", "task", t.Dir, "error", err)
+		return ""
+	}
+	return string(body)
 }
 
 // serveDoc handles GET /tasks/{dir}/docs/{file...}: a Markdown document rendered as an HTML

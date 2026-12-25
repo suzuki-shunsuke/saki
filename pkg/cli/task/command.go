@@ -136,7 +136,7 @@ created tasks/foo/task.yaml`,
 	fs.StringVar(&in.Description, "description", "", "the short description of the task (required)")
 	fs.StringVar(&in.Type, "type", task.TypeImplementation, "the type: implementation, investigation, pr-review, project, or item")
 	fs.StringVar(&in.Status, "status", "", "the status (default: draft, doing for pr-review, not-started for project and item)")
-	fs.StringVar(&in.StatusDetail, "status-detail", "", "the current situation in a few words, shown in the Checklist of the project")
+	fs.StringVar(&in.StatusDetail, "status-detail", "", "the current situation in a few words, shown in the panel of saki serve and in the Checklist of the project")
 	fs.StringVar(&in.DueDate, "due-date", "", "the due date as YYYY-MM-DD")
 	fs.StringVar(&in.Parent, "parent", "", "the task id of the parent: a project, to be a row of its Checklist, or a task, to be its sub task (unlike set-session --parent-session)")
 	fs.StringVar(&in.DerivedFrom, "derived-from", "", "the task id of the investigation task the task comes from")
