@@ -2,7 +2,7 @@
 
 This is a part of the instructions of dev-flow. "The core instructions" means what `saki skill show dev-flow` prints. If they aren't in your context, run that first, in a separate command.
 
-Follow this file when you have an agent review a design (Behaviour and Implementation Plan), the results of an investigation, a pull request, or a change of a pull request.
+Follow this file when you have an agent review a design (User-Facing Changes, Internal Details, and Code Changes), the results of an investigation, a pull request, or a change of a pull request.
 
 ## Review Rounds
 
@@ -48,7 +48,7 @@ Record each round in details.md, in a section `Agent Reviews` with nothing else 
 - Have a subagent with a fresh context do a whole review, and pass it only the documents (the pull request, for pull request reviews). Passing the writer's context drags the reviewer toward the writer's conclusions. Only when the same subagent checks the fixes, tell it also what step 3 of "Review Rounds" says
 - Use the agent type `saki-reviewer` for that subagent if it's in the list of the agent types you can use. It has only the tools a review needs, so it starts with much fewer tokens. If it isn't in the list, use the usual subagent, without asking the human or telling them to install it
 - Have the reviewer report only comments that need fixing in light of the document's purpose and scope. Do not have it report matters of taste or nits
-- In reviews of Behaviour, also have it check that it follows "Writing the Overview" in steps/overview.md (premises are written, it is not written in terms of internal implementation)
+- In reviews of a design, also have it check that the premises are written, that User-Facing Changes is not written in terms of internal implementation, and that What has no details that belong to User-Facing Changes or Internal Details (see "Sections of an Implementation Task" in the core instructions)
 - Write out-of-scope comments in Follow-ups
 - If the same point goes back and forth, stop the loop and ask the human
 - If a comment's fix depends on an undecided blocking Open Question, do not write out every branch; stop the loop and ask the human (see "Blocking Open Questions" in the core instructions)

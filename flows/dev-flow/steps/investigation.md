@@ -5,7 +5,7 @@ This is a part of the instructions of dev-flow. "The core instructions" means wh
 If what to do (What) is not yet clear and investigation or organizing information is needed to decide it, create an investigation task.
 An investigation task's What is "investigating and organizing information" itself. Once what to do concretely is decided, create a separate task to implement it.
 
-Proceeding as an implementation task with a vague What leaves Scope / Out of Scope unsettled, so they cannot serve as review criteria.
+Proceeding as an implementation task with a vague What leaves Out of Scope unsettled too, so What / Out of Scope cannot serve as review criteria.
 Separating investigation from implementation lets the human approve the investigation's conclusion (what to do) before the implementation task starts through the normal flow.
 
 - Set `type` in task.yaml to `investigation`, and generate the document from `saki skill show dev-flow templates/investigation.md`
@@ -31,7 +31,7 @@ Separating investigation from implementation lets the human approve the investig
 1. Investigate. Look for related tasks too (see "Finding Related Tasks" in steps/overview.md). Record what you looked into, what you tried, and the sources (URLs, commands and their output, etc.) in details.md as primary information
 1. In Findings, summarize what was learned for each Question. Show the evidence with links to details.md or the sources
 1. In Conclusion, write the investigation's conclusion (what to do and not do). If there are multiple options, write a comparison and the recommended option
-1. In Next Tasks, write candidate tasks to create from the conclusion. Write each in enough detail to convey an outline of its What / Why / Scope
+1. In Next Tasks, write candidate tasks to create from the conclusion. Write each in enough detail to convey an outline of its What / Why / Out of Scope
     - Next Tasks are the tasks needed to carry out the conclusion. Write out-of-scope improvements found along the way in Follow-ups instead. Don't write the same item in both
 1. Have an agent review it, as topics/agent-review.md says. Have it check that the Questions are answered, that the Findings are based on evidence, and that the Conclusion follows from the Findings
 
@@ -39,14 +39,14 @@ If the approved Questions / Scope cannot produce an answer, or the investigation
 
 ## 3. Decide on the Conclusion (Human Approves)
 
-1. Get the human's approval of Findings / Conclusion / Next Tasks. If there are Follow-ups, the human also decides which of them become tasks
+1. Get the human's approval of Findings / Conclusion / Next Tasks. If any Follow-up is undecided, ask which of them become tasks too
 1. Create a new task for each approved Next Task (`type: implementation`, or `type: investigation` if further investigation is needed)
     - In the new task's Background, write the investigation task's conclusion and a link to the investigation task's document
     - Set both `derived_from` / `derived_tasks` in task.yaml
     - Create each as a draft (see "Drafting a Task for Later" in topics/draft.md). Its overview is written from the investigation's conclusion, and reviewed and approved in its own session when it is started
 1. Create a new task for each Follow-up the human chose
     - Create each as a draft (see "Drafting a Task for Later" in topics/draft.md). Its overview is reviewed and approved in its own session when it is started
-    - In the investigation task's Follow-ups, write the task id next to each item
+    - In the investigation task's Follow-ups, write the task id next to each item that became a task, and that it won't be one next to each item the human decided against
     - Don't set `derived_from` / `derived_tasks` (see "Creating a Task" in topics/create-task.md)
 1. Set the investigation task's `status` to `done`
 1. Once nothing is left for the human, clean the investigation task up (see "Cleaning Up a Finished Task" in steps/cleanup.md)

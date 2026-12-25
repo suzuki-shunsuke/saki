@@ -46,6 +46,7 @@ func docsTasksDir(t *testing.T) string {
 	writeDoc(t, dir, "review", "review.md", "# Review\n")
 	writeDoc(t, dir, "review", "review.md~", "# backup\n")
 	writeTask(t, dir, "empty", "name: Empty\n")
+	writeTask(t, dir, "status", "status: pending\nstatus_detail: 'wait for [old](../old/old.md) <b>x</b>'\n")
 	writeTask(t, dir, "broken", "name: [\n")
 	writeDoc(t, dir, "broken", "broken.md", "# Broken\n")
 	return dir
@@ -57,6 +58,8 @@ type docsBody struct {
 	Name             string   `json:"name"`
 	Docs             []string `json:"docs"`
 	HasParentSession bool     `json:"has_parent_session"`
+	Status           string   `json:"status"`
+	StatusDetail     string   `json:"status_detail"`
 	Message          string   `json:"message"`
 }
 
@@ -84,6 +87,10 @@ func TestServeDocs(t *testing.T) {
 		{name: "no README.md, and the directory as the name", dir: "old", status: http.StatusOK, want: &docsBody{Name: "old", Docs: []string{"pr-explanation.md", "old.md"}}},
 		{name: "review.md is like any other document", dir: "review", status: http.StatusOK, want: &docsBody{Name: "review", Docs: []string{"review.md"}}},
 		{name: "no document", dir: "empty", status: http.StatusOK, want: &docsBody{Name: "Empty", Docs: []string{}}},
+		{name: "status and status_detail", dir: "status", status: http.StatusOK, want: &docsBody{
+			Name: "status", Docs: []string{}, Status: "pending",
+			StatusDetail: `<p>wait for <a href="/?doc=old.md&amp;task=old" data-task="old" data-doc="old.md">old</a> &lt;b&gt;x&lt;/b&gt;</p>` + "\n",
+		}},
 		{name: "unknown task", dir: "unknown", status: http.StatusNotFound, want: &docsBody{Docs: []string{}, Message: "unknown isn't found"}},
 		{name: "a path isn't a task", dir: "..%2Ffull", status: http.StatusNotFound, want: &docsBody{Docs: []string{}, Message: "../full isn't found"}},
 	}

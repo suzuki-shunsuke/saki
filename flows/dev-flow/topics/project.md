@@ -5,7 +5,7 @@ This is a part of the instructions of dev-flow. "The core instructions" means wh
 A project (`type: project` in task.yaml) is a unit above tasks: it groups the tasks done for one goal, so that a human can see where the whole stands and explain it to others.
 As tasks run in parallel with AI, each task moves fast, but the overall picture gets lost. A project fills that gap.
 
-- A project's document is for humans to read and explain to others. Don't write details such as Behaviour or Implementation Plan: link to each task's document instead
+- A project's document is for humans to read and explain to others. Don't write details such as User-Facing Changes or Code Changes: link to each task's document instead
 - A project creates no pull request, so it has no `pr-explanation.md`
 - A task may belong to no project. Nothing changes for such tasks
 - saki generates the project's Checklist and `status` from the task.yaml of its children (see "Updating the Project"). Nobody writes them by hand
@@ -13,7 +13,7 @@ As tasks run in parallel with AI, each task moves fast, but the overall picture 
 ## The Project Document
 
 Generate the project's `README.md` from `saki skill show dev-flow templates/project.md`. It starts with the title and the short description, followed by Status, Goal, Due Date, Why, and Background. Status comes first because it changes most often.
-Unlike other tasks, a project's document has no Next Action: the Checklist tells what is going on and what waits for whom.
+The Checklist tells what is going on and what waits for whom.
 
 - Status: holds the Checklist, a table of what to do to reach the Goal, one item per row. "The Checklist" in this section means this table. saki generates it between the two marker lines of the template (`<!-- saki:checklist:start -->` and `<!-- saki:checklist:end -->`). Don't write between them by hand: it's overwritten. The project's overall status isn't written in the document: it is in task.yaml's `status`, shown in `saki serve`'s list
     - status: the row's status, as `<emoji> <label>` (see "Project Status Values")
@@ -105,11 +105,11 @@ When a question arises while working on a project (for example in "Checking the 
 
 saki generates the Checklist of a project and its `status` from the task.yaml of its children. When `saki task create`, `set`, `add`, or `remove` changes a task.yaml, saki follows `parent` up from the task, before and after the change, and regenerates the projects on the way, the deepest first. Don't write the rows or the project's `status` by hand.
 
-- The agent of a row of the Checklist (a task whose `parent` is a project): whenever it changes the task's `status` or Next Action, it updates the task's `status_detail` with `saki task set <task id> status_detail '<text>'`
+- The agent of a row of the Checklist (a task whose `parent` is a project): whenever it changes the task's `status` or the current situation changes, it updates the task's `status_detail` with `saki task set <task id> status_detail '<text>'`
 - The agent of a sub task: whenever it changes its `status`, it updates the `status_detail` of the parent if the parent's needs to change (saki adds the numbers of the sub tasks)
 - The human or the project's session: updates the `status` and `status_detail` of items, and the `due_date` of the children as the human decides (`saki task set <task id> due_date <YYYY-MM-DD>`). The human may also edit the due dates of the rows in the project's Checklist in `saki serve`, which sets `due_date` as `saki task set` does
 
-The status detail is the current situation in a few words, based on the task's Next Action, so that a reader sees whose turn it is and what it waits for, with links such as the pull requests in `pull_requests` (e.g. "waiting for the approval of the overview", "waiting for the review of [the PR](...)"). It is shown in the parent project's document, so write a link as an absolute URL or as `../<task id>/...`.
+The status detail is the current situation in a few words, so that a reader sees whose turn it is and what it waits for, with links such as the pull requests in `pull_requests` (e.g. "waiting for the approval of the overview", "waiting for the review of [the PR](...)"). It is shown in the parent project's document, so write a link as an absolute URL or as `../<task id>/...`.
 
 When a task.yaml or a document changes without `saki task`, the Checklist isn't regenerated. Run `saki task update-project <project id>` then: for example after deleting a task, changing a task.yaml by hand, resolving a conflict of tasks/ with git, or changing the title of a child's document.
 
