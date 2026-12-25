@@ -63,7 +63,7 @@ func (r *resumeTarget) subject() string {
 	return "the " + r.kind + " of " + r.dir
 }
 
-// resume starts Claude Code resuming the session in a new tab, because no pane of the task
+// resume starts Claude Code resuming the session in the task's tab, because no pane of the task
 // t's sessions was found. Before that, it focuses the pane it resumed the session in before,
 // or a pane in the task's tab (see focusTaskTab). session is session of task.yaml, and
 // agents are the agents herdr listed.
@@ -73,7 +73,7 @@ func (l *Launcher) resume(ctx context.Context, logger *slog.Logger, t *task.Task
 	})
 }
 
-// resumeSession starts Claude Code resuming the session of target in a new tab, because no
+// resumeSession starts Claude Code resuming the session of target in its tab, because no
 // pane of the session was found. Before that, it focuses the pane it resumed the session in
 // before, or the pane focusTab focuses, unless focusTab is nil or returns nil.
 func (l *Launcher) resumeSession(ctx context.Context, logger *slog.Logger, target *resumeTarget, focusTab func() *focusResponse) *focusResponse {
@@ -101,8 +101,8 @@ func (l *Launcher) resumeSession(ctx context.Context, logger *slog.Logger, targe
 	return l.resumeInTab(ctx, logger, target)
 }
 
-// resumeInTab resumes the session of target, which no other request is resuming, in a new
-// tab.
+// resumeInTab resumes the session of target, which no other request is resuming, in the tab of
+// target, which is created when there is none.
 func (l *Launcher) resumeInTab(ctx context.Context, logger *slog.Logger, target *resumeTarget) *focusResponse {
 	session := target.session
 	record, err := claudesession.Find(l.ConfigDir, session)
@@ -121,13 +121,33 @@ func (l *Launcher) resumeInTab(ctx context.Context, logger *slog.Logger, target 
 		return &focusResponse{Result: resumeNoDir, Message: "The directories of " + target.subject() + " no longer exist"}
 	}
 	job := &launchJob{
-		tabLabel:      target.tabLabel,
-		reuseTab:      target.reuseTab,
-		agentPrefix:   "resume",
-		cwd:           dir,
-		args:          []string{"--resume", session},
-		failurePrefix: "Failed to resume the session: ",
-		repo:          target.repo,
+		tabLabel:       target.tabLabel,
+		reuseTab:       target.reuseTab,
+		useExistingTab: !target.reuseTab,
+		session:        session,
+		agentPrefix:    "resume",
+		cwd:            dir,
+		args:           []string{"--resume", session},
+		failurePrefix:  "Failed to resume the session: ",
+		repo:           target.repo,
+	}
+	if fallback {
+		msg := "Resumed " + target.subject() + " in " + dir + ", because " + last + " no longer exists"
+		return l.resumeJob(ctx, logger, job, &focusResponse{Result: resumeResumedFallback, Message: msg})
+	}
+	job.started = "Resumed " + target.subject() + inNewTab
+	job.startedExisting = "Resumed " + target.subject() + inExistingTab
+	return l.resumeJob(ctx, logger, job, nil)
+}
+
+// resumeJob resumes the session of the job, and returns success, or a response with the job's
+// message when it's nil.
+func (l *Launcher) resumeJob(ctx context.Context, logger *slog.Logger, job *launchJob, success *focusResponse) *focusResponse {
+	if job.useExistingTab {
+		if !l.markStartingTab(job.tabLabel) {
+			return alreadyStartingTab(job.tabLabel)
+		}
+		defer l.endStartingTab(job.tabLabel)
 	}
 	paneID, res := l.openTab(ctx, logger, job)
 	if res != nil {
@@ -136,17 +156,16 @@ func (l *Launcher) resumeInTab(ctx context.Context, logger *slog.Logger, target 
 	// Remembered before starting, so that a click while Claude Code waits at a dialog, when
 	// herdr hasn't recorded the session yet, focuses this tab rather than starting the
 	// session again, whatever the start returns.
-	l.rememberPane(session, paneID)
-	if err := l.start(ctx, l.agentName(job.agentPrefix), paneID, job.args); err != nil {
+	l.rememberPane(job.session, paneID)
+	err := l.start(ctx, l.agentName(job.agentPrefix), paneID, job.args)
+	l.focusStarted(ctx, logger, job, paneID, err)
+	if err != nil {
 		return l.failure(logger, job, err)
 	}
-	if fallback {
-		return &focusResponse{
-			Result:  resumeResumedFallback,
-			Message: "Resumed " + target.subject() + " in " + dir + ", because " + last + " no longer exists",
-		}
+	if success != nil {
+		return success
 	}
-	return &focusResponse{Result: resumeResumed, Message: "Resumed " + target.subject() + " in a new tab"}
+	return &focusResponse{Result: resumeResumed, Message: job.startedMessage()}
 }
 
 func (l *Launcher) resumedPaneFailure(logger *slog.Logger, err error) *focusResponse {

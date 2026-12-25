@@ -73,6 +73,12 @@ const (
 	reviewTabPrefix = "review "
 )
 
+// The ends of the messages telling where Claude Code was started.
+const (
+	inNewTab      = " in a new tab"
+	inExistingTab = " in its existing tab"
+)
+
 // outsideHerdrMessage is the message when saki serve can't create a tab outside herdr.
 const outsideHerdrMessage = "saki serve isn't running in a herdr pane"
 
@@ -89,6 +95,9 @@ type Launcher struct {
 	// Timeout and RetryInterval default to 60 seconds and 500 milliseconds.
 	Timeout       time.Duration
 	RetryInterval time.Duration
+	// DirTimeout is how long to wait for the shell of an existing tab to change its directory.
+	// It defaults to 5 seconds.
+	DirTimeout time.Duration
 	// Now returns the current time, for the agent's name. It defaults to time.Now.
 	Now func() time.Time
 
@@ -115,12 +124,15 @@ type Launcher struct {
 	// resumedPanes maps a session to the pane of the tab created to resume it.
 	resumedPanes map[string]string
 
-	// startingMu guards startingSessions.
+	// startingMu guards startingSessions and startingTabs.
 	startingMu sync.Mutex
 	// startingSessions holds the directories of the tasks a new session is being started for,
 	// so that a second open request for the task while one is starting, from another browser
 	// tab for example, doesn't start two sessions.
 	startingSessions map[string]struct{}
+	// startingTabs holds the labels of the tabs Claude Code is being started in (see
+	// markStartingTab).
+	startingTabs map[string]struct{}
 }
 
 type launchRequest struct {
@@ -134,10 +146,21 @@ type launchJob struct {
 	tabLabel string
 	// reuseTab is true when a tab already labeled tabLabel is focused instead of creating
 	// another one.
-	reuseTab    bool
+	reuseTab bool
+	// useExistingTab is true when the label is the task's own, so that a tab already labeled
+	// tabLabel is used instead of creating another one: Claude Code there is focused, and
+	// otherwise Claude Code is started there (see openExistingTab).
+	useExistingTab bool
+	// existingTab is set to true when the job got a pane of a tab which already existed.
+	existingTab bool
+	// session is the session to resume, or empty for a new one.
+	session     string
 	agentPrefix string
 	prompt      string
-	started     string
+	// started is the message of a success, and startedExisting that in a tab which already
+	// existed.
+	started         string
+	startedExisting string
 	// cwd is the directory Claude Code starts in. Empty means the Launcher's Dir.
 	cwd string
 	// args are the arguments of Claude Code.
@@ -148,6 +171,14 @@ type launchJob struct {
 	// repo is the name of the repository the session is about, which names the workspace the
 	// tab is created in. Empty means saki serve's workspace.
 	repo string
+}
+
+// startedMessage returns the message of a success.
+func (j *launchJob) startedMessage() string {
+	if j.existingTab {
+		return j.startedExisting
+	}
+	return j.started
 }
 
 // taskJob checks a task description and returns the job to create the task with dev-flow.
@@ -195,13 +226,15 @@ func sessionJob(tasksDir, absTasksDir string, t *task.Task) *launchJob {
 		return reviewSessionJob(taskDir, absTasksDir, t)
 	}
 	return &launchJob{
-		tabLabel:    task.TabLabel(t.Dir),
-		agentPrefix: "session",
+		tabLabel:       task.TabLabel(t.Dir),
+		useExistingTab: true,
+		agentPrefix:    "session",
 		prompt: devFlowPrompt + dedicatedPane +
 			" Work on the task in " + taskDir + " in this new session." +
 			appendSessionPrompt(absTasksDir, t.Dir),
-		started: startedSessionMessage(t.Dir),
-		repo:    taskRepo(t),
+		started:         startedSessionMessage(t.Dir) + inNewTab,
+		startedExisting: startedSessionMessage(t.Dir) + inExistingTab,
+		repo:            taskRepo(t),
 	}
 }
 
@@ -213,11 +246,13 @@ func sessionJob(tasksDir, absTasksDir string, t *task.Task) *launchJob {
 func reviewSessionJob(taskDir, absTasksDir string, t *task.Task) *launchJob {
 	label, reuse, prURL := sessionTab(t)
 	job := &launchJob{
-		tabLabel:    label,
-		reuseTab:    reuse,
-		agentPrefix: "session",
-		started:     startedSessionMessage(t.Dir),
-		repo:        taskRepo(t),
+		tabLabel:        label,
+		reuseTab:        reuse,
+		useExistingTab:  !reuse,
+		agentPrefix:     "session",
+		started:         startedSessionMessage(t.Dir) + inNewTab,
+		startedExisting: startedSessionMessage(t.Dir) + inExistingTab,
+		repo:            taskRepo(t),
 	}
 	resume := " Resume the review in " + taskDir + " in this new session."
 	if prURL != "" {
@@ -273,7 +308,7 @@ func shellQuote(s string) string {
 }
 
 func startedSessionMessage(dir string) string {
-	return "Started a new Claude Code session for " + dir + " in a new tab"
+	return "Started a new Claude Code session for " + dir
 }
 
 // newLaunchJob returns the job of the request's kind, or a response when its text is
@@ -297,22 +332,31 @@ func (l *Launcher) launch(ctx context.Context, logger *slog.Logger, job *launchJ
 	if l.PaneID == "" {
 		return &focusResponse{Result: launchOutsideHerdr, Message: outsideHerdrMessage}
 	}
+	if job.useExistingTab {
+		if !l.markStartingTab(job.tabLabel) {
+			return alreadyStartingTab(job.tabLabel)
+		}
+		defer l.endStartingTab(job.tabLabel)
+	}
 	paneID, res := l.openTab(ctx, logger, job)
 	if res != nil {
 		return res
 	}
 	name := l.agentName(job.agentPrefix)
-	if err := l.start(ctx, name, paneID, job.args); err != nil {
+	err := l.start(ctx, name, paneID, job.args)
+	l.focusStarted(ctx, logger, job, paneID, err)
+	if err != nil {
 		return l.failure(logger, job, err)
 	}
 	if err := l.Herdr.Prompt(ctx, name, job.prompt); err != nil {
 		return l.failure(logger, job, err)
 	}
-	return &focusResponse{Result: launchStarted, Message: job.started}
+	return &focusResponse{Result: launchStarted, Message: job.startedMessage()}
 }
 
 // openTab creates the job's tab and returns its pane. When the job reuses a tab and one is
-// already labeled the same, it focuses that tab instead and returns the response.
+// already labeled the same, it focuses that tab instead and returns the response. When the job
+// uses an existing tab, a tab already labeled the same is used (see openExistingTab).
 func (l *Launcher) openTab(ctx context.Context, logger *slog.Logger, job *launchJob) (string, *focusResponse) {
 	if job.reuseTab {
 		// Held until the tab is created, so that a request for the same pull request
@@ -333,6 +377,14 @@ func (l *Launcher) openTab(ctx context.Context, logger *slog.Logger, job *launch
 			}
 		}
 	}
+	if job.useExistingTab {
+		// Held until the tab is created, as above.
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if paneID, res := l.openExistingTab(ctx, logger, job); paneID != "" || res != nil {
+			return paneID, res
+		}
+	}
 	paneID, err := l.createTab(ctx, job)
 	if err != nil {
 		return "", l.failure(logger, job, err)
@@ -340,15 +392,20 @@ func (l *Launcher) openTab(ctx context.Context, logger *slog.Logger, job *launch
 	return paneID, nil
 }
 
+// jobDir returns the directory Claude Code starts in.
+func (l *Launcher) jobDir(job *launchJob) string {
+	if job.cwd == "" {
+		return l.Dir
+	}
+	return job.cwd
+}
+
 // createTab creates the job's tab and returns its pane. A job about a repository gets its tab
 // in the workspace named after the repository, which is created when there is none; the first
 // tab herdr creates with the workspace becomes the job's tab, so that no tab with only a shell
 // is left. Any other job gets its tab in the workspace of saki serve's pane.
 func (l *Launcher) createTab(ctx context.Context, job *launchJob) (string, error) {
-	cwd := job.cwd
-	if cwd == "" {
-		cwd = l.Dir
-	}
+	cwd := l.jobDir(job)
 	if job.repo == "" {
 		workspaceID, err := l.Herdr.PaneWorkspace(ctx, l.PaneID)
 		if err != nil {
@@ -440,18 +497,27 @@ func (l *Launcher) start(ctx context.Context, name, paneID string, args []string
 	}
 }
 
+// isBlocked reports whether the error means that Claude Code waits for input at a dialog.
+func isBlocked(err error) bool {
+	return herdr.HasCode(err, herdr.CodeAgentNotReady) || herdr.HasCode(err, herdr.CodeAgentBlocked)
+}
+
 func (l *Launcher) failure(logger *slog.Logger, job *launchJob, err error) *focusResponse {
 	switch {
 	case herdr.IsNotRunning(err):
 		return &focusResponse{Result: launchUnavailable, Message: herdrNotRunningMessage}
-	case herdr.HasCode(err, herdr.CodeAgentNotReady), herdr.HasCode(err, herdr.CodeAgentBlocked):
-		return &focusResponse{Result: launchBlocked, Message: "Claude Code is waiting for input in the new tab"}
+	case isBlocked(err):
+		where := "new"
+		if job.existingTab {
+			where = "existing"
+		}
+		return &focusResponse{Result: launchBlocked, Message: "Claude Code is waiting for input in the " + where + " tab"}
 	}
 	prefix := job.failurePrefix
 	if prefix == "" {
 		prefix = "Failed to start Claude Code: "
 	}
-	logger.Error("start Claude Code in a new herdr tab", "error", err, "tab", job.tabLabel)
+	logger.Error("start Claude Code in a herdr tab", "error", err, "tab", job.tabLabel)
 	return &focusResponse{Result: launchError, Message: prefix + err.Error()}
 }
 
@@ -573,7 +639,7 @@ func (l *Launcher) openWithoutSession(ctx context.Context, logger *slog.Logger, 
 	if err := l.Herdr.Focus(ctx, paneID); err != nil {
 		return herdrFailure(logger, err)
 	}
-	return &focusResponse{Result: focusFocused, Message: "Focused the pane in the tab " + label}
+	return focusedTabPane(label, false)
 }
 
 // absPath returns path as an absolute path, resolving a relative one from the directory
@@ -585,12 +651,13 @@ func (l *Launcher) absPath(path string) string {
 	return filepath.Join(l.Dir, path)
 }
 
-// launchSession starts a new Claude Code session for the task t in a new herdr tab.
+// launchSession starts a new Claude Code session for the task t in the task's herdr tab, which
+// is created when there is none.
 func (l *Launcher) launchSession(ctx context.Context, logger *slog.Logger, tasksDir string, t *task.Task) *focusResponse {
 	// As with serveLaunch, starting goes on even if the browser goes away.
 	res := l.launch(context.WithoutCancel(ctx), logger, sessionJob(tasksDir, l.absPath(tasksDir), t))
 	if res.Result != launchError {
-		logger.Info("start a new Claude Code session for the task in a new herdr tab", "task", t.Dir, "result", res.Result, "message", res.Message)
+		logger.Info("start a new Claude Code session for the task in a herdr tab", "task", t.Dir, "result", res.Result, "message", res.Message)
 	}
 	return res
 }

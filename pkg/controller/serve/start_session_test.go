@@ -190,8 +190,8 @@ func TestOpenWithoutSessionFocusesTab(t *testing.T) {
 	}
 }
 
-// TestOpenWithoutSessionStarts opens a task without a session whose tab has no Claude Code:
-// a new session is started.
+// TestOpenWithoutSessionStarts opens a task without a session whose tab has another agent but
+// no Claude Code: a new session is started in the tab, leaving the other agent alone.
 func TestOpenWithoutSessionStarts(t *testing.T) {
 	t.Parallel()
 	f := &fakeHerdr{
@@ -203,12 +203,17 @@ func TestOpenWithoutSessionStarts(t *testing.T) {
 			{TabID: "w1:t2", Label: "task one", WorkspaceID: "w1"},
 			{TabID: "w1:t3", Label: "task two", WorkspaceID: "w1"},
 		},
+		panes: []herdr.Pane{
+			{PaneID: "w1:p2", TabID: "w1:t2", Agent: "codex"},
+			{PaneID: "w1:p3", TabID: "w1:t3", Agent: "claude"},
+		},
 	}
 	got := postFocusTask(t, newStartingHandler(t, f), "one")
-	if got.Result != "started" {
-		t.Errorf("response = %+v, want started", got)
+	want := focusResult{Result: "started", Message: "Started a new Claude Code session for one in its existing tab"}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("response (-want +got):\n%s", diff)
 	}
-	wantCalls := []string{"tab list", "pane get w1:p1", "tab create w1 /repo/saki task one", "agent start w1:p9", "agent prompt"}
+	wantCalls := []string{"tab list", "tab list", "pane list", "tab focus w1:t2", "pane split w1:p2 /repo/saki", "agent start w1:p20", "agent prompt"}
 	if diff := cmp.Diff(wantCalls, f.calls); diff != "" {
 		t.Errorf("calls (-want +got):\n%s", diff)
 	}
@@ -351,7 +356,7 @@ func TestOpenReviewWithoutURLWithoutSession(t *testing.T) {
 		if got.Result != "started" {
 			t.Errorf("response = %+v, want started", got)
 		}
-		wantCalls := []string{"pane get w1:p1", "tab create w1 /repo/saki task review_nourl", "agent start w1:p9", "agent prompt"}
+		wantCalls := []string{"tab list", "pane get w1:p1", "tab create w1 /repo/saki task review_nourl", "agent start w1:p9", "agent prompt"}
 		if diff := cmp.Diff(wantCalls, f.calls); diff != "" {
 			t.Errorf("calls (-want +got):\n%s", diff)
 		}

@@ -499,7 +499,7 @@ body.panel-resizing #doc-body iframe {
 <tr>{{range .Columns}}<th data-col="{{.Key}}">{{.Key}}</th>{{end}}</tr>
 </thead>
 <tbody id="task-rows">
-{{range .Rows}}{{$hasParentSession := .HasParentSession}}{{$bookmarked := .Bookmarked}}<tr data-dir="{{.Dir}}">{{range .Cells}}<td data-col="{{.Key}}">{{if eq .Key "name"}}{{if $.BookmarksEnabled}}<button type="button" class="bookmark-button" aria-pressed="{{$bookmarked}}" title="Bookmark this task, or remove its bookmark">{{if $bookmarked}}★{{else}}☆{{end}}</button>{{end}}<button type="button" class="docs-button" title="Show the documents in the panel">docs</button>{{if $hasParentSession}}<button type="button" class="parent-button" title="Open the Claude Code session that created this task (parent_session in task.yaml): focus its herdr pane, or resume it in a new herdr tab if it has no pane">parent</button>{{else}}<button type="button" class="parent-button" title="This task has no parent_session" disabled>parent</button>{{end}}<button type="button" class="open-button" title="Open the Claude Code session of this task (session in task.yaml): focus its herdr pane, resume it in a new herdr tab if it has no pane, or start a new session if the task has none">open</button>{{end}}{{range .Items}}<div>{{if .URL}}<a href="{{.URL}}" title="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}</div>{{end}}</td>{{end}}</tr>
+{{range .Rows}}{{$hasParentSession := .HasParentSession}}{{$bookmarked := .Bookmarked}}<tr data-dir="{{.Dir}}">{{range .Cells}}<td data-col="{{.Key}}">{{if eq .Key "name"}}{{if $.BookmarksEnabled}}<button type="button" class="bookmark-button" aria-pressed="{{$bookmarked}}" title="Bookmark this task, or remove its bookmark">{{if $bookmarked}}★{{else}}☆{{end}}</button>{{end}}<button type="button" class="docs-button" title="Show the documents in the panel">docs</button>{{if $hasParentSession}}<button type="button" class="parent-button" title="Open the Claude Code session that created this task (parent_session in task.yaml): focus its herdr pane, or resume it in its herdr tab, created if there is none, if it has no pane">parent</button>{{else}}<button type="button" class="parent-button" title="This task has no parent_session" disabled>parent</button>{{end}}<button type="button" class="open-button" title="Open the Claude Code session of this task (session in task.yaml): focus its herdr pane, resume it in the task's herdr tab, created if there is none, if it has no pane, or start a new session if the task has none">open</button>{{end}}{{range .Items}}<div>{{if .URL}}<a href="{{.URL}}" title="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}</div>{{end}}</td>{{end}}</tr>
 {{end}}</tbody>
 </table>
 <p id="no-match" hidden>No tasks match.</p>
@@ -507,7 +507,7 @@ body.panel-resizing #doc-body iframe {
 <aside id="doc-panel" aria-label="Documents" hidden>
 <div id="doc-resizer" title="Drag to resize the panel"></div>
 <div id="doc-head">
-<div id="doc-title"><button type="button" id="doc-bookmark" class="bookmark-button" aria-pressed="false" title="Bookmark this task, or remove its bookmark" hidden>☆</button><button type="button" id="doc-parent" class="doc-session-button" title="Open the Claude Code session that created this task (parent_session in task.yaml): focus its herdr pane, or resume it in a new herdr tab if it has no pane" hidden>parent</button><button type="button" id="doc-open" class="doc-session-button" title="Open the Claude Code session of this task (session in task.yaml): focus its herdr pane, resume it in a new herdr tab if it has no pane, or start a new session if the task has none" hidden>open</button><span id="doc-name"></span><button type="button" id="doc-close" title="Close the panel (Esc)" aria-label="Close the panel">×</button></div>
+<div id="doc-title"><button type="button" id="doc-bookmark" class="bookmark-button" aria-pressed="false" title="Bookmark this task, or remove its bookmark" hidden>☆</button><button type="button" id="doc-parent" class="doc-session-button" title="Open the Claude Code session that created this task (parent_session in task.yaml): focus its herdr pane, or resume it in its herdr tab, created if there is none, if it has no pane" hidden>parent</button><button type="button" id="doc-open" class="doc-session-button" title="Open the Claude Code session of this task (session in task.yaml): focus its herdr pane, resume it in the task's herdr tab, created if there is none, if it has no pane, or start a new session if the task has none" hidden>open</button><span id="doc-name"></span><button type="button" id="doc-close" title="Close the panel (Esc)" aria-label="Close the panel">×</button></div>
 <div id="doc-task-status" hidden><span id="doc-task-status-value" title="status in task.yaml"></span><div id="doc-task-status-detail" title="status_detail in task.yaml"></div></div>
 <select id="doc-select" aria-label="Document" autocomplete="off" hidden></select>
 <div id="doc-status" role="status" aria-live="polite" hidden></div>
@@ -2555,9 +2555,9 @@ const sessionButtons = [
 
 (() => {
   // Clicking an open button focuses the herdr pane of the task's Claude Code session, resumes
-  // the session in a new tab when it has no pane, or starts a new session when the task has
+  // the session in the task's tab when it has no pane, or starts a new session when the task has
   // none. Clicking a parent button focuses the herdr pane of the session that created the
-  // task (parent_session), or resumes it in a new tab when it has no pane. The parent button
+  // task (parent_session), or resumes it in its tab when it has no pane. The parent button
   // of a task without parent_session is disabled by the server. A button can't
   // be clicked again until the result comes back, so that a double click doesn't open two
   // tabs: data-pending marks it while it waits. A tab already reviewing the pull request

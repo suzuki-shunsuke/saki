@@ -56,6 +56,17 @@ type taskTabCase struct {
 func taskTabFoundCases() []taskTabCase {
 	return []taskTabCase{
 		{
+			// A pane running another session, such as that after /clear, is focused when no
+			// pane in the tab may run the session.
+			name:        "another session",
+			task:        "one",
+			pane:        "w1:p1",
+			herdr:       &fakeHerdr{agents: taskTabAgents()[:3], tabs: taskTabs()},
+			want:        focusResult{Result: "focused", Message: "Focused the pane in the tab task one, which runs another session"},
+			wantCalls:   []string{"tab list"},
+			wantFocused: []string{"w1:p2"},
+		},
+		{
 			// The first pane herdr lists among the task's tabs wins.
 			name:        "found",
 			task:        "one",
@@ -108,22 +119,23 @@ func taskTabFoundCases() []taskTabCase {
 func taskTabNotFoundCases() []taskTabCase {
 	return []taskTabCase{
 		{
-			// A pane of another session and a pane without Claude Code aren't focused.
-			name:      "no Claude Code pane of an unknown session in the tab",
+			// A pane without Claude Code isn't focused. The tabs have no pane any more when
+			// they're looked for again, so a tab is created.
+			name:      "no Claude Code pane in the tab",
 			task:      "one",
 			pane:      "w1:p1",
-			herdr:     &fakeHerdr{agents: slices.Concat(taskTabAgents()[:3], noPaneAgents()), tabs: taskTabs()},
+			herdr:     &fakeHerdr{agents: slices.Concat(taskTabAgents()[1:3], noPaneAgents()), tabs: taskTabs()},
 			want:      focusResult{Result: "resumed", Message: "Resumed the session of one in a new tab"},
-			wantCalls: []string{"tab list", "pane get w1:p1", "tab create w1 /work/last task one", "agent start w1:p9"},
+			wantCalls: []string{"tab list", "tab list", "pane list", "pane get w1:p1", "tab create w1 /work/last task one", "agent start w1:p9"},
 		},
 		{
-			// The tabs aren't listed when herdr knows the session of every Claude Code pane.
-			name:      "no Claude Code pane of an unknown session",
+			// The tabs aren't listed to look for Claude Code when it runs nowhere.
+			name:      "no Claude Code pane",
 			task:      "one",
 			pane:      "w1:p1",
-			herdr:     &fakeHerdr{agents: taskTabAgents()[:1], tabs: taskTabs()},
+			herdr:     &fakeHerdr{agents: taskTabAgents()[2:3], tabs: taskTabs()[:1]},
 			want:      focusResult{Result: "resumed", Message: "Resumed the session of one in a new tab"},
-			wantCalls: []string{"pane get w1:p1", "tab create w1 /work/last task one", "agent start w1:p9"},
+			wantCalls: []string{"tab list", "pane get w1:p1", "tab create w1 /work/last task one", "agent start w1:p9"},
 		},
 		{
 			name:      "the label differs",
@@ -131,7 +143,7 @@ func taskTabNotFoundCases() []taskTabCase {
 			pane:      "w1:p1",
 			herdr:     &fakeHerdr{agents: taskTabAgents(), tabs: taskTabs()[:1]},
 			want:      focusResult{Result: "resumed", Message: "Resumed the session of one in a new tab"},
-			wantCalls: []string{"tab list", "pane get w1:p1", "tab create w1 /work/last task one", "agent start w1:p9"},
+			wantCalls: []string{"tab list", "tab list", "pane get w1:p1", "tab create w1 /work/last task one", "agent start w1:p9"},
 		},
 		{
 			// A review of pr-review with the URL of a pull request isn't looked for by the tab
@@ -151,12 +163,12 @@ func taskTabNotFoundCases() []taskTabCase {
 			pane:      "w1:p1",
 			herdr:     &fakeHerdr{agents: taskTabAgents(), tabs: taskTabs()[:5]},
 			want:      focusResult{Result: "resumed", Message: "Resumed the session of review_nourl in a new tab"},
-			wantCalls: []string{"tab list", "pane get w1:p1", "tab create w1 /work/last task review_nourl", "agent start w1:p9"},
+			wantCalls: []string{"tab list", "tab list", "pane get w1:p1", "tab create w1 /work/last task review_nourl", "agent start w1:p9"},
 		},
 		{
 			name:      "outside herdr",
 			task:      "one",
-			herdr:     &fakeHerdr{agents: taskTabAgents()[:3], tabs: taskTabs()},
+			herdr:     &fakeHerdr{agents: taskTabAgents()[1:3], tabs: taskTabs()},
 			want:      focusResult{Result: "outside_herdr", Message: "saki serve isn't running in a herdr pane"},
 			wantCalls: []string{"tab list"},
 		},
@@ -301,7 +313,7 @@ func TestOpenTaskTabWhileResuming(t *testing.T) {
 	t.Parallel()
 	release := make(chan struct{})
 	f := &fakeHerdr{
-		agents:       taskTabAgents()[:3],
+		agents:       taskTabAgents()[1:3],
 		tabs:         taskTabs(),
 		startRelease: release,
 	}

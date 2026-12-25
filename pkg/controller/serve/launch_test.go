@@ -587,7 +587,7 @@ func TestOpenStartsNewSession(t *testing.T) {
 				t.Errorf("response (-want +got):\n%s", diff)
 			}
 			wantCalls := []string{
-				"tab list",
+				"tab list", "tab list",
 				"pane get w1:p1",
 				"tab create w1 /repo/saki task " + tt.task,
 				"agent start w1:p9", "agent start w1:p9",

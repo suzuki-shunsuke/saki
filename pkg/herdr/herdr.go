@@ -66,7 +66,7 @@ type Workspace struct {
 	Label string
 }
 
-// Pane is where a herdr pane is.
+// Pane is a herdr pane.
 type Pane struct {
 	PaneID      string
 	TabID       string
@@ -74,6 +74,12 @@ type Pane struct {
 	// Focused is true when the pane is the one in front in herdr: its workspace, its tab, and
 	// the pane in the tab are all active.
 	Focused bool
+	// Dir is the current directory of what runs in the pane.
+	Dir string
+	// Agent is the kind of the agent in the pane, such as "claude", or empty.
+	Agent string
+	// SessionID is the agent's session ID, empty unless an integration reported it.
+	SessionID string
 }
 
 // Error is an error herdr returned.
@@ -281,7 +287,35 @@ func (c *Client) ClosePane(ctx context.Context, paneID string) error {
 	return err
 }
 
-// GetPane returns where the pane is.
+// paneJSON is a pane in herdr's output.
+type paneJSON struct {
+	PaneID        string `json:"pane_id"`
+	TabID         string `json:"tab_id"`
+	WorkspaceID   string `json:"workspace_id"`
+	Focused       bool   `json:"focused"`
+	Cwd           string `json:"cwd"`
+	ForegroundCwd string `json:"foreground_cwd"`
+	Agent         string `json:"agent"`
+	AgentSession  *struct {
+		Value string `json:"value"`
+	} `json:"agent_session"`
+}
+
+func (p *paneJSON) pane() Pane {
+	pane := Pane{
+		PaneID: p.PaneID, TabID: p.TabID, WorkspaceID: p.WorkspaceID, Focused: p.Focused,
+		Dir: p.ForegroundCwd, Agent: p.Agent,
+	}
+	if pane.Dir == "" {
+		pane.Dir = p.Cwd
+	}
+	if p.AgentSession != nil {
+		pane.SessionID = p.AgentSession.Value
+	}
+	return pane
+}
+
+// GetPane returns the pane.
 func (c *Client) GetPane(ctx context.Context, paneID string) (*Pane, error) {
 	out, err := c.run(ctx, c.timeout, "pane", "get", paneID)
 	if err != nil {
@@ -289,22 +323,95 @@ func (c *Client) GetPane(ctx context.Context, paneID string) (*Pane, error) {
 	}
 	var v struct {
 		Result struct {
-			Pane struct {
-				PaneID      string `json:"pane_id"`
-				TabID       string `json:"tab_id"`
-				WorkspaceID string `json:"workspace_id"`
-				Focused     bool   `json:"focused"`
-			} `json:"pane"`
+			Pane paneJSON `json:"pane"`
 		} `json:"result"`
 	}
 	if err := json.Unmarshal(out, &v); err != nil {
 		return nil, fmt.Errorf("parse the output of herdr pane get: %w", err)
 	}
-	p := v.Result.Pane
+	p := v.Result.Pane.pane()
 	if p.WorkspaceID == "" || p.TabID == "" {
 		return nil, errNoWorkspace
 	}
-	return &Pane{PaneID: p.PaneID, TabID: p.TabID, WorkspaceID: p.WorkspaceID, Focused: p.Focused}, nil
+	return &p, nil
+}
+
+// ListPanes returns the panes of all workspaces, in herdr's order.
+func (c *Client) ListPanes(ctx context.Context) ([]Pane, error) {
+	out, err := c.run(ctx, c.timeout, "pane", "list")
+	if err != nil {
+		return nil, err
+	}
+	var v struct {
+		Result struct {
+			Panes []paneJSON `json:"panes"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(out, &v); err != nil {
+		return nil, fmt.Errorf("parse the output of herdr pane list: %w", err)
+	}
+	panes := make([]Pane, 0, len(v.Result.Panes))
+	for i := range v.Result.Panes {
+		panes = append(panes, v.Result.Panes[i].pane())
+	}
+	return panes, nil
+}
+
+// AtPrompt reports whether the pane's shell waits at its prompt: the shell itself is in the
+// foreground, not a command it runs. Input may be left at the prompt (see ClearInput).
+func (c *Client) AtPrompt(ctx context.Context, paneID string) (bool, error) {
+	out, err := c.run(ctx, c.timeout, "pane", "process-info", "--pane", paneID)
+	if err != nil {
+		return false, err
+	}
+	var v struct {
+		Result struct {
+			ProcessInfo struct {
+				ShellPID                 int `json:"shell_pid"`
+				ForegroundProcessGroupID int `json:"foreground_process_group_id"`
+			} `json:"process_info"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(out, &v); err != nil {
+		return false, fmt.Errorf("parse the output of herdr pane process-info: %w", err)
+	}
+	info := v.Result.ProcessInfo
+	return info.ShellPID != 0 && info.ShellPID == info.ForegroundProcessGroupID, nil
+}
+
+// ClearInput discards the input left at the prompt of the pane's shell with Ctrl-C. What
+// RunInPane and StartAgent type is appended to the input otherwise.
+func (c *Client) ClearInput(ctx context.Context, paneID string) error {
+	_, err := c.run(ctx, c.timeout, "pane", "send-keys", paneID, "ctrl+c")
+	return err
+}
+
+// RunInPane types the command line into the pane's shell and runs it. The shell interprets it,
+// so the caller must quote the values in it.
+func (c *Client) RunInPane(ctx context.Context, paneID, command string) error {
+	_, err := c.run(ctx, c.timeout, "pane", "run", paneID, command)
+	return err
+}
+
+// SplitPane creates a pane whose shell starts in cwd on the right of the pane, in the same tab,
+// brings it to the front, and returns it.
+func (c *Client) SplitPane(ctx context.Context, paneID, cwd string) (string, error) {
+	out, err := c.run(ctx, c.timeout, "pane", "split", paneID, "--direction", "right", "--cwd", cwd, "--focus")
+	if err != nil {
+		return "", err
+	}
+	var v struct {
+		Result struct {
+			Pane paneJSON `json:"pane"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(out, &v); err != nil {
+		return "", fmt.Errorf("parse the output of herdr pane split: %w", err)
+	}
+	if v.Result.Pane.PaneID == "" {
+		return "", errNoSplitPane
+	}
+	return v.Result.Pane.PaneID, nil
 }
 
 // MovePaneToNewTab moves the pane to a new tab labeled label in the workspace. With focus, the
@@ -425,6 +532,7 @@ func (c *Client) movePane(ctx context.Context, paneID string, focus bool, dest .
 var (
 	errNoWorkspace = errors.New("herdr pane get returned no workspace")
 	errNoPane      = errors.New("herdr tab create returned no pane")
+	errNoSplitPane = errors.New("herdr pane split returned no pane")
 	// errNoWorkspaceTab is returned when herdr workspace create returns no tab or pane.
 	errNoWorkspaceTab = errors.New("herdr workspace create returned no tab or pane")
 	errNotMoved       = errors.New("the pane wasn't moved")

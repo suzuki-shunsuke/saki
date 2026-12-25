@@ -65,7 +65,7 @@ func TestParent(t *testing.T) { //nolint:funlen,cyclop // one table of cases
 			task:   "draft",
 			agents: noPaneAgents(),
 			want:   focusResult{Result: "resumed", Message: "Resumed the session of src in a new tab"},
-			calls:  []string{"pane get w1:p1", "tab create w1 /work/last task src", "agent start w1:p9"},
+			calls:  []string{"tab list", "tab list", "pane get w1:p1", "tab create w1 /work/last task src", "agent start w1:p9"},
 		},
 		{
 			// A Claude Code pane whose session herdr doesn't know in the original task's tab is
@@ -92,6 +92,7 @@ func TestParent(t *testing.T) { //nolint:funlen,cyclop // one table of cases
 			task:   "self",
 			agents: noPaneAgents(),
 			want:   focusResult{Result: "no_record", Message: "No record of the session " + noRecordSession + " of src"},
+			calls:  []string{"tab list"},
 		},
 		{
 			// The hint to empty session isn't given: it would empty the original task's session.
@@ -103,6 +104,7 @@ func TestParent(t *testing.T) { //nolint:funlen,cyclop // one table of cases
 			task:   "draft",
 			agents: noPaneAgents(),
 			want:   focusResult{Result: "no_record", Message: "No record of the session " + noRecordSession + " of src"},
+			calls:  []string{"tab list"},
 		},
 		{
 			// The session that created the task works on it: it's opened as the task's open
@@ -115,6 +117,7 @@ func TestParent(t *testing.T) { //nolint:funlen,cyclop // one table of cases
 				Result:  "no_record",
 				Message: "No record of the session " + noRecordSession + " of self. Run 'saki task set-session --tasks-dir <tasks> --clear self' to start a new session with the open button",
 			},
+			calls: []string{"tab list"},
 		},
 		{
 			name:    "the pane of the session alone",
@@ -134,7 +137,7 @@ func TestParent(t *testing.T) { //nolint:funlen,cyclop // one table of cases
 			agents: []herdr.Agent{{PaneID: "w1:p3", Kind: "claude", TabID: "w1:t3"}},
 			tabs:   []herdr.Tab{{TabID: "w1:t3", Label: "task draft", WorkspaceID: "w1"}},
 			want:   focusResult{Result: "resumed", Message: "Resumed the parent session of draft in a new tab"},
-			calls:  []string{"pane get w1:p1", "tab create w1 /work/last parent draft", "agent start w1:p9"},
+			calls:  []string{"tab list", "tab list", "pane get w1:p1", "tab create w1 /work/last parent draft", "agent start w1:p9"},
 		},
 		{
 			name:   "the session alone can't be resumed",
@@ -142,6 +145,7 @@ func TestParent(t *testing.T) { //nolint:funlen,cyclop // one table of cases
 			task:   "draft",
 			agents: noPaneAgents(),
 			want:   focusResult{Result: "no_record", Message: "No record of the parent session " + noRecordSession + " of draft"},
+			calls:  []string{"tab list"},
 		},
 		{
 			name:   "the session alone has an invalid ID",
@@ -149,6 +153,7 @@ func TestParent(t *testing.T) { //nolint:funlen,cyclop // one table of cases
 			task:   "draft",
 			agents: noPaneAgents(),
 			want:   focusResult{Result: "invalid_session", Message: "The parent session ID of draft is invalid: x; rm -rf ~"},
+			calls:  []string{"tab list"},
 		},
 		{
 			name:         "the session alone outside herdr",
@@ -157,6 +162,7 @@ func TestParent(t *testing.T) { //nolint:funlen,cyclop // one table of cases
 			agents:       noPaneAgents(),
 			outsideHerdr: true,
 			want:         focusResult{Result: "outside_herdr", Message: "saki serve isn't running in a herdr pane"},
+			calls:        []string{"tab list"},
 		},
 		{
 			name:       "without a launcher",
