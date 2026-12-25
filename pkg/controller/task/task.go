@@ -152,6 +152,11 @@ func (c *Controller) Create(ctx context.Context, in *CreateInput, assignee func(
 			return fmt.Errorf("create the task %s: %w", in.ID, err)
 		}
 		fmt.Fprintf(c.stdout, "created %s\n", filepath.Join(dir, task.FileName))
+		if t.Type != task.TypeProject {
+			// A project has no draft, so a project created to be started later in another
+			// session can't be told from one this session goes on to work on.
+			c.reportGuide(in.ID, "", task.Guide(t.Type, t.Status))
+		}
 		c.afterWrite(in.ID, nil, t)
 		return nil
 	})
@@ -403,6 +408,15 @@ func (c *Controller) SetSession(in *SetSessionInput) error {
 	})
 }
 
+// reportGuide tells the file of dev-flow holding the steps of the task's stage, when it
+// changed from old to path.
+func (c *Controller) reportGuide(id, old, path string) {
+	if path == "" || path == old {
+		return
+	}
+	fmt.Fprintf(c.stdout, "If you work on %s in this session, its steps are now in %s of dev-flow. Unless you have read it, run: saki skill show dev-flow %s\n", id, path, path)
+}
+
 // set sets the scalar key of a task. precondition, if not nil, checks the task read holding
 // the lock before anything is written.
 func (c *Controller) set(ctx context.Context, in *SetInput, precondition func(t *task.Task) error) error {
@@ -427,6 +441,7 @@ func (c *Controller) set(ctx context.Context, in *SetInput, precondition func(t 
 		if err != nil || after == nil {
 			return err
 		}
+		c.reportGuide(in.ID, task.Guide(f.Task.Type, f.Task.Status), task.Guide(after.Type, after.Status))
 		c.afterWrite(in.ID, f.Task, after)
 		return nil
 	})

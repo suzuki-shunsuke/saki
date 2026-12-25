@@ -36,6 +36,9 @@ const (
 // notifySection is the section of dev-flow and pr-review a notified session follows.
 const notifySection = "When Notified of a Pull Request Event"
 
+// notifyGuide is the file of dev-flow holding notifySection.
+const notifyGuide = "topics/pr-event.md"
+
 // The events of a pull request.
 const (
 	eventUpdated       = "updated"
@@ -317,7 +320,7 @@ func notifyPrompt(tasksDir string, ev *prEvent, tasks []*task.Task) string {
 func eventsPrompt(tasksDir string, events []*eventItem, tasks []*task.Task) string {
 	refs := make([]string, len(tasks))
 	for i, t := range tasks {
-		flow := "dev-flow"
+		flow := "dev-flow " + notifyGuide
 		if t.Type == task.TypePRReview {
 			flow = "pr-review"
 		}

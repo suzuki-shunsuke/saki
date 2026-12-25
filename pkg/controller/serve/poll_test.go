@@ -244,7 +244,7 @@ func (e *pollEnv) prompt(events string) string {
 func (e *pollEnv) promptTo(events string, dirs ...string) string {
 	refs := make([]string, len(dirs))
 	for i, d := range dirs {
-		refs[i] = filepath.Join(e.tasksDir, d) + " (`saki skill show dev-flow`)"
+		refs[i] = filepath.Join(e.tasksDir, d) + " (`saki skill show dev-flow topics/pr-event.md`)"
 	}
 	return "w1:p1: saki serve: pull request event: " + events +
 		`. For each of these tasks, follow "When Notified of a Pull Request Event" in its flow: ` +

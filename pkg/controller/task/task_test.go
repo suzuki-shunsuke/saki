@@ -158,6 +158,70 @@ func TestController_Create_defaultStatus(t *testing.T) {
 	}
 }
 
+// guideLine is the line telling the file of dev-flow, spelled out to pin the text the
+// specification gives.
+func guideLine(path string) string {
+	return "If you work on foo in this session, its steps are now in " + path +
+		" of dev-flow. Unless you have read it, run: saki skill show dev-flow " + path + "\n"
+}
+
+func TestController_Create_guide(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		typ, status, want string
+	}{
+		{typ: "implementation", status: "agent-overview", want: guideLine("steps/overview.md")},
+		{typ: "implementation", status: "agent-design", want: guideLine("steps/design.md")},
+		{typ: "investigation", status: "agent-overview", want: guideLine("steps/investigation.md")},
+		{typ: "implementation"},
+		{typ: "investigation"},
+		{typ: "project"},
+		{typ: "pr-review"},
+		{typ: "item"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.typ+" "+tt.status, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, "")
+			in := &ctrl.CreateInput{ID: "foo", Description: "d", Type: tt.typ, Status: tt.status}
+			if err := f.ctrl.Create(t.Context(), in, func(context.Context) (string, error) { return "a", nil }); err != nil {
+				t.Fatal(err)
+			}
+			want := "created " + f.path + "\n" + tt.want
+			if diff := cmp.Diff(want, f.stdout.String()); diff != "" {
+				t.Errorf("stdout (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestController_Set_guide(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, from, to, want string
+	}{
+		{name: "the stage changes", from: "human-overview", to: "agent-design", want: guideLine("steps/design.md")},
+		{name: "only the turn changes", from: "agent-overview", to: "human-overview"},
+		{name: "the status doesn't change", from: "agent-impl", to: "agent-impl"},
+		{name: "to pending", from: "agent-impl", to: "pending"},
+		{name: "back from pending", from: "pending", to: "agent-impl", want: guideLine("steps/implement.md")},
+		{name: "done", from: "human-close", to: "done", want: guideLine("steps/cleanup.md")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, strings.Replace(baseYAML, "status: draft", "status: "+tt.from, 1))
+			if err := f.ctrl.Set(&ctrl.SetInput{ID: "foo", Key: "status", Value: tt.to}); err != nil {
+				t.Fatal(err)
+			}
+			_, got, _ := strings.Cut(f.stdout.String(), "\n")
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("stdout after the first line (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 // A review of pr-review can be a draft, though it isn't the default.
 func TestController_Create_draftReview(t *testing.T) {
 	t.Parallel()
@@ -268,9 +332,11 @@ func TestController_Set(t *testing.T) {
 		t.Errorf("task.yaml (-want +got):\n%s", diff)
 	}
 	wantOut := `set status of foo to "agent-impl"
+If you work on foo in this session, its steps are now in steps/implement.md of dev-flow. Unless you have read it, run: saki skill show dev-flow steps/implement.md
 set description of foo to "a: b"
 set type of foo to "project"
 set status of foo to "in-progress"
+If you work on foo in this session, its steps are now in topics/project.md of dev-flow. Unless you have read it, run: saki skill show dev-flow topics/project.md
 `
 	if diff := cmp.Diff(wantOut, f.stdout.String()); diff != "" {
 		t.Errorf("stdout (-want +got):\n%s", diff)
