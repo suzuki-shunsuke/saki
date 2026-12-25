@@ -8,7 +8,7 @@ Follow this file when you have an agent review a design (Behaviour and Implement
 
 A round is one whole review by a new subagent, followed by checks of the fixes by the same subagent. Checking is much cheaper than a new subagent, which reads everything again, but a new subagent finds what the earlier ones missed. So use the same subagent to check fixes, and a new one to look at the whole again after important fixes.
 
-1. Have a new subagent review the whole: the documents, the pull request, or the diff if only a change of the pull request is reviewed. Don't tell it the comments of the earlier rounds
+1. Have a new subagent review the whole: the documents, the pull request, or the diff if only a change of the pull request is reviewed. Don't tell it the comments of the earlier rounds. If it may read details.md, tell it not to read the section `Agent Reviews`, which has them (see "Recording the Rounds")
 1. Decide whether to accept each comment. If there is no comment that needs fixing, or you accept none, finish
 1. Fix the accepted comments, and have the same subagent check the fixes and what they affect. Tell it what you fixed, and which comments you rejected and why. If it reports remaining or new comments, handle them and have it check again, until none remain
 1. Look at all the comments accepted in the round, including those raised while checking
@@ -41,7 +41,7 @@ Decide it yourself for each comment you accept. When in doubt, it's major.
 
 ### Recording the Rounds
 
-Record each round in details.md: the model of the subagent, whether each comment was accepted or rejected and why, whether each accepted comment is major or minor, and the results of the checks.
+Record each round in details.md, in a section `Agent Reviews` with nothing else in it, so that a new subagent can skip it: the model of the subagent, whether each comment was accepted or rejected and why, whether each accepted comment is major or minor, and the results of the checks.
 
 ## Review Rules
 
