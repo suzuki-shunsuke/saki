@@ -38,13 +38,14 @@ const (
 	KeyRepositories  = "repositories"
 	KeyIssues        = "issues"
 	KeyPullRequests  = "pull_requests"
+	KeyWorktrees     = "worktrees"
 )
 
 // Keys are the keys of task.yaml, in the order a new task.yaml has them.
 var Keys = []string{ //nolint:gochecknoglobals
 	KeyName, KeyDescription, KeyType, KeyStatus, KeyStatusDetail, KeyDueDate, KeyTags, KeyAssignees, KeySession, KeyParentSession,
 	KeyParent, KeyDerivedFrom, KeyDerivedTasks,
-	KeyRepositories, KeyIssues, KeyPullRequests,
+	KeyRepositories, KeyIssues, KeyPullRequests, KeyWorktrees,
 }
 
 // The types of tasks other than TypePRReview and TypeProject.
@@ -137,6 +138,16 @@ func Statuses(typ string) ([]string, bool) {
 		slices.Sort(all)
 		return slices.Compact(all), false
 	}
+}
+
+// Finished reports whether status means that a task of the type typ is finished: completed or
+// cancelled for a project and an item, and done or cancel for the others.
+func Finished(typ, status string) bool {
+	switch typ {
+	case TypeProject, TypeItem:
+		return status == ProjectCompleted || status == ProjectCancelled
+	}
+	return status == statusDone || status == statusCancel
 }
 
 // DefaultStatus returns the status of a new task of the type typ.
@@ -267,7 +278,7 @@ func normalize(t *Task) *Task {
 	c.Dir = ""
 	c.UpdatedAt = time.Time{}
 	for _, p := range []*[]string{
-		&c.Tags, &c.Assignees, &c.DerivedTasks, &c.Repositories, &c.Issues, &c.PullRequests,
+		&c.Tags, &c.Assignees, &c.DerivedTasks, &c.Repositories, &c.Issues, &c.PullRequests, &c.Worktrees,
 	} {
 		if len(*p) == 0 {
 			*p = nil
@@ -285,6 +296,7 @@ func clone(t *Task) *Task {
 	c.Repositories = slices.Clone(t.Repositories)
 	c.Issues = slices.Clone(t.Issues)
 	c.PullRequests = slices.Clone(t.PullRequests)
+	c.Worktrees = slices.Clone(t.Worktrees)
 	return &c
 }
 
@@ -348,6 +360,8 @@ func listField(t *Task, key string) (*[]string, bool) {
 		return &t.Issues, true
 	case KeyPullRequests:
 		return &t.PullRequests, true
+	case KeyWorktrees:
+		return &t.Worktrees, true
 	default:
 		return nil, false
 	}

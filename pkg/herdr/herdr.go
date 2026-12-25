@@ -239,6 +239,30 @@ func (c *Client) TabLabel(ctx context.Context, tabID string) (string, error) {
 	return v.Result.Tab.Label, nil
 }
 
+// ErrInterrupted is returned by ClosePane when it was stopped before herdr answered, not by
+// its own timeout: the context was cancelled, or a signal killed herdr. It happens when the
+// pane being closed is the one the command runs in, so the pane may have been closed.
+var ErrInterrupted = errors.New("interrupted while closing the pane")
+
+// ClosePane closes the pane, and its tab when the tab has no other pane. The processes in the
+// pane are stopped, including this one when it runs in the pane.
+func (c *Client) ClosePane(ctx context.Context, paneID string) error {
+	tctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	// The limit of run is longer than the timeout of tctx, so that tctx tells whether herdr was
+	// killed by the timeout.
+	_, err := c.run(tctx, 2*c.timeout, "pane", "close", paneID) //nolint:mnd
+	if err == nil {
+		return nil
+	}
+	var exitErr *exec.ExitError
+	killed := tctx.Err() == nil && errors.As(err, &exitErr) && exitErr.ExitCode() == -1
+	if ctx.Err() != nil || killed {
+		return fmt.Errorf("%w: %w", ErrInterrupted, err)
+	}
+	return err
+}
+
 // GetPane returns where the pane is.
 func (c *Client) GetPane(ctx context.Context, paneID string) (*Pane, error) {
 	out, err := c.run(ctx, c.timeout, "pane", "get", paneID)

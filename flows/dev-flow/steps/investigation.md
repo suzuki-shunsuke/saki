@@ -10,6 +10,7 @@ Separating investigation from implementation lets the human approve the investig
 
 - Set `type` in task.yaml to `investigation`, and generate the document from `saki skill show dev-flow templates/investigation.md`
 - Do not change code or create pull requests. Even if you write code experimentally for verification, do not turn it into a pull request
+- If you create a git worktree for the investigation, record it (see "Recording the Worktree" in steps/implement.md), so that it's removed when the task is cleaned up
 - Even if What becomes clear during the investigation, do not proceed directly to implementation. Have the human approve the conclusion, and create an implementation task
 
 ## 1. Settle the Investigation's Direction (Human Approves)

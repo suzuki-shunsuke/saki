@@ -354,12 +354,36 @@ repositories:
   - "https://github.com/o/r"
 issues: []
 pull_requests: []
+worktrees: []
 `
 	if diff := cmp.Diff(want, readTaskYAML(t, dir)); diff != "" {
 		t.Errorf("task.yaml (-want +got):\n%s", diff)
 	}
 	if err := task.Create(dir, tk); err == nil {
 		t.Error("no error when task.yaml exists")
+	}
+}
+
+func TestFinished(t *testing.T) {
+	t.Parallel()
+	finished := map[string][]string{
+		task.TypeImplementation: {"cancel", "done"},
+		task.TypeInvestigation:  {"cancel", "done"},
+		task.TypePRReview:       {"cancel", "done"},
+		task.TypeProject:        {"completed", "cancelled"},
+		task.TypeItem:           {"completed", "cancelled"},
+	}
+	for typ, want := range finished {
+		statuses, _ := task.Statuses(typ)
+		var got []string
+		for _, s := range statuses {
+			if task.Finished(typ, s) {
+				got = append(got, s)
+			}
+		}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("%s (-want +got):\n%s", typ, diff)
+		}
 	}
 }
 

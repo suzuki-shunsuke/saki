@@ -9,7 +9,7 @@ If the task is a parent task split into sub tasks, follow `topics/sub-tasks.md` 
 1. Have an agent review the pull request, and repeat until it converges
 1. Write the PR Explanation (see "PR Explanation Format" in topics/pr-explanation.md). It is a document for humans, so write it against the code as it stands after review has finished changing it
 
-Create a dedicated git worktree for implementation, and record its path in details.md (see "Recording the Worktree"). Don't delete it when the pull request is merged: it is removed when the task is cleaned up (see "Cleaning Up a Finished Task" in steps/cleanup.md).
+Create a dedicated git worktree for implementation, and record its path in `worktrees` of task.yaml (see "Recording the Worktree"). Don't delete it when the pull request is merged: it is removed when the task is cleaned up (see "Cleaning Up a Finished Task" in steps/cleanup.md).
 
 At this stage, follow these rules.
 
@@ -20,8 +20,8 @@ At this stage, follow these rules.
 
 ## Recording the Worktree
 
-- When you create a worktree for the task (step 3 of Steps, or when recreating one on resuming a task), record its absolute path in details.md, so that `git -C <path>` points at the same worktree whatever the current directory is
-- If a task creates more than one worktree (in several repositories, or recreated on resuming), record each of them
+- When you create a worktree for the task (step 3 of Steps, when recreating one on resuming a task, or for an experiment of an investigation task), record its absolute path in `worktrees` of task.yaml at once with `saki task add <task id> worktrees <path>`. If a task creates more than one worktree, record each of them
+- `saki task cleanup` removes the worktrees recorded there (see "Cleaning Up a Finished Task" in steps/cleanup.md), so don't record one you didn't create for the task, such as the human's
 
 ## Next
 

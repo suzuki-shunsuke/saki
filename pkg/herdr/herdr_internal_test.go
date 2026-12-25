@@ -1,6 +1,7 @@
 package herdr
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -245,6 +246,46 @@ echo '{"result":{"pane":{"agent":"claude","focused":true,"pane_id":"w5:pCY","tab
 	}
 	if diff := cmp.Diff(&Pane{PaneID: "w5:pCY", TabID: "w5:t8N", WorkspaceID: "w5", Focused: true}, p); diff != "" {
 		t.Errorf("GetPane() (-want +got):\n%s", diff)
+	}
+}
+
+func TestClientClosePane(t *testing.T) {
+	t.Parallel()
+	c := fakeHerdr(t, `[ "$*" = "pane close w1:p1" ] || exit 9`)
+	if err := c.ClosePane(t.Context(), "w1:p1"); err != nil {
+		t.Errorf("ClosePane() = %v", err)
+	}
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	tests := []struct {
+		name        string
+		script      string
+		ctx         context.Context //nolint:containedctx
+		timeout     time.Duration
+		interrupted bool
+	}{
+		{name: "herdr's error", script: `echo '{"error":{"code":"pane_not_found","message":"not found"}}' >&2; exit 1`, ctx: t.Context(), timeout: fakeTimeout},
+		{name: "the timeout", script: "exec sleep 60", ctx: t.Context(), timeout: 100 * time.Millisecond},
+		{name: "herdr is killed", script: "kill -HUP $$; exec sleep 60", ctx: t.Context(), timeout: fakeTimeout, interrupted: true},
+		{name: "the context is cancelled", script: "exit 0", ctx: cancelled, timeout: fakeTimeout, interrupted: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			c := fakeHerdr(t, tt.script)
+			c.timeout = tt.timeout
+			err := c.ClosePane(tt.ctx, "w1:p1")
+			if err == nil {
+				t.Fatal("no error")
+			}
+			if got := errors.Is(err, ErrInterrupted); got != tt.interrupted {
+				t.Errorf("interrupted = %v, want %v: %v", got, tt.interrupted, err)
+			}
+		})
+	}
+	missing := &Client{command: filepath.Join(t.TempDir(), "herdr"), timeout: fakeTimeout}
+	if err := missing.ClosePane(t.Context(), "w1:p1"); err == nil || errors.Is(err, ErrInterrupted) {
+		t.Errorf("a missing herdr: %v", err)
 	}
 }
 

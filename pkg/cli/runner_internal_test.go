@@ -337,7 +337,7 @@ func TestNewCommand_task(t *testing.T) {
 		Tags: []string{}, Assignees: []string{"octocat"},
 		Session: "s1", ParentSession: "p1",
 		DerivedTasks: []string{}, Repositories: []string{}, Issues: []string{},
-		PullRequests: []string{"https://github.com/o/r/pull/1"}, Dir: "foo",
+		PullRequests: []string{"https://github.com/o/r/pull/1"}, Worktrees: []string{}, Dir: "foo",
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("task (-want +got):\n%s", diff)
@@ -345,6 +345,32 @@ func TestNewCommand_task(t *testing.T) {
 	// Without --tasks-dir, ./tasks is used, which doesn't exist in the test's directory.
 	if _, _, err := execute(t, []string{"task", "set", "foo", "status", "done"}, env); err == nil {
 		t.Error("no error without the tasks directory")
+	}
+}
+
+func TestNewCommand_taskCleanup(t *testing.T) {
+	t.Parallel()
+	tasksDir := filepath.Join(t.TempDir(), "tasks")
+	if err := os.Mkdir(tasksDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"SAKI_CACHE_DIR": t.TempDir()}
+	for _, args := range [][]string{
+		{"task", "create", "foo", "--tasks-dir", tasksDir, "--description", "d", "--status", "done"},
+		{"task", "add", "--tasks-dir", tasksDir, "foo", "worktrees", filepath.Join(tasksDir, "gone")},
+		// HERDR_PANE_ID isn't set, so no pane is closed.
+		{"task", "cleanup", "--tasks-dir", tasksDir, "foo", "--close-pane"},
+	} {
+		if _, out, err := execute(t, args, env); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+	}
+	got, err := task.ReadTask(filepath.Join(tasksDir, "foo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Worktrees) != 0 {
+		t.Errorf("worktrees after cleanup = %v", got.Worktrees)
 	}
 }
 

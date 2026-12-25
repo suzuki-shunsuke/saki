@@ -531,15 +531,28 @@ func (c *Controller) load(id string) (*task.File, error) {
 	return f, nil
 }
 
-func (c *Controller) updateList(id, key string, values []string, add bool) error {
+// checkListInput checks the input of Add or Remove before the task is read, and returns the
+// values without duplicates.
+func checkListInput(key string, values []string, add bool) ([]string, error) {
 	command := "remove"
 	if add {
 		command = "add"
 	}
 	if _, ok := task.ListField(&task.Task{}, key); !ok || key == task.KeyAssignees {
-		return errKey(key, command)
+		return nil, errKey(key, command)
 	}
 	values, err := listValues(key, values)
+	if err != nil {
+		return nil, err
+	}
+	if add && key == task.KeyWorktrees {
+		return worktreePaths(values)
+	}
+	return values, nil
+}
+
+func (c *Controller) updateList(id, key string, values []string, add bool) error {
+	values, err := checkListInput(key, values, add)
 	if err != nil {
 		return err
 	}
@@ -550,6 +563,9 @@ func (c *Controller) updateList(id, key string, values []string, add bool) error
 		}
 		newT := *f.Task
 		p, _ := task.ListField(&newT, key)
+		if !add && key == task.KeyWorktrees {
+			values = recordedPaths(*p, values)
+		}
 		list, done, skipped := updatedList(*p, values, add)
 		if len(done) > 0 {
 			*p = list
@@ -563,6 +579,34 @@ func (c *Controller) updateList(id, key string, values []string, add bool) error
 		}
 		return nil
 	})
+}
+
+// worktreePaths checks that the paths to add to worktrees are absolute, and returns them
+// cleaned, without duplicates.
+func worktreePaths(paths []string) ([]string, error) {
+	var out []string
+	for _, p := range paths {
+		if !filepath.IsAbs(p) {
+			return nil, fmt.Errorf("worktrees %q must be an absolute path", p)
+		}
+		if p = filepath.Clean(p); !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+// recordedPaths returns the paths to remove from worktrees as they're recorded in list: a path
+// not in list is cleaned, as add does.
+func recordedPaths(list, paths []string) []string {
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		if !slices.Contains(list, p) {
+			p = filepath.Clean(p)
+		}
+		out[i] = p
+	}
+	return out
 }
 
 // updatedList returns list with values added or removed, the values added or removed, and

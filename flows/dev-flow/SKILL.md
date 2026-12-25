@@ -187,6 +187,8 @@ issues:
   - https://github.com/aquaproj/aqua-registry/issues/64946
 pull_requests:
   - https://github.com/aquaproj/aqua-registry/pull/64947
+worktrees: # absolute paths of the git worktrees created for the task, removed when it's cleaned up (see "Recording the Worktree" in steps/implement.md)
+  - /src/github.com/aquaproj/aqua-registry+worktrees/aws-provider-v6
 ```
 
 - Don't change `assignees` after creating the task, even when you resume a task created by someone else, and don't add it to a task.yaml that has none. The human edits it to add or change the people in charge
@@ -233,12 +235,13 @@ A task is given by its task id, without `tasks/`. The tasks directory is `./task
 | Create task.yaml | `saki task create <task id> --description '<short description>' --type <type> --status <status> [--repository <URL>] [--tag <tag>] [--parent <id>] [--derived-from <id>] [--status-detail <text>] [--due-date <YYYY-MM-DD>]` |
 | Set a single value (`name`, `description`, `type`, `status`, `status_detail`, `due_date`, `parent`, `derived_from`) | `saki task set <task id> <key> <value>` |
 | Change `type` and `status` together | `saki task set <task id> type <type> --status <status>` |
-| Add to a list (`tags`, `derived_tasks`, `repositories`, `issues`, `pull_requests`) | `saki task add <task id> <key> <value>...` |
+| Add to a list (`tags`, `derived_tasks`, `repositories`, `issues`, `pull_requests`, `worktrees`) | `saki task add <task id> <key> <value>...` |
 | Remove from a list | `saki task remove <task id> <key> <value>...` |
 | Regenerate the Checklist and the `status` of a project and the projects above it (see "Updating the Project" in topics/project.md) | `saki task update-project <project id>` |
 | Set `session` to this session (see "Recording the Session" in steps/start.md) | `saki task set-session <task id>` |
 | Set `parent_session` to this session (not `parent`) | `saki task set-session --parent-session <task id>` |
 | Empty `session` | `saki task set-session --clear <task id>` |
+| Remove the worktrees of a finished task and close your pane (see steps/cleanup.md) | `saki task cleanup <task id> [--close-pane]` |
 
 - Quote values for the shell, e.g. the description in single quotes. Put `--` before the arguments when a value starts with `-`, e.g. `saki task set -- <task id> description '-x ...'`, or it is read as a flag
 - `status` must be one of the values of the task's type, and values with a control character, such as a tab or a line break, are rejected. If a command fails, fix the arguments as its error says; don't fall back to editing the file

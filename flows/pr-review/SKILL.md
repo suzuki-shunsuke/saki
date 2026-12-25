@@ -30,7 +30,7 @@ Work on each review in its own herdr pane. Decide this first: only the session i
     - `doing` otherwise (the review stopped in steps 1-4): determine the progress from which sections are filled in and the record in details.md, and continue from the next step. If README.md has no Reviewed Head yet, continue step 1. If it has one and the pull request's head is newer, first move to the new head: record the change in details.md, update the documents already written according to the diff (`git diff <reviewed head>..<new head>`), point the worktree and the code links at the new head, and update Reviewed Head. Then continue from the step where the review stopped. Don't use "When the Pull Request Is Updated", which is for reviews that finished step 4 and returns to step 5
     - `in-review` or `done`: compare the Reviewed Head recorded in the documents with the pull request's current head. If the pull request has been updated, follow "When the Pull Request Is Updated"; otherwise resume from step 5 of Steps
     - `pending` or `cancel`: ask the human whether to resume the review
-    - In any case, if the work needs the worktree and it no longer exists (it was removed by "Cleaning Up a Finished Review"), check out the Reviewed Head (the new head when following "When the Pull Request Is Updated") with git worktree again, and record its path in details.md (see "Recording the Worktree")
+    - In any case, if the work needs the worktree and it no longer exists (it was removed by "Cleaning Up a Finished Review"), check out the Reviewed Head (the new head when following "When the Pull Request Is Updated") with git worktree again, and record its path in `worktrees` of task.yaml (see "Recording the Worktree")
 
 ## Document Layout
 
@@ -85,6 +85,7 @@ saki task create <review id> --type pr-review \
 | `repositories` | `https://github.com/<owner>/<repo>` |
 | `issues` | the URLs of the issues the pull request closes (`closingIssuesReferences`), or empty |
 | `pull_requests` | `https://github.com/<owner>/<repo>/pull/<pr number>` |
+| `worktrees` | the worktrees created for the review (see "Recording the Worktree") |
 | `parent`, `derived_from`, `derived_tasks` | empty |
 
 `saki task create` sets `assignees` to a list of the one login `saki assignee` prints. This tells whose review a review is when tasks/ is shared with git. If the login can't be decided, it leaves `assignees` empty with a warning: tell the human in a sentence with the warning, and continue. Don't retry. Don't change `assignees` afterwards, even when you resume a review created by someone else, and don't add it to a task.yaml that has none. The human edits it to add or change the people in charge.
@@ -119,7 +120,7 @@ Once a review is `done` or `cancel` and nothing is left for the human, clean it 
     - Existing review comments and conversations (`gh pr view --comments`, `gh api repos/<owner>/<repo>/pulls/<number>/comments`)
     - CI results (`gh pr checks`)
 1. Collect the intent and history of the change from the pull request's description, linked issues, and related pull requests
-1. The diff alone does not show callers or surrounding context, so check out the pull request's head with git worktree and read the code. Record the worktree's path in details.md (see "Recording the Worktree")
+1. The diff alone does not show callers or surrounding context, so check out the pull request's head with git worktree and read the code. Record the worktree's path in `worktrees` of task.yaml (see "Recording the Worktree")
 1. Base everything written from here on on the head SHA at this point. Record it as Reviewed Head in README.md
 
 Record the collected information and its sources in details.md.
@@ -202,7 +203,7 @@ Write improvement ideas outside the pull request's purpose in Follow-ups, not in
 ## When the Pull Request Is Updated
 
 1. Set `status` to `doing`, and record in details.md that the update from the Reviewed Head to the new head started, so that a session resuming the review knows it stopped during the update (see "Starting the Flow")
-1. Check the diff from the Reviewed Head to the new head (`git diff <reviewed head>..<new head>` or GitHub's compare). If reading the code needs the worktree and it no longer exists, check out the new head with git worktree again and record its path in details.md (see "Recording the Worktree")
+1. Check the diff from the Reviewed Head to the new head (`git diff <reviewed head>..<new head>` or GitHub's compare). If reading the code needs the worktree and it no longer exists, check out the new head with git worktree again and record its path in `worktrees` of task.yaml (see "Recording the Worktree")
 1. Update README.md and pr-explanation.md according to the diff. Repoint code links to the new head's SHA
 1. Have an agent review the added diff under the same rules as step 4 of Steps. Also check whether existing Review Findings have been resolved, and update their status
 1. Update Reviewed Head to the new head, and record what changed and that the update finished in details.md
@@ -251,31 +252,23 @@ When a session that cleaned up is resumed (for example by `saki serve`'s open bu
 
 ### What to Do
 
-Do the following in this order.
-
-1. Remove every worktree whose path is recorded in details.md (see "Recording the Worktree"). Pass the worktree to `-C`, because tasks/ and the worktree are usually in different repositories and the command must work whatever the current directory is. Don't pass `--force`
-
-    ```sh
-    test -d <path> && git -C <path> worktree remove <path>
-    ```
-
-    - If the directory no longer exists (`test -d <path>` is false), skip that path. It doesn't count as a failure
-    - Don't remove worktrees that aren't recorded in details.md, such as those of reviews started before this rule: the agent didn't necessarily create them, and they may be the human's. Say nothing about them
-    - If any worktree can't be removed (git refuses because of uncommitted changes or untracked files, for example), don't go on to step 3 (don't close the pane). Record in details.md the worktrees removed so far, tell the human which worktree couldn't be removed and why, and wait. Don't pass `--force` or discard the changes on your own judgment. After handling the human's instruction, follow "When to Clean Up" again
-1. Record the cleanup in details.md: the date, the paths of the removed worktrees, and, if step 3 will close the pane, that the pane is closed. The human can't read your last message once the pane is closed, so the record is kept in the document
-1. Last, close your herdr pane. If the tab has no other pane, herdr closes the tab too; otherwise the tab stays. Closing the pane stops you, so put nothing after it
+1. If the review started before `worktrees` was added to task.yaml, details.md may have the path of a worktree created for the review which `worktrees` doesn't have. Add it with `saki task add <review id> worktrees <path>` if its directory still exists. Don't add a worktree that you only read or didn't create for the review (it may be the human's), or one that details.md records as removed or as kept by the human's decision
+1. Run the command. Put nothing after it: closing the pane stops you
 
     ```sh
-    herdr pane close "$HERDR_PANE_ID"
+    saki task cleanup <review id> --close-pane
     ```
 
-    - Only an agent whose prompt contains "This pane is dedicated to this task. Don't open another pane." closes its pane. An agent without that sentence, or without the environment variable `HERDR_PANE_ID` (running outside herdr), doesn't close any pane, and says nothing about it
-    - If `herdr` isn't found or returns an error and the pane isn't closed, you are still running: add to details.md that the pane wasn't closed, so that the record matches what happened, and tell the human in a sentence. Don't retry
+    - It removes the worktrees in `worktrees` of task.yaml without `--force`, records it in details.md, and closes your herdr pane. If the tab has no other pane, herdr closes the tab too. Branches aren't deleted. Don't do these by hand
+    - Give `--close-pane` only if your prompt contains "This pane is dedicated to this task. Don't open another pane.". Otherwise run it without the flag, and say nothing about the pane
+    - Give the tasks directory's absolute path with `--tasks-dir` when you have moved to another directory, such as a worktree
+1. If the command fails, the pane is still open. Tell the human the reason it printed, and wait. Don't retry, pass `--force`, or discard changes on your own judgment. When a worktree couldn't be removed, do as the human says, and then follow "When to Clean Up" again
+    - If the human says the changes can be discarded, remove the worktree yourself. The command treats it as already gone
+    - If the human wants to keep the worktree, record that in details.md, and remove it from `worktrees` with `saki task remove <review id> worktrees <path>`
 
 ### Recording the Worktree
 
-- When you create a worktree for the review (step 1 of Steps, or when recreating one on resuming the review), record its absolute path in details.md, so that `git -C <path>` points at the same worktree whatever the current directory is
-- If a review creates more than one worktree (recreated on resuming, for example), record each of them
+When you create a worktree for the review (step 1 of Steps, or when recreating one on resuming the review), record its absolute path in `worktrees` of task.yaml at once with `saki task add <review id> worktrees <path>`. `saki task cleanup` removes the worktrees recorded there, so don't record one you didn't create for the review.
 
 ## PR Explanation
 

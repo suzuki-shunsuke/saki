@@ -2,7 +2,7 @@
 
 This is a part of the instructions of dev-flow. "The core instructions" means what `saki skill show dev-flow` prints. If they aren't in your context, run that first, in a separate command.
 
-If the task is a sub task (its `parent` is a task which isn't a project), update the parent as `topics/sub-tasks.md` says before closing the pane.
+If the task is a sub task (its `parent` is a task which isn't a project), update the parent as `topics/sub-tasks.md` says before running the command below, which closes the pane.
 
 When a task is finished, remove its worktrees and close the herdr pane the session runs in, so that finished tasks don't pile up as panes and tabs in herdr and as worktrees on disk.
 This applies to implementation tasks, investigation tasks, and projects alike.
@@ -25,25 +25,16 @@ When a session that cleaned up is resumed (for example by `saki serve`'s open bu
 
 ## What to Do
 
-Do the following in this order.
-
-1. Remove every worktree whose path is recorded in details.md (see "Recording the Worktree" in steps/implement.md). Pass the worktree to `-C`, because tasks/ and the worktree are usually in different repositories and the command must work whatever the current directory is. Don't pass `--force`
-
-    ```sh
-    test -d <path> && git -C <path> worktree remove <path>
-    ```
-
-    - If the directory no longer exists (`test -d <path>` is false), skip that path. It doesn't count as a failure
-    - Don't remove worktrees that aren't recorded in details.md, such as those of tasks started before this rule: the agent didn't necessarily create them, and they may be the human's. Say nothing about them
-    - A task that created no worktree (such as a usual investigation task) skips this step
-    - If any worktree can't be removed (git refuses because of uncommitted changes or untracked files, for example), don't go on to step 3 (don't close the pane). Record in details.md the worktrees removed so far, tell the human which worktree couldn't be removed and why, and wait. Don't pass `--force` or discard the changes on your own judgment. After handling the human's instruction, follow "When to Clean Up" again
-    - Don't delete branches. Unpushed commits of a cancelled task stay on its branch
-1. Record the cleanup in details.md: the date, the paths of the removed worktrees, and, if step 3 will close the pane, that the pane is closed. The human can't read your last message once the pane is closed, so the record is kept in the document
-1. Last, close your herdr pane. If the tab has no other pane, herdr closes the tab too; otherwise the tab stays. Closing the pane stops you, so put nothing after it
+1. If the task started before `worktrees` was added to task.yaml, details.md may have the path of a worktree created for the task which `worktrees` doesn't have. Add it with `saki task add <task id> worktrees <path>` if its directory still exists. Don't add a worktree that you only read or didn't create for the task (it may be the human's), or one that details.md records as removed or as kept by the human's decision
+1. Run the command. Put nothing after it: closing the pane stops you
 
     ```sh
-    herdr pane close "$HERDR_PANE_ID"
+    saki task cleanup <task id> --close-pane
     ```
 
-    - Only an agent whose prompt contains "This pane is dedicated to this task. Don't open another pane." closes its pane. An agent without that sentence, or without the environment variable `HERDR_PANE_ID` (running outside herdr), doesn't close any pane, and says nothing about it
-    - If `herdr` isn't found or returns an error and the pane isn't closed, you are still running: add to details.md that the pane wasn't closed, so that the record matches what happened, and tell the human in a sentence. Don't retry
+    - It removes the worktrees in `worktrees` of task.yaml without `--force`, records it in details.md, and closes your herdr pane. If the tab has no other pane, herdr closes the tab too. Branches aren't deleted. Don't do these by hand
+    - Give `--close-pane` only if your prompt contains "This pane is dedicated to this task. Don't open another pane.". Otherwise run it without the flag, and say nothing about the pane
+    - Give the tasks directory's absolute path with `--tasks-dir` when you have moved to another directory, such as a worktree
+1. If the command fails, the pane is still open. Tell the human the reason it printed, and wait. Don't retry, pass `--force`, or discard changes on your own judgment. When a worktree couldn't be removed, do as the human says, and then follow "When to Clean Up" again
+    - If the human says the changes can be discarded, remove the worktree yourself. The command treats it as already gone
+    - If the human wants to keep the worktree, record that in details.md, and remove it from `worktrees` with `saki task remove <task id> worktrees <path>`

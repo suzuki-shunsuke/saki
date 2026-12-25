@@ -66,6 +66,9 @@ type Task struct {
 	Repositories []string `yaml:"repositories"`
 	Issues       []string `yaml:"issues"`
 	PullRequests []string `yaml:"pull_requests"`
+	// Worktrees are the absolute paths of the git worktrees created for the task and not
+	// removed yet. Cleaning up the task removes them.
+	Worktrees []string `yaml:"worktrees"`
 
 	// Dir is the task's directory name. It isn't read from task.yaml.
 	Dir string `yaml:"-"`

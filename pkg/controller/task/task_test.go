@@ -126,7 +126,7 @@ func TestController_Create(t *testing.T) {
 		Name: "foo", Description: "Fix X: when Y # Z", Type: "pr-review", Status: "doing",
 		Tags: []string{"a", "b"}, Assignees: []string{"octocat"}, Dir: "foo",
 		DerivedTasks: []string{},
-		Repositories: []string{}, Issues: []string{}, PullRequests: []string{},
+		Repositories: []string{}, Issues: []string{}, PullRequests: []string{}, Worktrees: []string{},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("task (-want +got):\n%s", diff)
@@ -451,6 +451,28 @@ removed b, c from derived_tasks of foo
 `
 	if diff := cmp.Diff(wantOut, f.stdout.String()); diff != "" {
 		t.Errorf("stdout (-want +got):\n%s", diff)
+	}
+}
+
+func TestController_AddRemove_worktrees(t *testing.T) {
+	t.Parallel()
+	// baseYAML has no worktrees.
+	f := newFixture(t, baseYAML)
+	if err := f.ctrl.Add("foo", "worktrees", []string{"rel/a"}); err == nil {
+		t.Error("add: no error for a relative path")
+	}
+	f.assertUnchanged(t)
+	if err := f.ctrl.Add("foo", "worktrees", []string{"/w/a/", "/w/a", "/w/x/../b"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readTask(t, f.path).Worktrees; !cmp.Equal(got, []string{"/w/a", "/w/b"}) {
+		t.Errorf("worktrees = %v", got)
+	}
+	if err := f.ctrl.Remove("foo", "worktrees", []string{"/w/a/"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readTask(t, f.path).Worktrees; !cmp.Equal(got, []string{"/w/b"}) {
+		t.Errorf("worktrees = %v", got)
 	}
 }
 
